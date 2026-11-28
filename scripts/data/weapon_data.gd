@@ -1,0 +1,15 @@
+class_name WeaponData
+extends Resource
+
+enum SpecialType { DASH_BOOST, TRIPLE_SPLIT, SHOCKWAVE_BOUNCE, VERTICAL_DROP }
+
+@export var weapon_name: String = "Starter Weapon"
+@export var base_damage: float = 25.0
+@export var gravity_scale: float = 1.0
+@export var launch_speed_multiplier: float = 1.0
+@export var spin_speed: float = 10.0
+@export var special_type: SpecialType = SpecialType.DASH_BOOST
+@export var special_power: float = 1.5
+@export var primary_color: Color = Color(0.95, 0.35, 0.25, 1.0)
+@export var accent_color: Color = Color(1.0, 0.85, 0.2, 1.0)
+@export_multiline var description: String = ""
