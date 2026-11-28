@@ -1,0 +1,257 @@
+extends SceneTree
+## Headless checks for the Milestone 3 HUD, camera, feedback and character select.
+##
+##   godot --headless --path . --import
+##   godot --headless --path . --fixed-fps 60 --script res://tests/gameplay_test.gd
+
+var _checks: int = 0
+var _failures: int = 0
+var _phase: int = 0
+var _time: float = 0.0
+var _arena: Node
+var _turn_manager: TurnManager
+var _camera: FollowCamera
+var _drag: DragAimController
+var _finished: bool = false
+
+
+func _initialize() -> void:
+	print("== Arc Clash Milestone 3 gameplay tests ==")
+	_test_aim_math()
+	_test_roster_resources()
+	_test_debug_aim_removed()
+	var main := str(ProjectSettings.get_setting("application/run/main_scene"))
+	_check(main.ends_with("character_select.tscn"), "the game opens on the character select screen")
+
+
+func _process(delta: float) -> bool:
+	if _finished:
+		return true
+	match _phase:
+		0:
+			_start_arena()
+			_phase = 1
+			_time = 0.0
+		1:
+			_time += delta
+			if _turn_manager.is_accepting_aim() or _time > 2.0:
+				_check_hud_and_aim()
+				_phase = 2
+		2:
+			_check_select_screen()
+			_check_setup_reaches_arena()
+			_finish()
+	return false
+
+
+func _test_aim_math() -> void:
+	var right := DragAimController.aim_from_drag(Vector2(DragAimController.DEFAULT_MAX_DRAG_PX, 0))
+	_check(is_equal_approx(right.x, 0.0), "a drag to the right aims right")
+	_check_near(right.y, 1.0, "a full-length drag is full power")
+	var half := DragAimController.aim_from_drag(Vector2(DragAimController.DEFAULT_MAX_DRAG_PX * 0.5, 0))
+	_check_near(half.y, 0.5, "half a drag is half power")
+	var up := DragAimController.aim_from_drag(Vector2(0, -200))
+	_check_near(up.x, deg_to_rad(-89.0), "straight up clamps to 89 degrees", 0.02)
+	var down := DragAimController.aim_from_drag(Vector2(0, 200))
+	_check_near(down.x, deg_to_rad(80.0), "straight down clamps to 80 degrees below horizontal", 0.02)
+	var diagonal := DragAimController.aim_from_drag(Vector2(100, -100))
+	_check_near(diagonal.x, deg_to_rad(-45.0), "an up-right drag aims at -45 degrees", 0.02)
+	var diagonal_power := Vector2(100, -100).length() / DragAimController.DEFAULT_MAX_DRAG_PX
+	_check_near(diagonal.y, diagonal_power, "power uses the drag length")
+	var left := DragAimController.aim_from_drag(Vector2(-180, 0))
+	_check(absf(absf(left.x) - PI) < 0.02, "a drag to the left aims left")
+	var tiny := DragAimController.aim_from_drag(Vector2(0.2, 0))
+	_check(tiny.y < 0.0, "a negligible drag is not an aim")
+	_check(DragAimController.is_commit_drag(Vector2(20, 0)), "a 20px drag is long enough to fire")
+	_check(not DragAimController.is_commit_drag(Vector2(10, 0)), "a 10px drag is cancelled")
+
+
+func _test_roster_resources() -> void:
+	_check(MatchSetup.ROSTER.size() == 4, "the roster has four fighters")
+	var expected := ["Chef Bruno", "Nova the Spark", "Rico the Skater", "Captain Barnaby"]
+	for index in expected.size():
+		var data := MatchSetup.load_character(index)
+		var ok: bool = data != null and data.display_name == expected[index] and data.weapon != null
+		_check(ok, "roster %d is %s" % [index, expected[index]])
+
+
+func _test_debug_aim_removed() -> void:
+	_check(not ResourceLoader.exists("res://scripts/systems/input/debug_aim_input.gd"), "debug_aim_input.gd is deleted")
+	var still_registered := false
+	for entry in ProjectSettings.get_global_class_list():
+		if str(entry.get("class", "")) == "DebugAimInput":
+			still_registered = true
+	_check(not still_registered, "DebugAimInput is no longer a global class")
+
+
+func _start_arena() -> void:
+	MatchSetup.apply_on_start = false
+	var scene: PackedScene = load(MatchSetup.ARENA_SCENE)
+	_arena = scene.instantiate()
+	_arena.set("player_one_roster_index", 0)
+	_arena.set("player_two_roster_index", 1)
+	_arena.set("player_one_is_ai", false)
+	_arena.set("player_two_is_ai", true)
+	_turn_manager = _arena.get_node("TurnManager") as TurnManager
+	_turn_manager.turn_start_delay = 0.0
+	_turn_manager.rng_seed = 11
+	_camera = _arena.get_node("Camera2D") as FollowCamera
+	_drag = _arena.get_node("DragAim") as DragAimController
+	root.add_child(_arena)
+
+
+func _check_hud_and_aim() -> void:
+	_check(_arena.get_node_or_null("DebugAimInput") == null, "the arena no longer has DebugAimInput")
+	_check(_drag != null, "DragAim drives the human turn")
+	_check(_camera != null, "the arena camera is a FollowCamera")
+	_check(_arena.get_node("HitFeedback") is HitFeedback, "hit feedback is in the arena")
+	_check(_turn_manager.is_accepting_aim(), "player one can aim")
+	var preview := _arena.get_node("TrajectoryPreview") as TrajectoryPreview
+	_check(preview.point_count() > 4, "the trajectory preview samples get_preview_path (%d points)" % preview.point_count())
+	var name_label := _arena.get_node("PlayerOne/UI/NameLabel") as Label
+	_check(name_label.mouse_filter == Control.MOUSE_FILTER_IGNORE, "fighter nameplates ignore the pointer")
+	var flash := _arena.get_node("HitFeedback/FlashLayer/HitFlash") as ColorRect
+	_check(flash != null and flash.mouse_filter == Control.MOUSE_FILTER_IGNORE, "the hit flash does not swallow taps")
+	_check(_arena.get_node("HUD/AimHud") is AimHud, "the aim HUD script is attached")
+	_check(_arena.get_node("HUD/WindIndicator") is WindIndicator, "the wind HUD script is attached")
+	_check(_arena.get_node("HUD/BattleHud") is BattleHud, "the battle HUD script is attached")
+	_check(_pointer_ignored(_arena.get_node("HUD/AimHud")), "the aim HUD ignores the pointer")
+	_check(_pointer_ignored(_arena.get_node("HUD/WindIndicator")), "the wind HUD ignores the pointer")
+	_check(_pointer_ignored(_arena.get_node("HUD/BattleHud")), "the battle HUD ignores the pointer")
+	var result := _arena.find_child("ResultLayer", true, false) as Control
+	_check(result != null and not result.visible, "the match-over overlay starts hidden")
+	_check(result.mouse_filter == Control.MOUSE_FILTER_STOP, "the match-over overlay can receive clicks once it is shown")
+	var wind_hud := _arena.get_node("HUD/WindIndicator") as WindIndicator
+	_check(wind_hud.level == _turn_manager.wind_system.level, "the wind HUD shows this turn's wind")
+	if wind_hud.level == 0:
+		_check(wind_hud.readout.text == "CALM", "calm wind reads CALM")
+	else:
+		_check(wind_hud.readout.text.contains(str(absi(wind_hud.level))), "the wind level is shown (%s)" % wind_hud.readout.text)
+
+	var nudge := _drag.end_drag(Vector2(140, 200))
+	# end_drag without begin is a no-op. A real short gesture must not fire.
+	_drag.begin_drag(Vector2(180, 240))
+	var tiny_fired := _drag.end_drag(Vector2(188, 244))
+	_check(not tiny_fired and not nudge, "a short drag does not fire")
+	_check(_turn_manager.is_accepting_aim(), "the turn is still open after a cancelled drag")
+
+	var origin := Vector2(220, 360)
+	var drag := Vector2(160, -160)
+	_drag.begin_drag(origin)
+	_drag.update_drag(origin + drag)
+	var expected_power := drag.length() / _drag.max_drag_px
+	_check_near(_turn_manager.aim_angle, deg_to_rad(-45.0), "dragging up-right sets the aim angle", 0.02)
+	_check_near(_turn_manager.aim_power, expected_power, "dragging sets the power", 0.02)
+	var fired := _drag.end_drag(origin + drag)
+	_check(fired, "releasing a real drag fires")
+	_check(_turn_manager.state == TurnManager.State.IN_FLIGHT, "the shot is in flight")
+	_check(_camera.is_following_projectile(), "projectile_spawned makes the camera follow get_focus_projectile")
+	var focus := _turn_manager.get_focus_projectile()
+	_check(focus != null, "a focus projectile exists after firing")
+
+	var feedback := _arena.get_node("HitFeedback") as HitFeedback
+	var before_popups := _count_type(_arena, DamagePopup)
+	_turn_manager.fighter_hit.emit(_arena.get_node("PlayerTwo"), _arena.get_node("PlayerOne"), 48.0, "head")
+	var popups := _count_type(_arena, DamagePopup)
+	_check(popups >= before_popups + 2, "a headshot spawns a damage number and a callout")
+	_check(_has_popup_text(_arena, "HEADSHOT!"), "the headshot callout reads HEADSHOT!")
+	_check(_has_popup_text(_arena, "-48"), "the damage popup shows the hit amount")
+	_check(_camera.trauma > 0.2, "a headshot shakes the camera")
+	var burst := feedback.spawn_impact(Vector2(640, 500), Vector2.UP, Color(1, 0.4, 0.2), 1.0)
+	_check(burst != null and is_instance_valid(burst), "impact particles spawn at the hit")
+
+
+func _check_select_screen() -> void:
+	var scene: PackedScene = load(MatchSetup.SELECT_SCENE)
+	var select := scene.instantiate() as CharacterSelect
+	root.add_child(select)
+	var cards: Array[FighterCard] = []
+	_collect_cards(select, cards)
+	_check(cards.size() == 4, "character select shows four fighters")
+	var expected := ["Chef Bruno", "Nova the Spark", "Rico the Skater", "Captain Barnaby"]
+	var names_match := cards.size() == expected.size()
+	for index in mini(cards.size(), expected.size()):
+		if cards[index].character == null or cards[index].character.display_name != expected[index]:
+			names_match = false
+	_check(names_match, "the cards are Bruno, Nova, Rico and Barnaby")
+	select.assign_roster_index(1)
+	_check(select.player_one_index == 1 and select.player_two_index == 0, "picking the other slot's fighter swaps them")
+	select.set_player_ai(0, true)
+	select.set_player_ai(1, false)
+	select.commit_selection()
+	_check(MatchSetup.apply_on_start, "committing the select stages the next match")
+	_check(MatchSetup.player_one_index == 1 and MatchSetup.player_one_is_ai, "player one is stored as CPU Nova")
+	_check(MatchSetup.player_two_index == 0 and not MatchSetup.player_two_is_ai, "player two is stored as human Bruno")
+	select.queue_free()
+
+
+func _check_setup_reaches_arena() -> void:
+	MatchSetup.player_one_index = 3
+	MatchSetup.player_two_index = 2
+	MatchSetup.player_one_is_ai = false
+	MatchSetup.player_two_is_ai = true
+	MatchSetup.apply_on_start = true
+	var scene: PackedScene = load(MatchSetup.ARENA_SCENE)
+	var arena := scene.instantiate()
+	root.add_child(arena)
+	var first := arena.get_node("PlayerOne") as Fighter
+	var second := arena.get_node("PlayerTwo") as Fighter
+	_check(first.character_data.display_name == "Captain Barnaby", "the arena loads player one's selected fighter")
+	_check(second.character_data.display_name == "Rico the Skater", "the arena loads player two's selected fighter")
+	_check(not first.is_ai_controlled and second.is_ai_controlled, "human and CPU flags survive the scene change")
+	_check(not MatchSetup.apply_on_start, "the arena consumes the pending setup")
+	arena.queue_free()
+
+
+func _pointer_ignored(node: Node) -> bool:
+	if node is Control and (node as Control).mouse_filter != Control.MOUSE_FILTER_IGNORE:
+		return false
+	for child in node.get_children():
+		if not _pointer_ignored(child):
+			return false
+	return true
+
+
+func _collect_cards(node: Node, cards: Array[FighterCard]) -> void:
+	if node is FighterCard:
+		cards.append(node as FighterCard)
+	for child in node.get_children():
+		_collect_cards(child, cards)
+
+
+func _count_type(node: Node, type: Variant) -> int:
+	var count := 0
+	if is_instance_of(node, type):
+		count += 1
+	for child in node.get_children():
+		count += _count_type(child, type)
+	return count
+
+
+func _has_popup_text(node: Node, expected: String) -> bool:
+	if node is DamagePopup and (node as DamagePopup).text == expected:
+		return true
+	for child in node.get_children():
+		if _has_popup_text(child, expected):
+			return true
+	return false
+
+
+func _check(condition: bool, label: String) -> void:
+	_checks += 1
+	if condition:
+		print("  PASS  " + label)
+	else:
+		_failures += 1
+		print("  FAIL  " + label)
+
+
+func _check_near(actual: float, expected: float, label: String, tolerance: float = 0.001) -> void:
+	_check(absf(actual - expected) <= tolerance, "%s (got %.4f, want %.4f)" % [label, actual, expected])
+
+
+func _finish() -> void:
+	_finished = true
+	MatchSetup.apply_on_start = false
+	print("== %d checks, %d failed ==" % [_checks, _failures])
+	quit(1 if _failures > 0 else 0)
