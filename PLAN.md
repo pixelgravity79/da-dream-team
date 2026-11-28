@@ -91,3 +91,9 @@ The game opens on `scenes/main/character_select.tscn`. That screen stages a `Mat
 - Repeating cloud, mountain, and forest layers use Parallax2D. WindSystem controls the cloud speed and direction. The grass and exposed rock follow the existing ground collider.
 - Arena SFX generates three short PCM clips at runtime and plays them on shot release, special activation, and fighter damage.
 - Verified on Godot 4.7.2 with both headless suites (43 systems checks and 60 gameplay checks), rendered roster pairings, KO-to-rematch recovery, and a recording of all three audio cues.
+
+## Photo heads (Claude Code)
+
+- Each roster fighter now wears a real face. `CharacterData.face_texture` is an optional oval-masked PNG in `resources/faces/<fighter_id>.png` (256×320, metadata stripped, mipmaps on). When it is set, `FighterArt` draws the photo as a 54×68 bobblehead oval with the ink outline, in place of the vector head and its hat/visor/beard. The body costume, arm, weapons and specials are unchanged. Clearing `face_texture` brings the cartoon head back.
+- Hitboxes are unchanged. The head hitbox (r 20) plus the 10 px projectile radius covers almost all of the oval.
+- Verified on Godot 4.7.2: both headless suites pass, and the select screen and both arena pairings were rendered and checked.
