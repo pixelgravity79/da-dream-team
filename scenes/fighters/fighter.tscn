@@ -43,6 +43,7 @@ offset_left = -60.0
 offset_top = -172.0
 offset_right = 60.0
 offset_bottom = -132.0
+mouse_filter = 2
 [node name="NameLabel" type="Label" parent="UI"]
 layout_mode = 0
 offset_right = 120.0
@@ -54,5 +55,6 @@ layout_mode = 0
 offset_top = 24.0
 offset_right = 120.0
 offset_bottom = 38.0
+mouse_filter = 2
 value = 100.0
 show_percentage = false

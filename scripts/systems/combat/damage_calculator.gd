@@ -1,0 +1,64 @@
+class_name DamageCalculator
+extends RefCounted
+## Single source of truth for hit-zone multipliers and damage math.
+##
+## Fighter hitboxes are Area2D nodes with a `hit_zone` meta of "head", "torso" or
+## "limb" (see scenes/fighters/fighter.tscn). Splash damage (shockwaves) uses the
+## "splash" zone, which is not multiplied.
+
+const ZONE_HEAD := "head"
+const ZONE_TORSO := "torso"
+const ZONE_LIMB := "limb"
+const ZONE_SPLASH := "splash"
+const HIT_ZONE_META := &"hit_zone"
+
+const ZONE_MULTIPLIERS := {
+	"head": 2.0,
+	"torso": 1.0,
+	"limb": 0.75,
+	"splash": 1.0,
+}
+
+## Splash damage at the edge of the blast radius, as a fraction of the centre damage.
+const MIN_SPLASH_FACTOR: float = 0.3
+
+
+static func get_zone_multiplier(zone: String) -> float:
+	return float(ZONE_MULTIPLIERS.get(zone, 1.0))
+
+
+## Final (rounded) damage for a direct hit on `zone`.
+static func calculate(base_damage: float, zone: String, bonus_multiplier: float = 1.0) -> float:
+	return maxf(0.0, roundf(base_damage * get_zone_multiplier(zone) * bonus_multiplier))
+
+
+## Linear falloff from `max_damage` at the centre to MIN_SPLASH_FACTOR at `radius`; 0 outside.
+static func calculate_splash(max_damage: float, distance: float, radius: float, min_factor: float = MIN_SPLASH_FACTOR) -> float:
+	if radius <= 0.0 or distance > radius or max_damage <= 0.0:
+		return 0.0
+	var falloff: float = lerpf(1.0, min_factor, clampf(distance / radius, 0.0, 1.0))
+	return maxf(1.0, roundf(max_damage * falloff))
+
+
+## The `hit_zone` meta of a collider, or "" if it is not a hitbox.
+static func get_zone_from_collider(collider: Object) -> String:
+	if collider != null and collider.has_meta(HIT_ZONE_META):
+		return str(collider.get_meta(HIT_ZONE_META))
+	return ""
+
+
+## Walks up from a hitbox node to the Fighter that owns it.
+static func find_fighter(node: Node) -> Fighter:
+	var current: Node = node
+	while current != null:
+		if current is Fighter:
+			return current as Fighter
+		current = current.get_parent()
+	return null
+
+
+## Computes and applies a direct hit; returns the damage dealt.
+static func apply_hit(fighter: Fighter, base_damage: float, zone: String, bonus_multiplier: float = 1.0) -> float:
+	if fighter == null:
+		return 0.0
+	return fighter.apply_damage(calculate(base_damage, zone, bonus_multiplier), zone)

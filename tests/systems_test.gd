@@ -1,0 +1,306 @@
+extends SceneTree
+## Headless checks for the Milestone 2 systems.
+##
+## From the repo root (import once so class_name globals are registered):
+##   godot --headless --path . --import
+##   godot --headless --path . --fixed-fps 60 --script res://tests/systems_test.gd
+## Exit code 0 = every check passed.
+##
+## Part 1 checks the pure math (damage, ballistics, aim solver, wind, specials).
+## Part 2 plays one real turn in arena.tscn per roster fighter with an error-free
+## AI, and expects each to land a hit on its first shot using its special.
+
+const ARENA_SCENE_PATH := "res://scenes/main/arena.tscn"
+const ROSTER := [
+	"res://resources/roster/chef_bruno.tres",
+	"res://resources/roster/nova_spark.tres",
+	"res://resources/roster/rico_skater.tres",
+	"res://resources/roster/captain_barnaby.tres",
+]
+const CASE_TIMEOUT: float = 15.0
+const WALL_X: float = 650.0
+const WALL_TOP_Y: float = 150.0
+
+var _checks: int = 0
+var _failures: int = 0
+var _case_index: int = 0
+var _arena: Node
+var _shooter: Fighter
+var _target: Fighter
+var _case_time: float = 0.0
+var _case_done: bool = false
+var _case_damage: float = 0.0
+var _case_specials: Array[int] = []
+var _finished: bool = false
+
+
+func _initialize() -> void:
+	print("== Arc Clash Milestone 2 systems tests ==")
+	_test_damage_calculator()
+	_test_ballistics()
+	_test_aim_solver()
+	_test_obstacle_avoidance()
+	_test_tangent_solver()
+	_test_wind_system()
+	_test_specials()
+
+
+func _process(delta: float) -> bool:
+	if _finished:
+		return true
+	if _arena == null:
+		if _case_index >= ROSTER.size():
+			_finish()
+			return false
+		_start_case(_case_index)
+		return false
+	_case_time += delta
+	if _case_done or _case_time > CASE_TIMEOUT:
+		_end_case()
+	return false
+
+
+# --- Part 1: unit checks --------------------------------------------------------
+
+func _test_damage_calculator() -> void:
+	_check_near(DamageCalculator.calculate(24.0, "head"), 48.0, "head hits deal 2x")
+	_check_near(DamageCalculator.calculate(24.0, "torso"), 24.0, "torso hits deal 1x")
+	_check_near(DamageCalculator.calculate(24.0, "limb"), 18.0, "limb hits deal 0.75x")
+	_check_near(DamageCalculator.calculate(24.0, "elbow"), 24.0, "unknown zones deal 1x")
+	_check_near(DamageCalculator.calculate(16.0, "torso", 0.7), 11.0, "bonus multiplier applies and rounds")
+	_check_near(DamageCalculator.calculate_splash(20.0, 0.0, 100.0), 20.0, "splash is full at the centre")
+	_check_near(DamageCalculator.calculate_splash(20.0, 100.0, 100.0), 6.0, "splash falls off to 30% at the edge")
+	_check_near(DamageCalculator.calculate_splash(20.0, 101.0, 100.0), 0.0, "no splash outside the radius")
+
+
+func _test_ballistics() -> void:
+	var origin := Vector2(100.0, 500.0)
+	var velocity := Vector2(600.0, -700.0)
+	var acceleration: Vector2 = Ballistics.get_acceleration(1.1, 90.0)
+	var position: Vector2 = origin
+	var current: Vector2 = velocity
+	var dt: float = 1.0 / 60.0
+	for _i in 120:
+		position = Ballistics.position_at(position, current, acceleration, dt)
+		current = Ballistics.velocity_at(current, acceleration, dt)
+	var expected: Vector2 = Ballistics.position_at(origin, velocity, acceleration, 2.0)
+	_check(position.distance_to(expected) < 0.05, "fixed-step integration matches the closed form (%.4f px)" % position.distance_to(expected))
+	var bruno: WeaponData = _load_weapon(0)
+	var launch: Vector2 = Ballistics.launch_velocity(0.0, 1.0, bruno)
+	_check_near(launch.length(), Ballistics.MAX_LAUNCH_SPEED * bruno.launch_speed_multiplier, "full power uses the weapon's launch multiplier")
+	_check(Ballistics.launch_velocity(0.0, 2.0, bruno).length() <= launch.length() + 0.01, "power is clamped to 100%")
+
+
+func _test_aim_solver() -> void:
+	var solver := AimSolver.new()
+	var origin := Vector2(248.0, 504.0)
+	var target := Vector2(1060.0, 472.0)
+	var all_exact: bool = true
+	var all_in_range: bool = true
+	var arcs_ordered: bool = true
+	for index in ROSTER.size():
+		var weapon: WeaponData = _load_weapon(index)
+		for wind: float in [-160.0, 0.0, 120.0]:
+			var times: Array[float] = []
+			for arc: AimSolver.Arc in [AimSolver.Arc.LOW, AimSolver.Arc.AUTO, AimSolver.Arc.HIGH]:
+				var solution: AimSolution = solver.solve(origin, target, weapon, wind, arc)
+				var acceleration: Vector2 = Ballistics.get_weapon_acceleration(weapon, wind)
+				var launch: Vector2 = Ballistics.launch_velocity(solution.angle, solution.power, weapon)
+				var landed: Vector2 = Ballistics.position_at(origin, launch, acceleration, solution.flight_time)
+				if not solution.reachable or landed.distance_to(target) > 1.0:
+					all_exact = false
+					print("    miss: %s wind=%.0f %s -> %.2f px" % [weapon.weapon_name, wind, solution, landed.distance_to(target)])
+				if solution.power > 1.0 or solution.power <= 0.0:
+					all_in_range = false
+				times.append(solution.flight_time)
+			if not (times[0] < times[1] and times[1] < times[2]):
+				arcs_ordered = false
+	_check(all_exact, "solved (angle, power) lands within 1 px of the target for every weapon/wind/arc")
+	_check(all_in_range, "solved power stays inside (0, 1]")
+	_check(arcs_ordered, "LOW < AUTO < HIGH flight times")
+	var window: Vector2 = AimSolver.get_flight_time_window(target - origin, Ballistics.get_acceleration(1.0, 0.0), 1400.0)
+	var fastest: Vector2 = AimSolver.get_velocity_for_time(target - origin, Ballistics.get_acceleration(1.0, 0.0), window.x)
+	_check_near(fastest.length(), 1400.0, "window edge needs exactly max speed", 0.5)
+	var far: AimSolution = solver.solve(Vector2.ZERO, Vector2(50000.0, 0.0), _load_weapon(0), 0.0)
+	_check(not far.reachable and is_equal_approx(far.power, 1.0), "out-of-range targets get a full-power best effort")
+
+
+func _test_obstacle_avoidance() -> void:
+	var solver := AimSolver.new()
+	solver.obstacle_check = _wall_blocks
+	var origin := Vector2(248.0, 504.0)
+	var target := Vector2(1060.0, 472.0)
+	var weapon: WeaponData = _load_weapon(1)
+	var solution: AimSolution = solver.solve(origin, target, weapon, 0.0, AimSolver.Arc.AUTO)
+	_check(solution.clear_path, "solver finds an arc over a wall")
+	var acceleration: Vector2 = Ballistics.get_weapon_acceleration(weapon, 0.0)
+	var clears: bool = true
+	var time: float = 0.0
+	while time < solution.flight_time:
+		var point: Vector2 = Ballistics.position_at(origin, solution.velocity, acceleration, time)
+		if absf(point.x - WALL_X) < 8.0 and point.y > WALL_TOP_Y:
+			clears = false
+		time += 1.0 / 240.0
+	_check(clears, "chosen arc passes above the wall")
+
+
+func _wall_blocks(from: Vector2, to: Vector2) -> bool:
+	if (from.x - WALL_X) * (to.x - WALL_X) > 0.0:
+		return false
+	var fraction: float = 0.0
+	if not is_equal_approx(from.x, to.x):
+		fraction = (WALL_X - from.x) / (to.x - from.x)
+	return lerpf(from.y, to.y, fraction) > WALL_TOP_Y
+
+
+func _test_tangent_solver() -> void:
+	var displacement := Vector2(587.0, -162.0)
+	var direction := Vector2(0.866, 0.5).normalized()
+	var acceleration := Vector2(40.0, 931.0)
+	var time: float = AimSolver.get_tangent_arrival_time(displacement, acceleration, direction)
+	_check(time > 0.0, "dash approach has a solution")
+	var velocity: Vector2 = AimSolver.get_velocity_for_time(displacement, acceleration, time)
+	var arrival: Vector2 = Ballistics.velocity_at(velocity, acceleration, time)
+	_check(arrival.normalized().dot(direction) > 0.9999, "arc arrives travelling along the dash direction")
+	_check(Ballistics.position_at(Vector2.ZERO, velocity, acceleration, time).distance_to(displacement) < 0.5, "arc reaches the dash start point")
+
+
+func _test_wind_system() -> void:
+	var wind := WindSystem.new()
+	wind.max_strength = 200.0
+	wind.levels = 10
+	wind.set_level(5)
+	_check_near(wind.strength, 100.0, "wind level maps linearly to strength")
+	wind.set_level(99)
+	_check(wind.level == 10 and is_equal_approx(wind.strength, 200.0), "wind level is clamped")
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7
+	var in_range: bool = true
+	for _i in 200:
+		wind.reroll(rng)
+		if absi(wind.level) > wind.levels:
+			in_range = false
+	_check(in_range, "re-rolled wind stays within its levels")
+	wind.enabled = false
+	wind.reroll(rng)
+	_check(wind.level == 0, "disabled wind is calm")
+	wind.free()
+
+
+func _test_specials() -> void:
+	var expected_classes := ["DashBoostSpecial", "TripleSplitSpecial", "ShockwaveBounceSpecial", "VerticalDropSpecial"]
+	for index in ROSTER.size():
+		var weapon: WeaponData = _load_weapon(index)
+		var special: WeaponSpecial = SpecialFactory.create(weapon)
+		var ok: bool = special != null and special.get_special_type() == weapon.special_type
+		match index:
+			0:
+				ok = ok and special is DashBoostSpecial
+			1:
+				ok = ok and special is TripleSplitSpecial
+			2:
+				ok = ok and special is ShockwaveBounceSpecial
+			3:
+				ok = ok and special is VerticalDropSpecial
+		_check(ok, "%s gets %s" % [weapon.weapon_name, expected_classes[index]])
+	var angles: PackedFloat32Array = TripleSplitSpecial.get_fragment_angles(0.3, 3)
+	_check(angles.size() == 3 and is_equal_approx(angles[1], 0.3) and angles[0] < 0.3 and angles[2] > 0.3, "split fans 3 bolts around the original heading")
+	var nova_split := TripleSplitSpecial.new(_load_weapon(1))
+	_check(nova_split.get_fragment_count() == 3, "Nova's special_power 3.0 means 3 bolts")
+
+
+# --- Part 2: one real AI turn per fighter ---------------------------------------
+
+func _start_case(index: int) -> void:
+	var scene: PackedScene = load(ARENA_SCENE_PATH)
+	_arena = scene.instantiate()
+	_arena.set("player_one_roster_index", index)
+	_arena.set("player_two_roster_index", (index + 1) % ROSTER.size())
+	_arena.set("player_one_is_ai", true)
+	_arena.set("player_two_is_ai", true)
+	_shooter = _arena.get_node("PlayerOne") as Fighter
+	_target = _arena.get_node("PlayerTwo") as Fighter
+	_shooter.ai_profile = _perfect_profile()
+	_target.ai_profile = _perfect_profile()
+	var turn_manager := _arena.get_node("TurnManager") as TurnManager
+	turn_manager.rng_seed = 1000 + index
+	turn_manager.turn_start_delay = 0.1
+	turn_manager.resolve_delay = 0.1
+	_case_time = 0.0
+	_case_done = false
+	_case_damage = 0.0
+	_case_specials.clear()
+	root.add_child(_arena)
+	turn_manager.fighter_hit.connect(_on_case_fighter_hit)
+	turn_manager.special_activated.connect(_on_case_special)
+	turn_manager.turn_ended.connect(_on_case_turn_ended)
+	turn_manager.match_over.connect(_on_case_match_over)
+
+
+func _end_case() -> void:
+	var weapon: WeaponData = _shooter.get_weapon()
+	_check(_case_done, "%s: first turn resolved" % weapon.weapon_name)
+	_check(_case_specials.has(weapon.special_type), "%s: AI triggered its special" % weapon.weapon_name)
+	_check(_case_damage > 0.0, "%s: AI hit the target on its first shot (%d dmg)" % [weapon.weapon_name, int(_case_damage)])
+	_arena.queue_free()
+	_arena = null
+	_case_index += 1
+
+
+func _on_case_fighter_hit(target: Fighter, attacker: Fighter, damage: float, _zone: String) -> void:
+	if attacker == _shooter and target == _target:
+		_case_damage += damage
+
+
+func _on_case_special(fighter: Fighter, _projectile: Projectile, special_type: int) -> void:
+	if fighter == _shooter:
+		_case_specials.append(special_type)
+
+
+func _on_case_turn_ended(fighter: Fighter) -> void:
+	if fighter == _shooter:
+		_case_done = true
+
+
+func _on_case_match_over(_winner: Fighter) -> void:
+	_case_done = true
+
+
+func _perfect_profile() -> AIProfile:
+	var profile := AIProfile.new()
+	profile.angle_error_degrees = 0.0
+	profile.power_error = 0.0
+	profile.wind_misjudge = 0.0
+	profile.tap_time_error = 0.0
+	profile.head_aim_chance = 1.0
+	profile.special_use_chance = 1.0
+	profile.high_arc_chance = 0.0
+	profile.low_arc_chance = 0.0
+	profile.think_time = 0.1
+	return profile
+
+
+# --- Helpers --------------------------------------------------------------------
+
+func _load_weapon(index: int) -> WeaponData:
+	var data: CharacterData = load(ROSTER[index])
+	return data.weapon
+
+
+func _check(condition: bool, label: String) -> void:
+	_checks += 1
+	if condition:
+		print("  PASS  " + label)
+	else:
+		_failures += 1
+		print("  FAIL  " + label)
+
+
+func _check_near(actual: float, expected: float, label: String, tolerance: float = 0.001) -> void:
+	_check(absf(actual - expected) <= tolerance, "%s (got %.3f, want %.3f)" % [label, actual, expected])
+
+
+func _finish() -> void:
+	_finished = true
+	print("== %d checks, %d failed ==" % [_checks, _failures])
+	quit(1 if _failures > 0 else 0)

@@ -4,24 +4,33 @@ extends Node2D
 signal damaged(fighter: Fighter, amount: float, hit_zone: String, remaining_hp: float)
 signal defeated(fighter: Fighter)
 
-const ZONE_MULTIPLIERS := {"head": 2.0, "torso": 1.0, "limb": 0.75}
+## Every fighter joins this group (splash damage and lookups use it).
+const GROUP := &"fighters"
 
 @export var character_data: CharacterData
 @export var facing_right: bool = true
+## When true, TurnManager plays this fighter's turns with the AI aim solver.
+@export var is_ai_controlled: bool = false
+## Optional AI tuning; TurnManager falls back to its default difficulty preset.
+@export var ai_profile: AIProfile
 var current_hp: float = 100.0
 
+@onready var visuals: Node2D = $Visuals
 @onready var head_poly: Polygon2D = $Visuals/HeadPoly
 @onready var torso_poly: Polygon2D = $Visuals/TorsoPoly
 @onready var accent_poly: Polygon2D = $Visuals/AccentPoly
+@onready var head_hitbox: Area2D = $HeadHitbox
+@onready var torso_hitbox: Area2D = $TorsoHitbox
+@onready var limb_hitbox: Area2D = $LimbHitbox
 @onready var name_label: Label = $UI/NameLabel
 @onready var hp_bar: ProgressBar = $UI/HPBar
 @onready var launch_point: Marker2D = $LaunchPoint
 
 func _ready() -> void:
+	add_to_group(GROUP)
 	if character_data:
 		apply_character_data(character_data)
-	$Visuals.scale.x = 1.0 if facing_right else -1.0
-	launch_point.position.x = absf(launch_point.position.x) * (1.0 if facing_right else -1.0)
+	set_facing(facing_right)
 
 func apply_character_data(data: CharacterData) -> void:
 	character_data = data
@@ -33,8 +42,24 @@ func apply_character_data(data: CharacterData) -> void:
 	hp_bar.max_value = data.max_hp
 	hp_bar.value = current_hp
 
+func set_facing(right: bool) -> void:
+	facing_right = right
+	visuals.scale.x = 1.0 if right else -1.0
+	launch_point.position.x = absf(launch_point.position.x) * (1.0 if right else -1.0)
+
+func face_toward(point: Vector2) -> void:
+	if absf(point.x - global_position.x) > 0.5:
+		set_facing(point.x > global_position.x)
+
+## Applies `base_amount` scaled by the hit-zone multiplier (see DamageCalculator).
 func take_damage(base_amount: float, hit_zone: String = "torso") -> float:
-	var final_damage: float = roundf(base_amount * ZONE_MULTIPLIERS.get(hit_zone, 1.0))
+	return apply_damage(DamageCalculator.calculate(base_amount, hit_zone), hit_zone)
+
+## Applies an already-final damage amount. Returns the damage dealt.
+func apply_damage(amount: float, hit_zone: String = "torso") -> float:
+	if is_defeated():
+		return 0.0
+	var final_damage: float = maxf(0.0, amount)
 	current_hp = maxf(0.0, current_hp - final_damage)
 	hp_bar.value = current_hp
 	damaged.emit(self, final_damage, hit_zone, current_hp)
@@ -42,5 +67,38 @@ func take_damage(base_amount: float, hit_zone: String = "torso") -> float:
 		defeated.emit(self)
 	return final_damage
 
+func is_defeated() -> bool:
+	return current_hp <= 0.0
+
+func get_weapon() -> WeaponData:
+	if character_data == null:
+		return null
+	return character_data.weapon
+
 func get_launch_global_position() -> Vector2:
 	return launch_point.global_position
+
+func get_hitboxes() -> Array[Area2D]:
+	var boxes: Array[Area2D] = [head_hitbox, torso_hitbox, limb_hitbox]
+	return boxes
+
+func get_hitbox_rids() -> Array[RID]:
+	var rids: Array[RID] = []
+	for box: Area2D in get_hitboxes():
+		rids.append(box.get_rid())
+	return rids
+
+## Global centre of a hit zone ("head", "torso" or "limb").
+func get_hit_zone_global_position(zone: String) -> Vector2:
+	match zone:
+		"head":
+			return head_hitbox.global_position
+		"limb":
+			return limb_hitbox.global_position
+	return torso_hitbox.global_position
+
+func get_distance_to_nearest_hitbox(point: Vector2) -> float:
+	var best: float = INF
+	for box: Area2D in get_hitboxes():
+		best = minf(best, box.global_position.distance_to(point))
+	return best

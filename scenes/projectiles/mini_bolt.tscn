@@ -1,0 +1,10 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="PackedScene" path="res://scenes/projectiles/projectile.tscn" id="1"]
+
+[node name="MiniBolt" instance=ExtResource("1")]
+hit_radius = 7.0
+spin_scale = 1.6
+
+[node name="Visual" parent="." index="0"]
+scale = Vector2(0.6, 0.6)
