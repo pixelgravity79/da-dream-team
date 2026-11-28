@@ -28,9 +28,21 @@ var current_hp: float = 100.0
 
 func _ready() -> void:
 	add_to_group(GROUP)
+	_ignore_ui_pointer()
 	if character_data:
 		apply_character_data(character_data)
 	set_facing(facing_right)
+
+
+## Nameplates sit over the fighter. They must not swallow the mid-air tap.
+func _ignore_ui_pointer() -> void:
+	var ui := get_node_or_null("UI") as Control
+	if ui == null:
+		return
+	ui.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	for child in ui.get_children():
+		if child is Control:
+			(child as Control).mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 func apply_character_data(data: CharacterData) -> void:
 	character_data = data

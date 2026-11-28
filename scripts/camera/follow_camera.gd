@@ -1,0 +1,138 @@
+class_name FollowCamera
+extends Camera2D
+## Smooth duel camera.
+##
+## Frames both fighters until TurnManager.projectile_spawned, then follows
+## get_focus_projectile() (the launched shot, or a live fragment after it resolves).
+## projectile_resolved drops back to the overview once nothing is left in the air.
+## Screen shake is applied on `offset` so it does not fight the follow.
+
+@export var turn_manager: TurnManager
+@export var player_one: Fighter
+@export var player_two: Fighter
+@export var follow_smooth: float = 5.5
+@export var overview_smooth: float = 3.2
+@export var look_ahead_time: float = 0.16
+@export var max_look_ahead: float = 240.0
+## Shifts the follow point downward so the shot stays in the upper half and the fighters stay on screen.
+@export var follow_bias: Vector2 = Vector2(0, 150)
+@export var follow_zoom: float = 1.08
+@export var overview_zoom: float = 1.0
+@export var max_shake: float = 24.0
+## Visible world the camera center is kept inside: position is the top-left, size extends to the bottom-right.
+@export var view_bounds: Rect2 = Rect2(-240, -560, 2000, 1400)
+
+var trauma: float = 0.0
+
+var _follow_shot: bool = false
+
+
+func _ready() -> void:
+	position_smoothing_enabled = false
+	_resolve_nodes()
+	make_current()
+	if turn_manager != null:
+		turn_manager.projectile_spawned.connect(_on_projectile_spawned)
+		turn_manager.projectile_resolved.connect(_on_projectile_resolved)
+
+
+func add_trauma(amount: float) -> void:
+	trauma = clampf(trauma + amount, 0.0, 1.0)
+
+
+func is_following_projectile() -> bool:
+	return _follow_shot and _focus_projectile() != null
+
+
+func _process(delta: float) -> void:
+	var focus := _focus_projectile() if _follow_shot else null
+	if focus == null:
+		_follow_shot = false
+	var target := _overview_point()
+	var smooth := overview_smooth
+	var desired_zoom := overview_zoom
+	if focus != null:
+		var lead := focus.velocity * look_ahead_time
+		if lead.length() > max_look_ahead:
+			lead = lead.normalized() * max_look_ahead
+		target = focus.global_position + lead + follow_bias
+		smooth = follow_smooth
+		desired_zoom = follow_zoom
+	var weight := 1.0 - exp(-smooth * delta)
+	global_position = global_position.lerp(target, weight)
+	zoom = zoom.lerp(Vector2.ONE * desired_zoom, 1.0 - exp(-2.8 * delta))
+	_clamp_to_bounds()
+	_update_shake(delta)
+
+
+func _on_projectile_spawned(_projectile: Projectile) -> void:
+	_follow_shot = _focus_projectile() != null
+
+
+func _on_projectile_resolved(_projectile: Projectile) -> void:
+	_follow_shot = _focus_projectile() != null
+
+
+func _focus_projectile() -> Projectile:
+	if turn_manager == null:
+		return null
+	return turn_manager.get_focus_projectile()
+
+
+func _overview_point() -> Vector2:
+	var total := Vector2.ZERO
+	var count := 0
+	if is_instance_valid(player_one):
+		total += player_one.global_position
+		count += 1
+	if is_instance_valid(player_two):
+		total += player_two.global_position
+		count += 1
+	if count == 0:
+		return global_position
+	return total / float(count) + Vector2(0, -200)
+
+
+func _clamp_to_bounds() -> void:
+	var view := get_viewport_rect().size
+	if view.x <= 1.0 or view.y <= 1.0 or zoom.x == 0.0 or zoom.y == 0.0:
+		return
+	view.x /= zoom.x
+	view.y /= zoom.y
+	var half := view * 0.5
+	var min_center := view_bounds.position + half
+	var max_center := view_bounds.position + view_bounds.size - half
+	if min_center.x > max_center.x:
+		var mid_x := view_bounds.position.x + view_bounds.size.x * 0.5
+		min_center.x = mid_x
+		max_center.x = mid_x
+	if min_center.y > max_center.y:
+		var mid_y := view_bounds.position.y + view_bounds.size.y * 0.5
+		min_center.y = mid_y
+		max_center.y = mid_y
+	global_position.x = clampf(global_position.x, min_center.x, max_center.x)
+	global_position.y = clampf(global_position.y, min_center.y, max_center.y)
+
+
+func _update_shake(delta: float) -> void:
+	if trauma <= 0.001:
+		trauma = 0.0
+		offset = Vector2.ZERO
+		rotation = 0.0
+		return
+	trauma = maxf(0.0, trauma - delta * 1.65)
+	var magnitude := trauma * trauma * max_shake
+	offset = Vector2(randf_range(-1.0, 1.0), randf_range(-1.0, 1.0)) * magnitude
+	rotation = deg_to_rad(randf_range(-1.0, 1.0) * trauma * trauma * 2.4)
+
+
+func _resolve_nodes() -> void:
+	var node: Node = get_parent()
+	while node != null and (turn_manager == null or player_one == null or player_two == null):
+		if turn_manager == null:
+			turn_manager = node.get_node_or_null("TurnManager") as TurnManager
+		if player_one == null:
+			player_one = node.get_node_or_null("PlayerOne") as Fighter
+		if player_two == null:
+			player_two = node.get_node_or_null("PlayerTwo") as Fighter
+		node = node.get_parent()

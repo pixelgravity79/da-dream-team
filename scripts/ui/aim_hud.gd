@@ -1,0 +1,166 @@
+class_name AimHud
+extends Control
+## Angle and power readout for the current aim. The whole control ignores the pointer
+## so a tap during flight still reaches TurnManager.
+
+@export var turn_manager: TurnManager
+@export var drag_aim: DragAimController
+
+var _angle_label: Label
+var _power_label: Label
+var _hint_label: Label
+var _power_row: HBoxContainer
+var _power_bar: ProgressBar
+var _panel: Panel
+
+
+func _ready() -> void:
+	set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	offset_left = -250.0
+	offset_right = 250.0
+	offset_top = -158.0
+	offset_bottom = -24.0
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_resolve_nodes()
+	_build()
+	if turn_manager != null:
+		turn_manager.aim_changed.connect(_on_aim_changed)
+		turn_manager.state_changed.connect(_on_state_changed)
+	_refresh()
+
+
+func _process(_delta: float) -> void:
+	_refresh_hint()
+
+
+func _build() -> void:
+	_panel = Panel.new()
+	_panel.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_panel.add_theme_stylebox_override("panel", CartoonStyle.panel(Color(0.1, 0.14, 0.22, 0.88), Color(0.95, 0.96, 1, 0.9), 18, 4))
+	add_child(_panel)
+
+	var margin := MarginContainer.new()
+	margin.set_anchors_preset(Control.PRESET_FULL_RECT)
+	for side in ["margin_left", "margin_top", "margin_right", "margin_bottom"]:
+		margin.add_theme_constant_override(side, 14)
+	add_child(margin)
+
+	var column := VBoxContainer.new()
+	column.add_theme_constant_override("separation", 4)
+	column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	column.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	margin.add_child(column)
+
+	_angle_label = Label.new()
+	_angle_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_angle_label.text = "ANGLE  45 deg"
+	CartoonStyle.style_label(_angle_label, 32, Color.WHITE, 6)
+	column.add_child(_angle_label)
+
+	_power_row = HBoxContainer.new()
+	_power_row.add_theme_constant_override("separation", 10)
+	column.add_child(_power_row)
+
+	_power_bar = ProgressBar.new()
+	_power_bar.min_value = 0.0
+	_power_bar.max_value = 100.0
+	_power_bar.value = 60.0
+	_power_bar.show_percentage = false
+	_power_bar.custom_minimum_size = Vector2(0, 22)
+	_power_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_power_bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var bg := StyleBoxFlat.new()
+	bg.bg_color = Color(0.05, 0.07, 0.1, 0.9)
+	bg.set_corner_radius_all(8)
+	var fill := StyleBoxFlat.new()
+	fill.bg_color = Color(1.0, 0.78, 0.22)
+	fill.set_corner_radius_all(8)
+	_power_bar.add_theme_stylebox_override("background", bg)
+	_power_bar.add_theme_stylebox_override("fill", fill)
+	_power_row.add_child(_power_bar)
+
+	_power_label = Label.new()
+	_power_label.text = "60%"
+	_power_label.custom_minimum_size = Vector2(72, 0)
+	_power_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	CartoonStyle.style_label(_power_label, 22, Color(1, 0.86, 0.35), 5)
+	_power_row.add_child(_power_label)
+
+	_hint_label = Label.new()
+	_hint_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_hint_label.text = "Drag to aim, release to fire"
+	CartoonStyle.style_label(_hint_label, 14, Color(0.9, 0.94, 1), 4)
+	column.add_child(_hint_label)
+	CartoonStyle.ignore_pointer(self)
+
+
+func _on_aim_changed(_fighter: Fighter, _angle: float, _power: float) -> void:
+	_refresh()
+
+
+func _on_state_changed(_previous: int, _next: int) -> void:
+	_refresh()
+
+
+func _refresh() -> void:
+	if _angle_label == null or turn_manager == null:
+		return
+	var aiming := turn_manager.state == TurnManager.State.AIMING
+	var human_flight := turn_manager.state == TurnManager.State.IN_FLIGHT and turn_manager.current_fighter != null and not turn_manager.current_fighter.is_ai_controlled
+	visible = aiming or human_flight
+	if not visible:
+		return
+	var compact := human_flight
+	_angle_label.visible = not compact
+	if _power_row != null:
+		_power_row.visible = not compact
+	offset_top = -78.0 if compact else -158.0
+	_angle_label.text = "ANGLE   %s" % _format_angle(turn_manager.aim_angle)
+	var percent := roundi(turn_manager.aim_power * 100.0)
+	_power_label.text = "%d%%" % percent
+	_power_bar.value = float(percent)
+	_refresh_hint()
+
+
+func _refresh_hint() -> void:
+	if _hint_label == null or turn_manager == null:
+		return
+	if turn_manager.state == TurnManager.State.IN_FLIGHT:
+		var fighter := turn_manager.current_fighter
+		if fighter != null and not fighter.is_ai_controlled and fighter.get_weapon() != null:
+			_hint_label.text = WeaponLabels.tap_hint(fighter.get_weapon().special_type)
+		else:
+			_hint_label.text = ""
+		return
+	if turn_manager.state != TurnManager.State.AIMING:
+		_hint_label.text = ""
+		return
+	if not turn_manager.is_accepting_aim():
+		_hint_label.text = "CPU is lining up a shot"
+		return
+	if drag_aim != null and drag_aim.drag_active:
+		if DragAimController.is_commit_drag(drag_aim.drag_screen, drag_aim.commit_drag_px):
+			_hint_label.text = "Release to fire"
+		else:
+			_hint_label.text = "Keep dragging to set power"
+		return
+	_hint_label.text = "Drag to aim, release to fire"
+
+
+func _format_angle(angle: float) -> String:
+	var direction := Vector2.from_angle(angle)
+	var elevation := roundi(rad_to_deg(atan2(-direction.y, absf(direction.x))))
+	var side := "RIGHT" if direction.x >= 0.0 else "LEFT"
+	return "%s  %d deg" % [side, elevation]
+
+
+func _resolve_nodes() -> void:
+	var node: Node = self
+	while node != null:
+		if turn_manager == null:
+			turn_manager = node.get_node_or_null("TurnManager") as TurnManager
+		if drag_aim == null:
+			drag_aim = node.get_node_or_null("DragAim") as DragAimController
+		if turn_manager != null and drag_aim != null:
+			return
+		node = node.get_parent()

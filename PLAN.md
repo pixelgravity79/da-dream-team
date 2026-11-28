@@ -6,7 +6,7 @@
 ## Milestones & Agent Ownership
 - [x] **Milestone 1 (`main` — Antigravity / Gemini 4 Neon):** `project.godot`, `CharacterData`/`WeaponData`, base `fighter.tscn` & `arena.tscn`, 4 `.tres` roster files.
 - [x] **Milestone 2 (`feat/claude-systems` — Claude Code / Opus 5.5):** Turn state machine, 2D ballistic physics, 4 mid-air weapon specials, hitbox damage calculator, AI aim solver.
-- [ ] **Milestone 3 (`feat/cursor-gameplay` — Cursor / Grok 4.7):** Drag-to-aim HUD + trajectory preview, projectile-following camera, screen shake/particles, 4-fighter select UI.
+- [x] **Milestone 3 (`feat/cursor-gameplay` — Cursor / Grok 4.7):** Drag-to-aim HUD + trajectory preview, projectile-following camera, screen shake/particles, 4-fighter select UI.
 - [ ] **Milestone 4 (`main` — Integration):** Merge branches, balance, Target Shoot / Sky Hunt modes.
 
 ## Milestone 2 Hand-off (Claude Code)
@@ -23,7 +23,7 @@
 | `scripts/systems/specials/*.gd` | `WeaponSpecial` base + `DashBoostSpecial`, `TripleSplitSpecial`, `ShockwaveBounceSpecial`, `VerticalDropSpecial`, `SpecialFactory` |
 | `scripts/systems/combat/damage_calculator.gd` | `DamageCalculator`: head 2.0 / torso 1.0 / limb 0.75, splash falloff |
 | `scripts/systems/ai/*.gd` | `AimSolver` (closed-form, wind-aware), `AIController` (targeting, special plans, error), `AIProfile` (Easy/Normal/Hard), `AimSolution` |
-| `scripts/systems/input/debug_aim_input.gd` | **Temporary** keyboard aim + dotted preview. Delete when the M3 HUD lands |
+| `scripts/systems/input/debug_aim_input.gd` | Removed in Milestone 3. Drag aiming lives in `drag_aim_controller.gd` |
 | `scenes/projectiles/projectile.tscn`, `mini_bolt.tscn`, `shockwave_ring.tscn` | Projectile scenes (mini bolt inherits projectile) |
 | `tests/systems_test.gd` | Headless checks: math and one real AI turn per fighter |
 
@@ -49,4 +49,37 @@ These are the constants at the top of each special script, `Ballistics.MAX_LAUNC
 ```
 godot --headless --path . --import
 godot --headless --path . --fixed-fps 60 --script res://tests/systems_test.gd
+godot --headless --path . --fixed-fps 60 --script res://tests/gameplay_test.gd
 ```
+
+## Milestone 3 Hand-off (Cursor)
+
+The game opens on `scenes/main/character_select.tscn`. That screen stages a `MatchSetup` and loads `scenes/main/arena.tscn`. Launching the arena directly still uses its exported roster indexes (the Milestone 2 headless cases do this). `scripts/systems/input/debug_aim_input.gd` is gone.
+
+### Play
+- **Drag to aim.** Press and drag with the mouse or a finger. Direction is the shot (0 = right, negative = up); length is power, full power at 260px. Release fires. A drag under 18px cancels. Elevation is clamped to -80..89 degrees.
+- **Trajectory.** While the turn is in `AIMING`, dotted dots and an arrow follow `TurnManager.get_preview_path`. A rubber band shows the live drag.
+- **Angle & power.** Bottom HUD reads `LEFT/RIGHT` plus elevation in degrees, and a power bar. It updates for CPU aiming too.
+- **Special.** During a human flight the HUD says which special a tap will trigger. Every HUD overlay over the playfield uses `mouse_filter = IGNORE` (fighter nameplates included) so the tap reaches `TurnManager._unhandled_input`. The match-over panel is the exception, and it stays hidden until `match_over`.
+- **Camera.** `FollowCamera` frames both fighters, then on `projectile_spawned` eases onto `get_focus_projectile()` (root shot, then a live fragment). `projectile_resolved` returns to the overview when the air is clear. Shake is `offset` plus a small roll.
+- **Hits.** `projectile_impacted` spawns an `ImpactBurst`. `fighter_hit` floats the damage and, on `head`, a `HEADSHOT!` callout plus a white flash. Shockwaves and specials add a burst and shake.
+- **Wind.** Top-center pill listens to `WindSystem.wind_changed` and shows `CALM` or `WIND LEFT/RIGHT` plus the integer level and chevrons.
+- **Select.** Four cards: Chef Bruno, Nova the Spark, Rico the Skater, Captain Barnaby. Each side is Human or CPU. Picking the other side's fighter swaps them. Rematch keeps the pairing; Change Fighters returns to select.
+
+### Files
+| Path | Purpose |
+|---|---|
+| `scripts/systems/input/drag_aim_controller.gd` | Pointer drag → `set_aim` / `fire` |
+| `scripts/ui/trajectory_preview.gd` | `get_preview_path` dots, arrow, rubber band |
+| `scripts/ui/aim_hud.gd` | Angle, power bar, tap hint |
+| `scripts/ui/wind_indicator.gd` | Wind pill |
+| `scripts/ui/battle_hud.gd` | Plates, turn banner, rematch / change fighters |
+| `scripts/camera/follow_camera.gd` | Overview, projectile follow, trauma shake |
+| `scripts/fx/hit_feedback.gd` | Wires impact, hit, shockwave and special signals |
+| `scripts/fx/damage_popup.gd` | Floating damage and headshot text |
+| `scripts/fx/impact_burst.gd` | Flat chunk burst |
+| `scripts/main/character_select.gd` | 4-fighter select |
+| `scripts/main/match_setup.gd` | Pending roster indexes and CPU flags |
+| `scenes/main/character_select.tscn` | Main scene |
+| `scenes/ui/fighter_card.tscn` | One roster card |
+| `tests/gameplay_test.gd` | Aim math, HUD filters, fire, follow, popups, select |
