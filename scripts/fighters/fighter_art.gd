@@ -4,6 +4,12 @@ extends Node2D
 const INK := Color("#233046")
 const CREAM := Color("#fff4dc")
 const STEEL := Color("#aebfd1")
+## Photo heads are an oversized "bobblehead" oval around the head hitbox
+## (0, -108, r 20). With the 10 px projectile radius, shots register out to
+## r 30, which covers nearly all of this oval.
+const PHOTO_HEAD_CENTER := Vector2(0, -112)
+const PHOTO_HEAD_SIZE := Vector2(54, 68)
+const PHOTO_OUTLINE_SEGMENTS := 48
 
 var character: CharacterData:
 	set(value):
@@ -14,6 +20,11 @@ var arm_angle := 0.25:
 		if not is_equal_approx(value, arm_angle):
 			arm_angle = value
 			queue_redraw()
+
+
+func _init() -> void:
+	# Photo heads are drawn far below their source size; mipmaps keep them smooth.
+	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 
 
 func _patch(points: PackedVector2Array, fill: Color) -> void:
@@ -29,7 +40,8 @@ func _draw() -> void:
 	var trim := character.accent_color
 	var skin := character.head_color
 	var id := character.fighter_id
-	if id == "nova_spark":
+	var face := character.face_texture
+	if id == "nova_spark" and face == null:
 		_patch(
 			[
 				Vector2(-9, -89),
@@ -76,6 +88,32 @@ func _draw() -> void:
 		],
 		body
 	)
+	if face == null:
+		_draw_vector_head(id, skin, body, trim)
+		_draw_costume_body(id, body, trim)
+	else:
+		_draw_costume_body(id, body, trim)
+		_draw_photo_head(face)
+	# The shoulder pivot is local to the mirrored costume.
+	draw_set_transform(Vector2(6, -78), arm_angle, Vector2.ONE)
+	draw_line(Vector2.ZERO, Vector2(19, 2), INK, 13, true)
+	draw_line(Vector2.ZERO, Vector2(19, 2), body.darkened(0.12), 9, true)
+	draw_circle(Vector2(23, 2), 6.5, INK, true, -1, true)
+	draw_circle(Vector2(23, 2), 4.6, skin, true, -1, true)
+
+
+func _draw_photo_head(face: Texture2D) -> void:
+	var half := PHOTO_HEAD_SIZE * 0.5
+	draw_texture_rect(face, Rect2(PHOTO_HEAD_CENTER - half, PHOTO_HEAD_SIZE), false)
+	var ring := PackedVector2Array()
+	for i in PHOTO_OUTLINE_SEGMENTS + 1:
+		var t := TAU * float(i) / PHOTO_OUTLINE_SEGMENTS
+		ring.append(PHOTO_HEAD_CENTER + Vector2(cos(t), sin(t)) * (half - Vector2(0.6, 0.6)))
+	draw_polyline(ring, INK, 2.4, true)
+
+
+## Vector head, eye, and everything worn on the head (hats, visor, beard).
+func _draw_vector_head(id: String, skin: Color, body: Color, trim: Color) -> void:
 	_patch(
 		[
 			Vector2(-15, -124),
@@ -111,22 +149,6 @@ func _draw() -> void:
 				CREAM
 			)
 			draw_line(Vector2(-15, -124), Vector2(16, -123), STEEL, 2, true)
-			_patch(
-				[
-					Vector2(-12, -85),
-					Vector2(-7, -84),
-					Vector2(-5, -74),
-					Vector2(7, -74),
-					Vector2(10, -84),
-					Vector2(14, -82),
-					Vector2(12, -68),
-					Vector2(18, -40),
-					Vector2(-18, -40),
-					Vector2(-12, -66)
-				],
-				CREAM
-			)
-			draw_line(Vector2(-16, -61), Vector2(15, -61), trim, 5, true)
 			draw_arc(Vector2(10, -97), 5, PI, TAU, 10, INK, 3, true)
 		"nova_spark":
 			draw_line(Vector2(-17, -112), Vector2(20, -113), Color(trim, 0.28), 19, true)
@@ -142,17 +164,6 @@ func _draw() -> void:
 				trim
 			)
 			draw_line(Vector2(5, -115), Vector2(14, -115), Color.WHITE, 2, true)
-			_patch(
-				[
-					Vector2(0, -83),
-					Vector2(-9, -66),
-					Vector2(-1, -66),
-					Vector2(-4, -55),
-					Vector2(10, -72),
-					Vector2(2, -72)
-				],
-				trim
-			)
 		"rico_skater":
 			_patch(
 				[
@@ -166,15 +177,6 @@ func _draw() -> void:
 					Vector2(-15, -117)
 				],
 				trim
-			)
-			_patch(
-				[Vector2(-21, -90), Vector2(-7, -88), Vector2(11, -90), Vector2(5, -76), Vector2(-9, -74)],
-				body.darkened(0.32)
-			)
-			draw_line(Vector2(-5, -77), Vector2(-7, -64), CREAM, 2, true)
-			draw_line(Vector2(1, -78), Vector2(3, -68), CREAM, 2, true)
-			_patch(
-				[Vector2(-9, -53), Vector2(7, -53), Vector2(13, -43), Vector2(-14, -43)], body.darkened(0.18)
 			)
 		"captain_barnaby":
 			_patch(
@@ -207,11 +209,50 @@ func _draw() -> void:
 				],
 				STEEL
 			)
+
+
+## Outfit details below the neck: apron, bolt, hoodie, buttons.
+func _draw_costume_body(id: String, body: Color, trim: Color) -> void:
+	match id:
+		"chef_bruno":
+			_patch(
+				[
+					Vector2(-12, -85),
+					Vector2(-7, -84),
+					Vector2(-5, -74),
+					Vector2(7, -74),
+					Vector2(10, -84),
+					Vector2(14, -82),
+					Vector2(12, -68),
+					Vector2(18, -40),
+					Vector2(-18, -40),
+					Vector2(-12, -66)
+				],
+				CREAM
+			)
+			draw_line(Vector2(-16, -61), Vector2(15, -61), trim, 5, true)
+		"nova_spark":
+			_patch(
+				[
+					Vector2(0, -83),
+					Vector2(-9, -66),
+					Vector2(-1, -66),
+					Vector2(-4, -55),
+					Vector2(10, -72),
+					Vector2(2, -72)
+				],
+				trim
+			)
+		"rico_skater":
+			_patch(
+				[Vector2(-21, -90), Vector2(-7, -88), Vector2(11, -90), Vector2(5, -76), Vector2(-9, -74)],
+				body.darkened(0.32)
+			)
+			draw_line(Vector2(-5, -77), Vector2(-7, -64), CREAM, 2, true)
+			draw_line(Vector2(1, -78), Vector2(3, -68), CREAM, 2, true)
+			_patch(
+				[Vector2(-9, -53), Vector2(7, -53), Vector2(13, -43), Vector2(-14, -43)], body.darkened(0.18)
+			)
+		"captain_barnaby":
 			for y in [-70, -59, -48]:
 				draw_circle(Vector2(-6, y), 2.6, trim, true, -1, true)
-	# The shoulder pivot is local to the mirrored costume.
-	draw_set_transform(Vector2(6, -78), arm_angle, Vector2.ONE)
-	draw_line(Vector2.ZERO, Vector2(19, 2), INK, 13, true)
-	draw_line(Vector2.ZERO, Vector2(19, 2), body.darkened(0.12), 9, true)
-	draw_circle(Vector2(23, 2), 6.5, INK, true, -1, true)
-	draw_circle(Vector2(23, 2), 4.6, skin, true, -1, true)
