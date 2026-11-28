@@ -1,4 +1,4 @@
-[gd_scene load_steps=13 format=3]
+[gd_scene load_steps=18 format=3]
 
 [ext_resource type="Script" path="res://scripts/main/arena.gd" id="1"]
 [ext_resource type="PackedScene" path="res://scenes/fighters/fighter.tscn" id="2"]
@@ -12,26 +12,70 @@
 [ext_resource type="Script" path="res://scripts/ui/aim_hud.gd" id="10"]
 [ext_resource type="Script" path="res://scripts/ui/wind_indicator.gd" id="11"]
 
+[ext_resource type="Script" path="res://scripts/fx/arena_scenery.gd" id="12"]
+[ext_resource type="Script" path="res://scripts/fx/cloud_drift.gd" id="13"]
+[ext_resource type="Script" path="res://scripts/fx/arena_sfx.gd" id="14"]
+
+[sub_resource type="Gradient" id="SkyGradient"]
+colors = PackedColorArray(0.40, 0.73, 0.89, 1, 1, 0.91, 0.73, 1)
+
+[sub_resource type="GradientTexture2D" id="SkyTexture"]
+gradient = SubResource("SkyGradient")
+fill_to = Vector2(0, 1)
+
 [sub_resource type="RectangleShape2D" id="G"]
 size = Vector2(3600, 120)
 
 [node name="Arena" type="Node2D"]
 script = ExtResource("1")
 
-[node name="Sky" type="ColorRect" parent="."]
-offset_left = -600.0
-offset_top = -600.0
-offset_right = 3000.0
-offset_bottom = 900.0
+[node name="SkyLayer" type="CanvasLayer" parent="."]
+layer = -10
+
+[node name="Sky" type="TextureRect" parent="SkyLayer"]
+anchor_right = 1.0
+anchor_bottom = 1.0
 mouse_filter = 2
-color = Color(0.52, 0.8, 0.98, 1)
+texture = SubResource("SkyTexture")
+
+[node name="Clouds" type="Parallax2D" parent="." node_paths=PackedStringArray("wind")]
+scroll_scale = Vector2(0.18, 0.18)
+repeat_size = Vector2(960, 0)
+repeat_times = 3
+z_index = -5
+script = ExtResource("13")
+wind = NodePath("../TurnManager/WindSystem")
+
+[node name="Artwork" type="Node2D" parent="Clouds"]
+script = ExtResource("12")
+layer = 0
+
+[node name="Peaks" type="Parallax2D" parent="."]
+scroll_scale = Vector2(0.36, 0.36)
+repeat_size = Vector2(960, 0)
+repeat_times = 3
+z_index = -4
+
+[node name="Artwork" type="Node2D" parent="Peaks"]
+script = ExtResource("12")
+layer = 1
+
+[node name="Forest" type="Parallax2D" parent="."]
+scroll_scale = Vector2(0.65, 0.65)
+repeat_size = Vector2(960, 0)
+repeat_times = 3
+z_index = -3
+
+[node name="Artwork" type="Node2D" parent="Forest"]
+script = ExtResource("12")
+layer = 2
 
 [node name="Ground" type="StaticBody2D" parent="."]
 position = Vector2(1200, 640)
 
-[node name="GroundPoly" type="Polygon2D" parent="Ground"]
-color = Color(0.28, 0.68, 0.32, 1)
-polygon = PackedVector2Array(-1800, -60, 1800, -60, 1800, 60, -1800, 60)
+[node name="TerrainArt" type="Node2D" parent="Ground"]
+script = ExtResource("12")
+layer = 3
 
 [node name="CollisionShape2D" type="CollisionShape2D" parent="Ground"]
 shape = SubResource("G")
@@ -117,3 +161,7 @@ grow_horizontal = 2
 mouse_filter = 2
 script = ExtResource("11")
 turn_manager = NodePath("../../TurnManager")
+
+[node name="SFX" type="Node" parent="." node_paths=PackedStringArray("turn_manager")]
+script = ExtResource("14")
+turn_manager = NodePath("../TurnManager")

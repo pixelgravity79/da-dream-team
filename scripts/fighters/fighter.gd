@@ -15,10 +15,13 @@ const GROUP := &"fighters"
 @export var ai_profile: AIProfile
 var current_hp: float = 100.0
 
-@onready var visuals: Node2D = $Visuals
-@onready var head_poly: Polygon2D = $Visuals/HeadPoly
-@onready var torso_poly: Polygon2D = $Visuals/TorsoPoly
-@onready var accent_poly: Polygon2D = $Visuals/AccentPoly
+var _idle_phase := 0.0
+var _aim_pose := 0.25
+var _throw_time := 0.0
+var _recoil_time := 0.0
+var _ko_time := 0.0
+
+@onready var visuals: FighterArt = $Visuals
 @onready var head_hitbox: Area2D = $HeadHitbox
 @onready var torso_hitbox: Area2D = $TorsoHitbox
 @onready var limb_hitbox: Area2D = $LimbHitbox
@@ -47,9 +50,15 @@ func _ignore_ui_pointer() -> void:
 func apply_character_data(data: CharacterData) -> void:
 	character_data = data
 	current_hp = data.max_hp
-	head_poly.color = data.head_color
-	torso_poly.color = data.body_color
-	accent_poly.color = data.accent_color
+	visuals.character = data
+	_aim_pose = 0.25
+	_throw_time = 0.0
+	_recoil_time = 0.0
+	_ko_time = 0.0
+	_idle_phase = fposmod(position.x, TAU)
+	visuals.position = Vector2.ZERO
+	visuals.rotation = 0.0
+	visuals.arm_angle = _aim_pose
 	name_label.text = data.display_name
 	hp_bar.max_value = data.max_hp
 	hp_bar.value = current_hp
@@ -74,6 +83,8 @@ func apply_damage(amount: float, hit_zone: String = "torso") -> float:
 	var final_damage: float = maxf(0.0, amount)
 	current_hp = maxf(0.0, current_hp - final_damage)
 	hp_bar.value = current_hp
+	if final_damage > 0.0:
+		_recoil_time = 0.24
 	damaged.emit(self, final_damage, hit_zone, current_hp)
 	if current_hp <= 0.0:
 		defeated.emit(self)
@@ -114,3 +125,28 @@ func get_distance_to_nearest_hitbox(point: Vector2) -> float:
 	for box: Area2D in get_hitboxes():
 		best = minf(best, box.global_position.distance_to(point))
 	return best
+
+func pose_aim(world_angle: float) -> void:
+	_aim_pose = world_angle if facing_right else wrapf(PI - world_angle, -PI, PI)
+
+
+func pose_throw() -> void:
+	_throw_time = 0.34
+
+
+func _process(delta: float) -> void:
+	var facing := 1.0 if facing_right else -1.0
+	if is_defeated():
+		_ko_time = minf(1.0, _ko_time + delta / 0.55)
+		var fall := smoothstep(0.0, 1.0, _ko_time)
+		visuals.rotation = -facing * fall * PI * 0.5
+		visuals.position = Vector2(-facing * 18.0 * fall, -sin(PI * fall) * 16.0)
+		return
+	_idle_phase = fmod(_idle_phase + 2.8 * delta, TAU)
+	_recoil_time = maxf(0.0, _recoil_time - delta)
+	_throw_time = maxf(0.0, _throw_time - delta)
+	var recoil := sin(PI * _recoil_time / 0.24)
+	var release := sin(PI * _throw_time / 0.34)
+	visuals.arm_angle = _aim_pose + release * 0.85
+	visuals.rotation = facing * (release * 0.06 - recoil * 0.16)
+	visuals.position = Vector2(facing * (release * 3.0 - recoil * 5.0), -absf(sin(_idle_phase)) * 2.0)

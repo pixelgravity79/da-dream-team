@@ -16,6 +16,8 @@ var _player_two_facing: bool = false
 
 
 func _ready() -> void:
+	turn_manager.aim_changed.connect(_on_aim_changed)
+	turn_manager.shot_fired.connect(_on_shot_fired)
 	if MatchSetup.apply_on_start:
 		player_one_roster_index = clampi(MatchSetup.player_one_index, 0, MatchSetup.ROSTER.size() - 1)
 		player_two_roster_index = clampi(MatchSetup.player_two_index, 0, MatchSetup.ROSTER.size() - 1)
@@ -52,3 +54,11 @@ func _prepare_fighter(fighter: Fighter, index: int, facing: bool, ai: bool) -> v
 	fighter.apply_character_data(data)
 	fighter.set_facing(facing)
 	fighter.is_ai_controlled = ai
+
+
+func _on_aim_changed(fighter: Fighter, angle: float, _power: float) -> void:
+	fighter.pose_aim(angle)
+
+
+func _on_shot_fired(fighter: Fighter, _projectile: Projectile) -> void:
+	fighter.pose_throw()

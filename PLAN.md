@@ -83,3 +83,11 @@ The game opens on `scenes/main/character_select.tscn`. That screen stages a `Mat
 | `scenes/main/character_select.tscn` | Main scene |
 | `scenes/ui/fighter_card.tscn` | One roster card |
 | `tests/gameplay_test.gd` | Aim math, HUD filters, fire, follow, popups, select |
+
+## Arena polish (feat/astra-polish)
+
+- The arena and select portraits share four vector costumes. Aim and release use the existing TurnManager signals. Idle, recoil, and KO animate the Visuals child, keeping the launch marker and collision zones fixed. Rematch resets the pose.
+- All four weapons spin with independent world-space trails. Nova’s split bolts inherit her orb art and have narrower trails.
+- Repeating cloud, mountain, and forest layers use Parallax2D. WindSystem controls the cloud speed and direction. The grass and exposed rock follow the existing ground collider.
+- Arena SFX generates three short PCM clips at runtime and plays them on shot release, special activation, and fighter damage.
+- Verified on Godot 4.7.2 with both headless suites (43 systems checks and 60 gameplay checks), rendered roster pairings, KO-to-rematch recovery, and a recording of all three audio cues.

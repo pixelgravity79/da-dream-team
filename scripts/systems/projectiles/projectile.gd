@@ -56,7 +56,9 @@ var _resolved: bool = false
 var _ignored_rids: Array[RID] = []
 var _shape: CircleShape2D = CircleShape2D.new()
 var _query: PhysicsShapeQueryParameters2D = PhysicsShapeQueryParameters2D.new()
-var _visual: Node2D
+const WeaponArt = preload("res://scripts/fx/weapon_art.gd")
+var _visual: WeaponArt
+@onready var _trail := get_node_or_null("Trail") as Line2D
 
 
 func _ready() -> void:
@@ -65,7 +67,7 @@ func _ready() -> void:
 	_query.collide_with_areas = true
 	_query.collide_with_bodies = true
 	_query.collision_mask = collision_mask
-	_visual = get_node_or_null("Visual") as Node2D
+	_visual = get_node_or_null("Visual") as WeaponArt
 	_apply_weapon_visuals()
 
 
@@ -195,6 +197,10 @@ func _physics_process(delta: float) -> void:
 			if _resolved:
 				return
 	_advance(remaining)
+	if _trail != null:
+		_trail.add_point(_trail.to_local(global_position))
+		if _trail.get_point_count() > 9:
+			_trail.remove_point(0)
 
 
 ## Moves the projectile for `duration` seconds. Returns true if an impact interrupted it.
@@ -336,9 +342,10 @@ func _update_self_clearance() -> void:
 func _apply_weapon_visuals() -> void:
 	if weapon == null:
 		return
-	var body := get_node_or_null("Visual/Body") as Polygon2D
-	if body != null:
-		body.color = weapon.primary_color
-	var accent := get_node_or_null("Visual/Accent") as Polygon2D
-	if accent != null:
-		accent.color = weapon.accent_color
+	if _visual != null:
+		_visual.weapon = weapon
+	if _trail != null:
+		_trail.clear_points()
+		_trail.add_point(_trail.to_local(global_position))
+		_trail.width = 4.0 if is_fragment else 8.0
+		_trail.default_color = Color(weapon.accent_color, 0.62)
