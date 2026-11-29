@@ -58,7 +58,7 @@ The game opens on `scenes/main/character_select.tscn`. That screen stages a `Mat
 
 ### Play
 - **Drag to aim.** Press and drag with the mouse or a finger. Direction is the shot (0 = right, negative = up); length is power, full power at 260px. Release fires. A drag under 18px cancels. Elevation is clamped to -80..89 degrees.
-- **Trajectory.** While the turn is in `AIMING`, dotted dots follow `TurnManager.get_preview_path`, and the shooter's weapon is the aim pointer (it replaced the arrow). While dragging, a faint ring marks the full-power drag length (no line follows the finger).
+- **Trajectory.** While the turn is in `AIMING`, dotted dots follow `TurnManager.get_preview_path`, and the shooter's weapon is the aim pointer (it replaced the arrow). Nothing else is drawn while dragging: no line or ring follows the finger.
 - **Angle & power.** Bottom HUD reads `LEFT/RIGHT` plus elevation in degrees, and a power bar. It updates for CPU aiming too.
 - **Special.** During a human flight the HUD says which special a tap will trigger. Every HUD overlay over the playfield uses `mouse_filter = IGNORE` (fighter nameplates included) so the tap reaches `TurnManager._unhandled_input`. The match-over panel is the exception, and it stays hidden until `match_over`.
 - **Camera.** `FollowCamera` frames both fighters, then on `projectile_spawned` eases onto `get_focus_projectile()` (root shot, then a live fragment). `projectile_resolved` returns to the overview when the air is clear. Shake is `offset` plus a small roll.
@@ -70,7 +70,7 @@ The game opens on `scenes/main/character_select.tscn`. That screen stages a `Mat
 | Path | Purpose |
 |---|---|
 | `scripts/systems/input/drag_aim_controller.gd` | Pointer drag → `set_aim` / `fire` |
-| `scripts/ui/trajectory_preview.gd` | `get_preview_path` dots, weapon aim pointer, full-power drag ring |
+| `scripts/ui/trajectory_preview.gd` | `get_preview_path` dots and the weapon aim pointer |
 | `scripts/ui/aim_hud.gd` | Angle, power bar, tap hint |
 | `scripts/ui/wind_indicator.gd` | Wind pill |
 | `scripts/ui/battle_hud.gd` | Plates, turn banner, rematch / change fighters |

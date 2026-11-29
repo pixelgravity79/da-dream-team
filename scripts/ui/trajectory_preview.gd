@@ -15,7 +15,6 @@ const MARKER_SCALE := 1.2
 const HUE_CYCLE_SPEED := 0.6
 
 @export var turn_manager: TurnManager
-@export var drag_aim: DragAimController
 
 var _marker: WeaponArt
 var _time := 0.0
@@ -82,7 +81,6 @@ func _draw() -> void:
 		return
 	var fighter := turn_manager.current_fighter
 	var weapon := fighter.get_weapon()
-	var launch := to_local(fighter.get_launch_global_position())
 	var fill := Color(1, 1, 1)
 	if weapon != null:
 		# The marker carries the live color (cycling for random-color weapons).
@@ -96,19 +94,6 @@ func _draw() -> void:
 		var point := to_local(points[i])
 		draw_circle(point, radius + 2.2, Color(0.05, 0.07, 0.1, 0.72 * fade))
 		draw_circle(point, radius, Color(fill, 0.95 * fade))
-	_draw_drag_reach(launch)
-
-
-## While dragging, a faint ring marks the drag length that gives full power.
-## (No line follows the finger: the weapon pointer and dots already show the aim.)
-func _draw_drag_reach(launch: Vector2) -> void:
-	if drag_aim == null or not drag_aim.drag_active:
-		return
-	var zoom := 1.0
-	var camera := get_viewport().get_camera_2d()
-	if camera != null and camera.zoom.x != 0.0:
-		zoom = camera.zoom.x
-	draw_arc(launch, drag_aim.max_drag_px / zoom, 0.0, TAU, 48, Color(1, 1, 1, 0.35), 2.0, true)
 
 
 func _duration() -> float:
@@ -127,8 +112,6 @@ func _resolve_nodes() -> void:
 	while node != null:
 		if turn_manager == null:
 			turn_manager = node.get_node_or_null("TurnManager") as TurnManager
-		if drag_aim == null:
-			drag_aim = node.get_node_or_null("DragAim") as DragAimController
-		if turn_manager != null and drag_aim != null:
+		if turn_manager != null:
 			return
 		node = node.get_parent()
