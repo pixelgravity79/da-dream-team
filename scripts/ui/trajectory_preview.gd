@@ -53,6 +53,7 @@ func _update_marker() -> void:
 	var weapon := fighter.get_weapon()
 	if _marker.weapon != weapon:
 		_marker.weapon = weapon
+	_marker.clone_character = fighter.character_data
 	if weapon == null:
 		return
 	if weapon.random_color:

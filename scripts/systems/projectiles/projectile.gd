@@ -374,3 +374,4 @@ func _apply_weapon_visuals() -> void:
 		_visual.weapon = weapon
 		_visual.primary_color = primary_color
 		_visual.accent_color = accent_color
+		_visual.clone_character = shooter.character_data if is_instance_valid(shooter) else null

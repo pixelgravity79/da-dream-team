@@ -44,6 +44,8 @@ func _process(delta: float) -> bool:
 				_check_hud_and_aim()
 				_phase = 2
 		2:
+			# Needs a running tree so the fighter and projectile get _ready.
+			_test_clone_throw()
 			_check_select_screen()
 			_check_setup_reaches_arena()
 			_start_phone_layout()
@@ -55,6 +57,28 @@ func _process(delta: float) -> bool:
 				_check_phone_layout()
 				_finish()
 	return false
+
+
+func _test_clone_throw() -> void:
+	var scientist := MatchSetup.load_character(0)
+	_check(scientist.weapon.throws_clone, "the Scientist throws clones")
+	var fighter := (load("res://scenes/fighters/fighter.tscn") as PackedScene).instantiate() as Fighter
+	root.add_child(fighter)
+	fighter.apply_character_data(scientist)
+	var scene: PackedScene = load("res://scenes/projectiles/projectile.tscn")
+	var shot := scene.instantiate() as Projectile
+	root.add_child(shot)
+	shot.launch(scientist.weapon, fighter, Vector2.ZERO, Vector2.ZERO, 0.0)
+	var clone := shot.get_node_or_null("Visual/Clone") as FighterArt
+	var showing: bool = shot.get_node("Visual").call("is_showing_clone")
+	_check(showing and clone != null and clone.character == scientist, "a thrown clone is a mini copy of the thrower")
+	shot.free()
+	var other := scene.instantiate() as Projectile
+	root.add_child(other)
+	other.launch(MatchSetup.load_character(1).weapon, fighter, Vector2.ZERO, Vector2.ZERO, 0.0)
+	_check(not other.get_node("Visual").call("is_showing_clone"), "other weapons are not drawn as clones")
+	other.free()
+	fighter.free()
 
 
 func _test_device_profiles() -> void:
@@ -174,7 +198,7 @@ func _test_aim_math() -> void:
 
 func _test_roster_resources() -> void:
 	_check(MatchSetup.ROSTER.size() == 4, "the roster has four fighters")
-	var expected := ["Chef Bruno", "Nova the Spark", "Beanie Expert", "Beanie Master"]
+	var expected := ["Scientist", "Nova the Spark", "Beanie Expert", "Beanie Master"]
 	for index in expected.size():
 		var data := MatchSetup.load_character(index)
 		var ok: bool = data != null and data.display_name == expected[index] and data.weapon != null
@@ -244,6 +268,7 @@ func _check_hud_and_aim() -> void:
 	var marker := preview.get_node("WeaponMarker") as Node2D
 	var reach := TrajectoryPreview.MARKER_BASE + _turn_manager.aim_power * TrajectoryPreview.MARKER_REACH
 	_check_near(marker.global_position.distance_to(shooter.get_launch_global_position()), reach, "the weapon pointer sits out along the aim", 0.5)
+	_check(marker.call("is_showing_clone"), "the Scientist aims with a mini clone of herself")
 	var name_label := _arena.get_node("PlayerOne/UI/NameLabel") as Label
 	_check(name_label.mouse_filter == Control.MOUSE_FILTER_IGNORE, "fighter nameplates ignore the pointer")
 	var flash := _arena.get_node("HitFeedback/FlashLayer/HitFlash") as ColorRect
@@ -304,12 +329,12 @@ func _check_select_screen() -> void:
 	var cards: Array[FighterCard] = []
 	_collect_cards(select, cards)
 	_check(cards.size() == 4, "character select shows four fighters")
-	var expected := ["Chef Bruno", "Nova the Spark", "Beanie Expert", "Beanie Master"]
+	var expected := ["Scientist", "Nova the Spark", "Beanie Expert", "Beanie Master"]
 	var names_match := cards.size() == expected.size()
 	for index in mini(cards.size(), expected.size()):
 		if cards[index].character == null or cards[index].character.display_name != expected[index]:
 			names_match = false
-	_check(names_match, "the cards are Bruno, Nova, Beanie Expert and Beanie Master")
+	_check(names_match, "the cards are Scientist, Nova, Beanie Expert and Beanie Master")
 	select.assign_roster_index(1)
 	_check(select.player_one_index == 1 and select.player_two_index == 0, "picking the other slot's fighter swaps them")
 	select.set_player_ai(0, true)
@@ -317,7 +342,7 @@ func _check_select_screen() -> void:
 	select.commit_selection()
 	_check(MatchSetup.apply_on_start, "committing the select stages the next match")
 	_check(MatchSetup.player_one_index == 1 and MatchSetup.player_one_is_ai, "player one is stored as CPU Nova")
-	_check(MatchSetup.player_two_index == 0 and not MatchSetup.player_two_is_ai, "player two is stored as human Bruno")
+	_check(MatchSetup.player_two_index == 0 and not MatchSetup.player_two_is_ai, "player two is stored as human Scientist")
 	select.queue_free()
 
 
