@@ -9,7 +9,8 @@ extends Node
 ##   tap    {time}     mid-air special at the thrower's exact flight_time
 ##   clock  {time}     how far the thrower's flight has got; the replay never runs ahead,
 ##                    so a tap always lands at the same moment on both screens
-##   sync   {hp}       hit points after each turn, correcting any drift
+##   sync   {hp, x}    hit points and where each fighter stands after each turn
+##                    (knockback included), correcting any drift
 ## Every message carries the match `epoch` and `turn`, and incoming messages are applied
 ## strictly in order, waiting until this device has reached the turn they belong to.
 ## Anything else (rematch, leaving) is passed on through `control_received`.
@@ -30,7 +31,8 @@ var link: Object
 var turn_manager: TurnManager
 ## Which match this is; rematches bump it so stale messages are dropped.
 var epoch: int = 0
-## HP corrections applied from `sync` (should stay 0: both devices simulate the same).
+## HP and position corrections applied from `sync` (should stay 0: both devices
+## simulate the same).
 var corrections: int = 0
 
 var _queue: Array[Dictionary] = []
@@ -115,9 +117,11 @@ func _on_state_changed(previous: int, next: int) -> void:
 		_send("clock", {"time": FLIGHT_DONE})
 	if next == TurnManager.State.TURN_END or next == TurnManager.State.MATCH_OVER:
 		var hp: Array[float] = []
+		var xs: Array[float] = []
 		for fighter: Fighter in turn_manager.fighters:
 			hp.append(fighter.current_hp)
-		_send("sync", {"hp": hp})
+			xs.append(fighter.position.x)
+		_send("sync", {"hp": hp, "x": xs})
 
 
 func _send_local_progress(delta: float) -> void:
@@ -184,9 +188,12 @@ func _apply(msg: Dictionary) -> bool:
 					turn_manager.set_network_flight_limit(msg["time"])
 			return true
 		"sync":
-			if same_turn and state < TurnManager.State.RESOLVING:
+			# Wait until this device has finished the turn too: knockback tumbles, and a
+			# fall's damage, land during RESOLVING.
+			if same_turn and state < TurnManager.State.TURN_END:
 				return false
 			_apply_hp(msg["hp"])
+			_apply_positions(msg.get("x", []))
 			return true
 	return true
 
@@ -204,3 +211,14 @@ func _apply_hp(hp: Array) -> void:
 		else:
 			fighter.current_hp = target
 			fighter.hp_bar.value = target
+
+
+func _apply_positions(xs: Array) -> void:
+	for i in mini(xs.size(), turn_manager.fighters.size()):
+		var fighter: Fighter = turn_manager.fighters[i]
+		var target := float(xs[i])
+		if absf(fighter.position.x - target) <= 0.01:
+			continue
+		corrections += 1
+		push_warning("NetMatch: corrected %s x %.1f -> %.1f" % [fighter.name, fighter.position.x, target])
+		fighter.position = Vector2(target, TerrainGenerator.surface_y(turn_manager.terrain_surface, target))

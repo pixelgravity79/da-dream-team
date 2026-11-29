@@ -2,7 +2,8 @@ class_name HitFeedback
 extends Node
 ## Cartoon hit feedback driven by TurnManager signals:
 ## screen shake, floating damage numbers, headshot callouts, impact bursts, dust where
-## throws land, blood on hits (if GameSettings allows), and weapons left stuck in.
+## throws land, blood on hits (if GameSettings allows), weapons left stuck in, and a
+## "FELL OFF!" callout and landing dust when knockback sends someone into the chasm.
 
 @export var turn_manager: TurnManager
 @export var camera: FollowCamera
@@ -28,6 +29,7 @@ func _ready() -> void:
 	turn_manager.special_activated.connect(_on_special)
 	turn_manager.projectile_resolved.connect(_on_projectile_resolved)
 	turn_manager.match_started.connect(_on_match_started)
+	turn_manager.fighter_fell.connect(_on_fighter_fell)
 
 
 func _process(delta: float) -> void:
@@ -153,8 +155,19 @@ func _on_fighter_hit(target: Fighter, _attacker: Fighter, damage: float, zone: S
 	elif zone == DamageCalculator.ZONE_SPLASH:
 		_punch(0.14)
 		spawn_blood(target.get_hit_zone_global_position(DamageCalculator.ZONE_TORSO), Vector2.UP, 6)
+	elif zone == DamageCalculator.ZONE_FALL:
+		# Back from the chasm: they land on their spot from the sky.
+		spawn_dust(target.global_position, Vector2.UP, 1.5)
+		_punch(0.34)
 	else:
 		_punch(0.2)
+
+
+func _on_fighter_fell(fighter: Fighter) -> void:
+	if not is_instance_valid(fighter):
+		return
+	spawn_popup(fighter.global_position + Vector2(-60, -150), "FELL OFF!", Color(1.0, 0.55, 0.42), 36, 1.3, 30.0)
+	_punch(0.22)
 
 
 func _on_shockwave(center: Vector2, radius: float) -> void:
@@ -180,6 +193,8 @@ func _color_for_zone(zone: String) -> Color:
 			return Color(0.75, 0.9, 1.0)
 		DamageCalculator.ZONE_SPLASH:
 			return Color(1.0, 0.62, 0.28)
+		DamageCalculator.ZONE_FALL:
+			return Color(1.0, 0.5, 0.45)
 		_:
 			return Color.WHITE
 

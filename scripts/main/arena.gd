@@ -174,16 +174,18 @@ func build_terrain() -> void:
 		var base_seed := terrain_seed if terrain_seed >= 0 else randi() % 1000000
 		for attempt in TERRAIN_ATTEMPTS:
 			var seed := base_seed + attempt * TERRAIN_SEED_STRIDE
-			var candidate := TerrainGenerator.generate(seed, player_one.position.x, player_two.position.x)
+			var candidate := TerrainGenerator.generate(seed, player_one.spawn_x, player_two.spawn_x)
 			if has_clear_shots(candidate):
 				surface = candidate
 				current_terrain_seed = seed
 				break
 	terrain_surface = surface
+	turn_manager.terrain_surface = surface
 	_ground_collision.polygon = TerrainGenerator.collision_polygon(surface)
 	_ground_art.set("surface", surface)
+	# Knockback moved them last match: everyone starts back on their own spot.
 	for fighter: Fighter in [player_one, player_two]:
-		fighter.position.y = TerrainGenerator.surface_y(surface, fighter.position.x)
+		fighter.place_at_home(surface)
 
 
 ## True if, with no wind, each fighter can arc a shot onto the other's head over `surface`.
@@ -205,7 +207,7 @@ func has_clear_shots(surface: PackedVector2Array) -> bool:
 
 
 func _standing_at(surface: PackedVector2Array, fighter: Fighter) -> Vector2:
-	return Vector2(fighter.position.x, TerrainGenerator.surface_y(surface, fighter.position.x))
+	return Vector2(fighter.spawn_x, TerrainGenerator.surface_y(surface, fighter.spawn_x))
 
 
 func leave_to_select() -> void:

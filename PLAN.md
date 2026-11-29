@@ -217,3 +217,32 @@ Before this pass, a fighter who went first could knock the other out in two thro
   - Players can turn it off with the BLOOD: ON/OFF button at the top left of the select screen.
   - `GameSettings` saves the choice to `user://settings.cfg`, which is browser storage on the web, so each device keeps its own.
   - The new effects use their own RNGs, so online play stays in sync whatever each player's setting.
+
+## Knockback and falling off cliffs (Claude Code)
+
+- **Every hit shoves the target, and they stay where they stop.** `Knockback.push_for_hit(damage, away, wind)` = damage × (1.0 px away from the blow + 5.0 px × wind, where wind runs -1..1).
+  - The wind outweighs the blow once it is stronger than a fifth of its maximum, so the wind decides which way they tumble. A strong wind blowing toward the chasm tumbles them toward their own cliff edge.
+  - The direction of the blow is the projectile's travel direction at contact. For splash, it is away from the burst.
+- **When.** `TurnManager` adds up each target's pushes during the shot and applies them all on entering RESOLVING (`_enter_resolving`), once nothing is in the air. RESOLVING then waits for `fighters_settled()` as well as `resolve_delay`, so no turn starts while someone is still moving.
+- **Where they can go.** `Knockback.plan(surface, from_x, push, min_x, max_x)` walks the terrain in 8 px steps:
+  - They stop where the push ends, standing on the ground.
+  - If the ground drops more than 60 px below their feet, they went over a cliff edge (`falls`).
+  - `Knockback.limits` keeps them within 320 px of their starting spot, inside the world, and at least 260 px from the other fighter (only matters on level ground).
+- **Falling off.** `Fighter` tumbles to the edge, then drops into the chasm, spinning and fading (`fell_off`; TurnManager re-emits it as `fighter_fell`). Then they drop from the sky back onto their starting spot (`returned`).
+  - TurnManager then takes `Knockback.FALL_DAMAGE` (20 HP), reported as `fighter_hit(target, null, 20, "fall")`. A fall can finish someone off.
+  - Effects: a "FELL OFF!" callout, a falling-whistle sound (the seventh `ArenaSfx` cue), and dust plus "-20" on landing.
+- **Knockouts.** The loser is launched 2.5× as far as the hit's push, 140–240 px, spinning through an arc. They land lying down, or go over the edge and stay gone. The match ends only once they land.
+- **Fighter motion.** `knock_back`, `launch_knockout`, `is_settled` and `place_at_home`. The movement runs in `_process`; the logical end position is always exactly the planned one.
+  - The fall and the drop back in move only `Visuals`, so the camera doesn't dive into the chasm, and the nameplate hides until they land.
+  - `spawn_x` is their x in the scene. `Arena.build_terrain()` builds every layout from it and puts both fighters back with `place_at_home`, so rematches start fresh.
+- **Camera.** `FollowCamera.overview_fit_zoom()` zooms the overview out when the fighters are pushed apart, keeping 440 px around them. It doesn't change at the starting spots.
+- **Online.** Knockback is pure maths on the shared terrain and wind, so both devices get the same spots.
+  - `sync` now carries each fighter's x as well as HP. It is applied only once the receiving device reaches TURN_END, after its own tumbles and fall damage, so the fall's 20 HP is never taken twice.
+  - `net_test` aims turns 2 and 3 with `AimSolver`, so both players land hits: 3 knockbacks, identical spots, 0 corrections, and the rematch puts everyone back.
+- **Balance** (288 CPU matches):
+  - First thrower wins 49%; fighters 47–53%; no knockout by turn 3.
+  - 0.52 falls per match, and 18 matches were ended by a fall.
+  - The report now counts falls instead of crediting their damage to a player.
+- **Tests.**
+  - The systems suite covers the push maths, edges, limits and knockout launch.
+  - The gameplay suite plays it live: pushed back and stays; wind toward the chasm; a fall that comes back home 20 HP down, shows FELL OFF!, and holds the next turn; a knockout launch that lands before the match ends; the camera fit; a rematch reset.

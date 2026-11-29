@@ -80,9 +80,13 @@ func _start(game: Dictionary) -> void:
 	turns.rng_seed = game["seed"]
 	turns.turn_start_delay = 0.0
 	turns.resolve_delay = 0.05
-	game.merge({"viewport": viewport, "arena": arena, "turns": turns, "done": false, "hits": [], "winner": -1})
+	game.merge({"viewport": viewport, "arena": arena, "turns": turns, "done": false, "hits": [], "winner": -1, "falls": 0, "fall_kos": 0})
 	turns.fighter_hit.connect(func(target: Fighter, attacker: Fighter, damage: float, zone: String) -> void:
-		if target != attacker:
+		if zone == DamageCalculator.ZONE_FALL:
+			# Knocked off a cliff: nobody threw this, so it is not counted as a hit.
+			game["falls"] += 1
+			game["fall_kos"] += 1 if target.is_defeated() else 0
+		elif target != attacker:
 			game["hits"].append({"damage": damage, "zone": zone, "by": 0 if attacker == turns.fighters[0] else 1}))
 	turns.match_over.connect(func(winner: Fighter) -> void:
 		game["done"] = true
@@ -123,6 +127,12 @@ func _report() -> void:
 	print("Won by the first player's 2nd throw (turn 3 or sooner): %.0f%%" % (100.0 * quick / decided.size()))
 	print("Average match length: %.1f turns" % (float(turn_total) / decided.size()))
 	print("Average hits the winner needed: %.1f" % (float(winner_hits) / decided.size()))
+	var falls := 0
+	var fall_kos := 0
+	for g in _results:
+		falls += g["falls"]
+		fall_kos += g["fall_kos"]
+	print("Knocked off a cliff: %.2f per match (%d falls, %d of them finished someone off)" % [float(falls) / _results.size(), falls, fall_kos])
 	print("")
 	print("%-16s %7s %10s %9s %12s %14s" % ["Fighter", "Win %", "Dmg/turn", "Avg hit", "Headshot %", "Turns to KO*"])
 	for i in names.size():

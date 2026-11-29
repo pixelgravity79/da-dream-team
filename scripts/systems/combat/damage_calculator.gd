@@ -10,6 +10,8 @@ const ZONE_HEAD := "head"
 const ZONE_TORSO := "torso"
 const ZONE_LIMB := "limb"
 const ZONE_SPLASH := "splash"
+## Falling off a cliff (Knockback.FALL_DAMAGE, applied directly, never scaled).
+const ZONE_FALL := "fall"
 const HIT_ZONE_META := &"hit_zone"
 
 const ZONE_MULTIPLIERS := {

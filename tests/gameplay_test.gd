@@ -17,6 +17,16 @@ var _phone_select: CharacterSelect
 var _phone_arena: Node
 var _phone_frames: int = 0
 var _saved_window_size: Vector2i
+## Knockback scenario (phase 20): its own two-human arena, played step by step.
+var _kb_arena: Node
+var _kb_turns: TurnManager
+var _kb_step: int = 0
+var _kb_expect: Dictionary = {}
+var _kb_waited_for_motion: bool = true
+var _kb_falls: int = 0
+var _kb_fell_popup: bool = false
+var _kb_fall_hits: Array[String] = []
+var _kb_settled_at_match_over: bool = false
 
 
 func _initialize() -> void:
@@ -49,8 +59,12 @@ func _process(delta: float) -> bool:
 			_test_hit_effects()
 			_check_select_screen()
 			_check_setup_reaches_arena()
-			_start_phone_layout()
-			_phase = 3
+			_start_knockback_arena()
+			_phase = 20
+		20:
+			if _knockback_step():
+				_start_phone_layout()
+				_phase = 3
 		3:
 			# Containers settle over a couple of frames.
 			_phone_frames += 1
@@ -137,10 +151,10 @@ func _test_hit_effects() -> void:
 
 	var sfx: Variant = load("res://scripts/fx/arena_sfx.gd")
 	var sounds_ok := true
-	for cue in 6:
+	for cue in 7:
 		var stream: AudioStreamWAV = sfx.synthesize(cue)
 		sounds_ok = sounds_ok and stream.data.size() > 2000
-	_check(sounds_ok, "all six arena sounds synthesize (throw, special, hit, headshot, ground, fanfare)")
+	_check(sounds_ok, "all seven arena sounds synthesize (throw, special, hit, headshot, ground, fanfare, falling whistle)")
 
 
 func _test_device_profiles() -> void:
@@ -330,6 +344,114 @@ func _test_debug_aim_removed() -> void:
 		if str(entry.get("class", "")) == "DebugAimInput":
 			still_registered = true
 	_check(not still_registered, "DebugAimInput is no longer a global class")
+
+
+func _start_knockback_arena() -> void:
+	MatchSetup.apply_on_start = false
+	_kb_arena = (load(MatchSetup.ARENA_SCENE) as PackedScene).instantiate()
+	_kb_arena.set("player_one_roster_index", 0)
+	_kb_arena.set("player_two_roster_index", 1)
+	_kb_arena.set("player_one_is_ai", false)
+	_kb_arena.set("player_two_is_ai", false)
+	_kb_arena.set("terrain_seed", 5)
+	_kb_arena.set("fair_first_turn", false)
+	_kb_turns = _kb_arena.get_node("TurnManager") as TurnManager
+	_kb_turns.turn_start_delay = 0.0
+	_kb_turns.resolve_delay = 0.1
+	root.add_child(_kb_arena)
+	_kb_turns.state_changed.connect(func(previous: int, _next: int) -> void:
+		if previous == TurnManager.State.RESOLVING and not _kb_turns.fighters_settled():
+			_kb_waited_for_motion = false)
+	_kb_turns.fighter_fell.connect(func(_f: Fighter) -> void:
+		_kb_falls += 1
+		_kb_fell_popup = _has_popup_text(_kb_arena, "FELL OFF!"))
+	_kb_turns.fighter_hit.connect(func(target: Fighter, attacker: Fighter, damage: float, zone: String) -> void:
+		if zone == DamageCalculator.ZONE_FALL:
+			_kb_fall_hits.append("%s %d %s" % [target.name, roundi(damage), "nobody" if attacker == null else attacker.name]))
+	_kb_turns.match_over.connect(func(_w: Fighter) -> void: _kb_settled_at_match_over = _kb_turns.fighters_settled())
+
+
+## A hit as TurnManager sees one: `damage` to the torso from a throw moving along
+## `travel_x`, with the wind at `wind_level`. The shot is then over (RESOLVING).
+func _kb_hit(attacker: Fighter, target: Fighter, damage: float, travel_x: float, wind_level: int) -> void:
+	_kb_turns.wind_system.set_level(wind_level)
+	var shot := (load("res://scenes/projectiles/projectile.tscn") as PackedScene).instantiate() as Projectile
+	shot.velocity = Vector2(travel_x, -40.0)
+	shot.shooter = attacker
+	var dealt := target.apply_damage(damage, DamageCalculator.ZONE_TORSO)
+	var away := signf(travel_x)
+	var push := Knockback.push_for_hit(dealt, away, _kb_turns.wind_system.get_normalized())
+	if target.is_defeated():
+		push = Knockback.knockout_push(push, away)
+	var limit := Knockback.limits(target.home_position.x, target.position.x, [attacker.position.x] as Array[float])
+	_kb_expect = Knockback.plan(_kb_turns.terrain_surface, target.position.x, push, limit.x, limit.y)
+	_kb_expect["from"] = target.position.x
+	_kb_turns._on_projectile_fighter_hit(shot, target, DamageCalculator.ZONE_TORSO, dealt)
+	shot.free()
+	_kb_turns._enter_resolving()
+
+
+## Steps through the scenario a turn at a time. True when it is over.
+func _knockback_step() -> bool:
+	var one := _kb_arena.get_node("PlayerOne") as Fighter
+	var two := _kb_arena.get_node("PlayerTwo") as Fighter
+	var surface: PackedVector2Array = _kb_turns.terrain_surface
+	var aiming := _kb_turns.is_accepting_aim()
+	match _kb_step:
+		0:
+			if not aiming:
+				return false
+			# Turn 1: Player One hits Player Two in calm air.
+			_kb_hit(one, two, 26.0, 500.0, 0)
+			_check(two.get_motion() == Fighter.Motion.TUMBLE and not _kb_turns.fighters_settled(), "a hit sends the target tumbling once the shot is over")
+		1:
+			if not aiming:
+				return false
+			_check_near(two.position.x, _kb_expect["from"] + 26.0 * Knockback.HIT_PUSH, "with no wind, the hit pushed them straight back, away from the blow", 0.01)
+			_check(is_equal_approx(two.position.y, TerrainGenerator.surface_y(surface, two.position.x)) and two.is_settled(), "they stay where they stopped, standing on the ground, when the next turn starts")
+			var cam := _kb_arena.get_node("Camera2D") as FollowCamera
+			var shown := cam.get_viewport_rect().size.x / (cam.overview_fit_zoom() * cam.zoom_scale())
+			_check(shown >= absf(one.position.x - two.position.x) + cam.frame_margin - 0.01, "the camera zooms out to keep both fighters in view as they get pushed apart")
+			# Turn 2: Player Two hits Player One while a full wind blows toward One's chasm.
+			_kb_hit(two, one, 20.0, -500.0, 10)
+		2:
+			if not aiming:
+				return false
+			_check(not _kb_expect["falls"] and one.position.x > _kb_expect["from"] + 1.0, "a strong wind toward the chasm tumbled them toward their cliff edge, against the blow")
+			_check_near(one.position.x, _kb_expect["x"], "they stop exactly where the knockback plan says", 0.01)
+			# Turn 3: the same again, harder: over the edge they go.
+			_kb_hit(two, one, 40.0, -500.0, 10)
+			_kb_expect["hp"] = one.current_hp
+			_check(_kb_expect["falls"], "a hard enough push in that wind carries them past the edge")
+		3:
+			if not aiming:
+				return false
+			_check(_kb_falls == 1 and _kb_fell_popup, "falling off shows FELL OFF! (and plays the falling whistle)")
+			_check(is_equal_approx(one.position.x, one.spawn_x) and is_equal_approx(one.position.y, TerrainGenerator.surface_y(surface, one.spawn_x)), "after the fall they come back on their starting spot")
+			_check_near(one.current_hp, _kb_expect["hp"] - Knockback.FALL_DAMAGE, "coming back costs %d HP" % int(Knockback.FALL_DAMAGE), 0.01)
+			_check(_kb_fall_hits == ["PlayerOne 20 nobody"], "the fall shows up as a 20 HP hit from nobody (%s)" % [_kb_fall_hits])
+			_check(is_equal_approx(one.visuals.modulate.a, 1.0) and (one.get_node("UI") as CanvasItem).visible, "they are fully visible again, nameplate included, once they land")
+			_check(_kb_waited_for_motion, "the next turn never started while someone was still tumbling or falling")
+			# Turn 4: a knockout in calm air launches them back.
+			_kb_hit(two, one, one.current_hp + 10.0, -500.0, 0)
+			_check(one.is_defeated() and one.get_motion() == Fighter.Motion.LAUNCH, "a knockout launches the loser")
+		4:
+			if _kb_turns.state != TurnManager.State.MATCH_OVER:
+				return false
+			_check(_kb_settled_at_match_over and not _kb_expect["falls"], "the match ends only after the launched fighter lands")
+			_check(_kb_expect["from"] - one.position.x >= Knockback.KO_MIN_LAUNCH - 0.01, "the knockout sent them flying back %.0f px" % (_kb_expect["from"] - one.position.x))
+		5:
+			_check(is_equal_approx(absf(one.visuals.rotation), PI * 0.5), "they land lying down")
+			_kb_arena.call("rematch")
+		6:
+			var home := true
+			for fighter: Fighter in [one, two]:
+				home = home and is_equal_approx(fighter.position.x, fighter.spawn_x) and fighter.is_settled() and is_equal_approx(fighter.visuals.modulate.a, 1.0)
+			_check(home and not one.is_defeated(), "a rematch puts both fighters back on their own spots")
+			_kb_arena.queue_free()
+			return true
+	_kb_step += 1
+	return false
 
 
 func _start_arena() -> void:
