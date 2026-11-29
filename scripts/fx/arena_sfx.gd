@@ -1,12 +1,13 @@
 extends Node
 ## Arena sound effects, synthesized at startup (no audio files): a whoosh when a weapon
 ## is thrown, a zap for specials, a thump for body hits, a higher "bonk" for headshots,
-## a dull thud when a throw lands on the ground, and a short fanfare when a match ends.
+## a dull thud when a throw lands on the ground, a short fanfare when a match ends, and a
+## falling whistle when someone is knocked off a cliff.
 
-enum Cue { THROW, SPECIAL, HIT, HEAD, GROUND, WIN }
+enum Cue { THROW, SPECIAL, HIT, HEAD, GROUND, WIN, FALL }
 const RATE := 22050
 ## Seconds per cue, in Cue order.
-const DURATIONS := [0.18, 0.27, 0.16, 0.22, 0.2, 0.9]
+const DURATIONS := [0.18, 0.27, 0.16, 0.22, 0.2, 0.9, 0.8]
 ## Fanfare notes (Hz) and when each starts (fraction of the cue).
 const WIN_NOTES := [523.25, 659.25, 783.99, 1046.5]
 const WIN_STARTS := [0.0, 0.14, 0.28, 0.42]
@@ -30,6 +31,7 @@ func _ready() -> void:
 	turn_manager.fighter_hit.connect(_on_hit)
 	turn_manager.projectile_impacted.connect(_on_impact)
 	turn_manager.match_over.connect(_on_match_over)
+	turn_manager.fighter_fell.connect(_on_fell)
 
 
 func _on_throw(_fighter: Fighter, _shot: Projectile) -> void:
@@ -52,6 +54,10 @@ func _on_impact(_shot: Projectile, hit: ProjectileHit) -> void:
 
 func _on_match_over(_winner: Fighter) -> void:
 	voices[Cue.WIN].play()
+
+
+func _on_fell(_fighter: Fighter) -> void:
+	voices[Cue.FALL].play()
 
 
 ## One cue as 16-bit mono PCM.
@@ -90,6 +96,10 @@ static func synthesize(cue: Cue) -> AudioStreamWAV:
 				filtered = lerpf(filtered, noise.randf_range(-1, 1), 0.08)
 				phase += TAU * 70.0 / RATE
 				sample_value = (2.4 * filtered + 0.35 * sin(phase)) * pow(1.0 - t, 2.5) * minf(1.0, t * 60.0)
+			Cue.FALL:
+				# A cartoon slide whistle, dropping in pitch with a little wobble.
+				phase += TAU * (lerpf(1300.0, 260.0, pow(t, 0.8)) + 18.0 * sin(TAU * 7.0 * t * duration)) / RATE
+				sample_value = 0.5 * sin(phase) * minf(1.0, t * 30.0) * (1.0 - smoothstep(0.75, 1.0, t))
 			Cue.WIN:
 				for n in WIN_NOTES.size():
 					var start: float = WIN_STARTS[n]

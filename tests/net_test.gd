@@ -12,6 +12,9 @@ const TURNS := 4
 const TIMEOUT := 40.0
 ## [elevation (rad, up is negative), power, tap after seconds (-1 = no tap)] per turn.
 const SHOTS := [[-0.95, 0.72, 0.42], [-0.9, 0.7, 0.5], [-1.05, 0.68, -1.0], [-0.85, 0.74, 0.3]]
+## On these turns the thrower aims with AimSolver instead (no tap), so each player lands a
+## hit and knockback has to come out the same on both devices.
+const AIMED_TURNS := [2, 3]
 
 var _checks := 0
 var _failures := 0
@@ -57,8 +60,8 @@ func _report_rematch() -> void:
 		var turns: TurnManager = device["turns"]
 		fresh = fresh and turns.turn_number == 1
 		for fighter: Fighter in turns.fighters:
-			fresh = fresh and is_equal_approx(fighter.current_hp, fighter.max_hp)
-	_check(fresh, "the rematch starts at turn 1 with full hit points on both devices")
+			fresh = fresh and is_equal_approx(fighter.current_hp, fighter.max_hp) and is_equal_approx(fighter.position.x, fighter.spawn_x)
+	_check(fresh, "the rematch starts at turn 1 with full hit points, everyone back on their spot, on both devices")
 	_check(_devices[0]["turns"].wind_system.level == _devices[1]["turns"].wind_system.level, "both devices roll the same wind for the rematch")
 	_finish()
 
@@ -88,6 +91,7 @@ func _start() -> void:
 		turns.turn_started.connect(func(_f: Fighter, n: int) -> void: device["log"].append("turn %d wind %d" % [n, turns.wind_system.level]))
 		turns.projectile_impacted.connect(func(_p: Projectile, hit: ProjectileHit) -> void: device["log"].append("impact %.4f,%.4f" % [hit.position.x, hit.position.y]))
 		turns.fighter_hit.connect(func(target: Fighter, _a: Fighter, damage: float, zone: String) -> void: device["log"].append("hit %s %.3f %s" % [target.name, damage, zone]))
+		turns.fighter_knocked_back.connect(func(target: Fighter, to_x: float, falls: bool) -> void: device["log"].append("knock %s %.3f %s" % [target.name, to_x, falls]))
 		turns.special_activated.connect(func(_f: Fighter, p: Projectile, type: int) -> void: device["log"].append("special %d at %.5f" % [type, p.flight_time]))
 		viewport.add_child(arena)
 		_devices.append(device)
@@ -105,17 +109,32 @@ func _drive(device: Dictionary, delta: float) -> void:
 		device["aim_time"] += delta
 		# Drag the aim around for a moment first, so live aim messages flow too.
 		var wiggle := 0.25 * sin(device["aim_time"] * 9.0) * maxf(0.0, 1.0 - device["aim_time"] / 0.4)
-		var elevation: float = shot[0] + wiggle
-		turns.set_aim(elevation if facing > 0.0 else wrapf(PI - elevation, -PI, PI), shot[1])
+		if AIMED_TURNS.has(turn):
+			var aimed := _solve_hit(device)
+			turns.set_aim(aimed.angle + wiggle, aimed.power)
+		else:
+			var elevation: float = shot[0] + wiggle
+			turns.set_aim(elevation if facing > 0.0 else wrapf(PI - elevation, -PI, PI), shot[1])
 		if device["aim_time"] >= 0.5:
 			device["fired"] = turn
 			device["aim_time"] = 0.0
 			turns.fire()
-	elif turns.state == TurnManager.State.IN_FLIGHT and shot[2] >= 0.0 and device["tapped"] != turn:
+	elif turns.state == TurnManager.State.IN_FLIGHT and shot[2] >= 0.0 and device["tapped"] != turn and not AIMED_TURNS.has(turn):
 		var root_flight := turns.get_flight_clock()
 		if root_flight >= shot[2]:
 			device["tapped"] = turn
 			turns.request_special_tap()
+
+
+## A windless-solver aim at the other fighter's head, allowing for this turn's wind.
+func _solve_hit(device: Dictionary) -> AimSolution:
+	var turns: TurnManager = device["turns"]
+	var shooter := turns.current_fighter
+	var target: Fighter = turns.fighters[1] if shooter == turns.fighters[0] else turns.fighters[0]
+	var surface: PackedVector2Array = device["arena"].terrain_surface
+	var solver := AimSolver.new()
+	solver.obstacle_check = func(from: Vector2, to: Vector2) -> bool: return TerrainGenerator.segment_hits(surface, from, to)
+	return solver.solve(shooter.get_launch_global_position(), target.head_hitbox.global_position, shooter.get_weapon(), turns.get_wind())
 
 
 func _finished(device: Dictionary) -> bool:
@@ -149,7 +168,16 @@ func _report(done: bool) -> void:
 		var b: Fighter = guest["turns"].fighters[i]
 		hp_match = hp_match and is_equal_approx(a.current_hp, b.current_hp)
 	_check(hp_match, "both devices agree on hit points")
-	_check(host["arena"].net_match.corrections == 0 and guest["arena"].net_match.corrections == 0, "no hit-point corrections were needed")
+	var knocks := host_log.filter(func(e: String) -> bool: return e.begins_with("knock")).size()
+	var spots_match := true
+	var moved := false
+	for i in 2:
+		var a: Fighter = host["turns"].fighters[i]
+		var b: Fighter = guest["turns"].fighters[i]
+		spots_match = spots_match and a.position == b.position
+		moved = moved or absf(a.position.x - a.spawn_x) > 1.0
+	_check(knocks >= 1 and moved and spots_match, "hits knocked fighters back, to the same spots on both devices (%d knockbacks)" % knocks)
+	_check(host["arena"].net_match.corrections == 0 and guest["arena"].net_match.corrections == 0, "no hit-point or position corrections were needed")
 	_check(host["arena"].current_terrain_seed == guest["arena"].current_terrain_seed and host["arena"].terrain_surface == guest["arena"].terrain_surface, "both devices built the same cliffs")
 	_check(host["link"].sent > 20 and guest["link"].sent > 20, "live aim and flight progress were streamed (host %d, guest %d messages)" % [host["link"].sent, guest["link"].sent])
 

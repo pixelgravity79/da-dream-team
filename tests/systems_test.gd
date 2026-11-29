@@ -49,6 +49,7 @@ func _initialize() -> void:
 	_test_wind_system()
 	_test_specials()
 	_test_terrain()
+	_test_knockback()
 
 
 func _process(delta: float) -> bool:
@@ -219,6 +220,35 @@ func _test_specials() -> void:
 	_check(angles.size() == 3 and is_equal_approx(angles[1], 0.3) and angles[0] < 0.3 and angles[2] > 0.3, "split fans 3 bolts around the original heading")
 	var nova_split := TripleSplitSpecial.new(_load_weapon(1))
 	_check(nova_split.get_fragment_count() == 3, "Nova's special_power 3.0 means 3 bolts")
+
+
+func _test_knockback() -> void:
+	# The blow alone pushes away from it; the wind pushes harder, along with it.
+	_check_near(Knockback.push_for_hit(26.0, 1.0, 0.0), 26.0 * Knockback.HIT_PUSH, "a hit with no wind pushes the target away from the blow")
+	_check(Knockback.push_for_hit(26.0, 1.0, 0.6) > Knockback.push_for_hit(26.0, 1.0, 0.0), "wind blowing the same way pushes them farther")
+	_check(Knockback.push_for_hit(26.0, 1.0, -1.0) < 0.0, "a strong wind the other way tumbles them back toward the blow")
+	_check(Knockback.push_for_hit(39.0, 1.0, 0.0) > Knockback.push_for_hit(26.0, 1.0, 0.0), "harder hits push farther")
+	_check(Knockback.push_for_hit(0.0, 1.0, 1.0) == 0.0, "no damage, no push")
+	_check(Knockback.knockout_push(-30.0, -1.0) <= -Knockback.KO_MIN_LAUNCH and Knockback.knockout_push(0.0, 1.0) >= Knockback.KO_MIN_LAUNCH, "a knockout launches them far, the same way")
+	_check(Knockback.knockout_push(500.0, 1.0) == Knockback.KO_MAX_LAUNCH, "but never so far the winner screen loses them")
+
+	var ground := TerrainGenerator.generate(42, FIGHTER_X.x, FIGHTER_X.y)
+	var home := FIGHTER_X.x
+	var limit := Knockback.limits(home, home, [FIGHTER_X.y] as Array[float])
+	var back := Knockback.plan(ground, home, -60.0, limit.x, limit.y)
+	_check(not back["falls"] and is_equal_approx(back["x"], home - 60.0), "pushed back up their cliff, they stop where the push ends")
+	var over := Knockback.plan(ground, home, 400.0, limit.x, limit.y)
+	var edge: float = over["x"]
+	var below := TerrainGenerator.surface_y(ground, edge + Knockback.PROBE_STEP) - TerrainGenerator.surface_y(ground, home)
+	_check(over["falls"] and edge > home + 40.0 and below > Knockback.FALL_DROP, "pushed toward the chasm, they go over the cliff edge (at x %.0f)" % edge)
+	var short := Knockback.plan(ground, home, edge - home - 20.0, limit.x, limit.y)
+	_check(not short["falls"], "a push that stops before the edge keeps them on the cliff")
+	var far := Knockback.plan(ground, home, -1000.0, limit.x, limit.y)
+	_check(is_equal_approx(far["x"], home - Knockback.MAX_FROM_HOME), "they can't be pushed more than %d px from their spot" % Knockback.MAX_FROM_HOME)
+	var flat := TerrainGenerator.flat()
+	var crowd := Knockback.limits(400.0, 400.0, [800.0] as Array[float])
+	var toward := Knockback.plan(flat, 400.0, 300.0, crowd.x, crowd.y)
+	_check(not toward["falls"] and is_equal_approx(toward["x"], 800.0 - Knockback.MIN_SEPARATION), "on level ground they are never pushed into each other")
 
 
 func _test_terrain() -> void:

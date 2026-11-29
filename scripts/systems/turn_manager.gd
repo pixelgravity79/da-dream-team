@@ -26,6 +26,12 @@ signal special_activated(fighter: Fighter, projectile: Projectile, special_type:
 signal shockwave_triggered(center: Vector2, radius: float)
 signal fighter_hit(target: Fighter, attacker: Fighter, damage: float, zone: String)
 signal fighter_defeated(fighter: Fighter)
+## Once a shot is over, each fighter it hit is shoved to `to_x` (see Knockback);
+## `falls` means they go over a cliff edge there.
+signal fighter_knocked_back(fighter: Fighter, to_x: float, falls: bool)
+## A fighter went over a cliff edge. They come back on their spot and lose
+## Knockback.FALL_DAMAGE (reported through fighter_hit, attacker null, zone "fall").
+signal fighter_fell(fighter: Fighter)
 signal turn_ended(fighter: Fighter)
 ## `winner` is null on a draw (everyone defeated by the same shot).
 signal match_over(winner: Fighter)
@@ -70,6 +76,8 @@ var aim_angle: float = -PI * 0.25
 var aim_power: float = 0.6
 var rng: RandomNumberGenerator = RandomNumberGenerator.new()
 var ai_controller: AIController
+## The ground the fighters stand on, for knockback (Arena sets it with each layout).
+var terrain_surface: PackedVector2Array = TerrainGenerator.flat()
 
 var _current_index: int = -1
 var _state_time: float = 0.0
@@ -83,6 +91,8 @@ var _last_aim: Dictionary = {}
 ## Online lockstep limit for projectiles of a network-controlled shot (see set_network_flight_limit).
 var _network_time_limit: float = INF
 var _default_ai_profile: AIProfile
+## This shot's knockback so far: Fighter -> {"push": px, "away": direction of the blow}.
+var _pushes: Dictionary = {}
 
 
 func _ready() -> void:
@@ -117,12 +127,17 @@ func start_match(match_fighters: Array[Fighter], first_index: int = -1) -> void:
 		fighters.append(fighter)
 		if not fighter.defeated.is_connected(_on_fighter_defeated):
 			fighter.defeated.connect(_on_fighter_defeated)
+		if not fighter.fell_off.is_connected(_on_fighter_fell_off):
+			fighter.fell_off.connect(_on_fighter_fell_off)
+		if not fighter.returned.is_connected(_on_fighter_returned):
+			fighter.returned.connect(_on_fighter_returned)
 	if fighters.size() < 2:
 		push_error("TurnManager: a match needs at least two armed fighters")
 		_change_state(State.IDLE)
 		return
 	turn_number = 0
 	_last_aim.clear()
+	_pushes.clear()
 	ai_controller.reset()
 	var start: int = first_index
 	if start < 0 or start >= fighters.size():
@@ -311,7 +326,8 @@ func _physics_process(delta: float) -> void:
 		State.IN_FLIGHT:
 			_update_flight()
 		State.RESOLVING:
-			if _state_time >= resolve_delay:
+			# Knocked-back fighters finish tumbling (or falling and coming back) first.
+			if _state_time >= resolve_delay and fighters_settled():
 				_finish_resolution()
 		State.TURN_END:
 			_advance_turn()
@@ -339,6 +355,7 @@ func _begin_turn(index: int) -> void:
 	turn_number += 1
 	_ai_plan = null
 	_network_time_limit = INF
+	_pushes.clear()
 	if wind_system != null:
 		wind_system.reroll(rng)
 	_restore_aim(current_fighter)
@@ -384,11 +401,47 @@ func _update_aiming() -> void:
 func _update_flight() -> void:
 	_prune_projectiles()
 	if _active_projectiles.is_empty():
-		_change_state(State.RESOLVING)
+		_enter_resolving()
 	elif _state_time >= max_flight_duration:
 		push_warning("TurnManager: flight exceeded %.0fs, forcing resolution" % max_flight_duration)
 		_clear_projectiles()
-		_change_state(State.RESOLVING)
+		_enter_resolving()
+
+
+## The shot is over: shove every fighter it hit (all at once, from where they stood).
+func _enter_resolving() -> void:
+	_change_state(State.RESOLVING)
+	var plans: Array[Array] = []
+	for target: Fighter in _pushes:
+		if not is_instance_valid(target):
+			continue
+		var entry: Dictionary = _pushes[target]
+		var push: float = entry["push"]
+		if target.is_defeated():
+			push = Knockback.knockout_push(push, entry["away"])
+		var others: Array[float] = []
+		for other: Fighter in fighters:
+			if other != target and is_instance_valid(other):
+				others.append(other.position.x)
+		var limit := Knockback.limits(target.home_position.x, target.position.x, others)
+		plans.append([target, Knockback.plan(terrain_surface, target.position.x, push, limit.x, limit.y)])
+	_pushes.clear()
+	for item: Array in plans:
+		var target: Fighter = item[0]
+		var plan: Dictionary = item[1]
+		if target.is_defeated():
+			target.launch_knockout(plan["x"], plan["falls"], terrain_surface)
+		else:
+			target.knock_back(plan["x"], plan["falls"], terrain_surface)
+		fighter_knocked_back.emit(target, plan["x"], plan["falls"])
+
+
+## True when no fighter is still tumbling, falling or coming back.
+func fighters_settled() -> bool:
+	for fighter: Fighter in fighters:
+		if is_instance_valid(fighter) and not fighter.is_settled():
+			return false
+	return true
 
 
 func _finish_resolution() -> void:
@@ -480,8 +533,14 @@ func _clear_projectiles() -> void:
 
 func _disconnect_fighters() -> void:
 	for fighter: Fighter in fighters:
-		if is_instance_valid(fighter) and fighter.defeated.is_connected(_on_fighter_defeated):
+		if not is_instance_valid(fighter):
+			continue
+		if fighter.defeated.is_connected(_on_fighter_defeated):
 			fighter.defeated.disconnect(_on_fighter_defeated)
+		if fighter.fell_off.is_connected(_on_fighter_fell_off):
+			fighter.fell_off.disconnect(_on_fighter_fell_off)
+		if fighter.returned.is_connected(_on_fighter_returned):
+			fighter.returned.disconnect(_on_fighter_returned)
 
 
 func _find_or_create_wind_system() -> WindSystem:
@@ -511,7 +570,7 @@ func _on_projectile_resolved(projectile: Projectile) -> void:
 		_root_projectile = null
 	projectile_resolved.emit(projectile)
 	if state == State.IN_FLIGHT and _active_projectiles.is_empty():
-		_change_state(State.RESOLVING)
+		_enter_resolving()
 
 
 func _on_fragment_spawned(_parent: Projectile, fragment: Projectile) -> void:
@@ -519,7 +578,27 @@ func _on_fragment_spawned(_parent: Projectile, fragment: Projectile) -> void:
 
 
 func _on_projectile_fighter_hit(projectile: Projectile, target: Fighter, zone: String, damage: float) -> void:
+	_record_push(projectile, target, zone, damage)
 	fighter_hit.emit(target, projectile.shooter, damage, zone)
+
+
+## Adds this hit's shove: away from the blow, plus the wind (see Knockback).
+func _record_push(projectile: Projectile, target: Fighter, zone: String, damage: float) -> void:
+	if not is_instance_valid(target) or damage <= 0.0:
+		return
+	var away := 0.0
+	if zone == DamageCalculator.ZONE_SPLASH:
+		away = signf(target.global_position.x - projectile.global_position.x)
+	else:
+		away = signf(projectile.velocity.x)
+	if away == 0.0 and is_instance_valid(projectile.shooter) and projectile.shooter != target:
+		away = signf(target.global_position.x - projectile.shooter.global_position.x)
+	if away == 0.0:
+		away = -1.0 if target.facing_right else 1.0
+	var wind := wind_system.get_normalized() if wind_system != null else 0.0
+	var entry: Dictionary = _pushes.get(target, {"push": 0.0, "away": away})
+	entry["push"] = float(entry["push"]) + Knockback.push_for_hit(damage, away, wind)
+	_pushes[target] = entry
 
 
 func _on_projectile_special_activated(projectile: Projectile, special_type: int) -> void:
@@ -536,3 +615,12 @@ func _on_projectile_shockwave(_projectile: Projectile, center: Vector2, radius: 
 
 func _on_fighter_defeated(fighter: Fighter) -> void:
 	fighter_defeated.emit(fighter)
+
+
+func _on_fighter_fell_off(fighter: Fighter) -> void:
+	fighter_fell.emit(fighter)
+
+
+func _on_fighter_returned(fighter: Fighter) -> void:
+	var dealt := fighter.apply_damage(Knockback.FALL_DAMAGE, DamageCalculator.ZONE_FALL)
+	fighter_hit.emit(fighter, null, dealt, DamageCalculator.ZONE_FALL)

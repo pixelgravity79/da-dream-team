@@ -18,6 +18,9 @@ extends Camera2D
 @export var follow_bias: Vector2 = Vector2(0, 150)
 @export var follow_zoom: float = 1.08
 @export var overview_zoom: float = 1.0
+## The overview zooms out when knockback pushes the fighters apart, keeping this much
+## world (px) beside them in view. At their starting spots nothing changes.
+@export var frame_margin: float = 440.0
 @export var max_shake: float = 24.0
 ## Visible world the camera center is kept inside: position is the top-left, size extends to the bottom-right.
 @export var view_bounds: Rect2 = Rect2(-240, -560, 2000, 1400)
@@ -60,7 +63,7 @@ func _process(delta: float) -> void:
 		_follow_shot = false
 	var target := _overview_point()
 	var smooth := overview_smooth
-	var desired_zoom := overview_zoom
+	var desired_zoom := overview_fit_zoom()
 	if focus != null:
 		var lead := focus.velocity * look_ahead_time
 		if lead.length() > max_look_ahead:
@@ -73,6 +76,17 @@ func _process(delta: float) -> void:
 	zoom = zoom.lerp(Vector2.ONE * desired_zoom * zoom_scale(), 1.0 - exp(-2.8 * delta))
 	_clamp_to_bounds()
 	_update_shake(delta)
+
+
+## overview_zoom, or less if that is what it takes to keep both fighters on screen.
+func overview_fit_zoom() -> float:
+	if not is_instance_valid(player_one) or not is_instance_valid(player_two):
+		return overview_zoom
+	var view_width := get_viewport_rect().size.x / (overview_zoom * zoom_scale())
+	var needed := absf(player_one.global_position.x - player_two.global_position.x) + frame_margin
+	if view_width <= 1.0 or needed <= view_width:
+		return overview_zoom
+	return overview_zoom * view_width / needed
 
 
 func _on_projectile_spawned(_projectile: Projectile) -> void:
