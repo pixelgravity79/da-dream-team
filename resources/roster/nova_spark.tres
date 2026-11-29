@@ -5,7 +5,7 @@
 [sub_resource type="Resource" id="W"]
 script = ExtResource("2")
 weapon_name = "Arc Orb"
-base_damage = 16.0
+base_damage = 19.0
 gravity_scale = 0.85
 launch_speed_multiplier = 1.0
 spin_speed = 8.0
@@ -19,7 +19,7 @@ script = ExtResource("1")
 fighter_id = "nova_spark"
 display_name = "Nova the Spark"
 tagline = "Three times the voltage."
-max_hp = 95.0
+max_hp = 125.0
 body_color = Color(0.18, 0.22, 0.45, 1)
 head_color = Color(0.92, 0.78, 0.66, 1)
 accent_color = Color(0.2, 0.88, 1, 1)

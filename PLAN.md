@@ -51,6 +51,8 @@ godot --headless --path . --import
 godot --headless --path . --fixed-fps 60 --script res://tests/systems_test.gd
 godot --headless --path . --fixed-fps 60 --script res://tests/gameplay_test.gd
 godot --headless --path . --fixed-fps 60 --script res://tests/net_test.gd
+# Balance report (not pass/fail): CPU vs CPU on random hills, every pairing
+godot --headless --path . --fixed-fps 60 --script res://tests/balance_report.gd -- --matches=24
 ```
 
 ## Milestone 3 Hand-off (Cursor)
@@ -152,3 +154,29 @@ The game opens on `scenes/main/character_select.tscn`. That screen stages a `Mat
 - **Tests.**
   - `tests/net_test.gd` runs a host arena and a guest arena in separate SubViewports, so each has its own physics world, joined by `LoopbackLink` with 8 frames of delay. Over four turns with mid-air specials, both devices must log identical wind, specials, impacts (to 4 decimals) and hits, with no HP corrections. Then a guest-requested rematch must give both the same new hills and wind.
   - The real flow (lobby, WebRTC, select, two turns, leaving) was checked in two Chromium browsers (desktop host and Pixel 7 guest), both against a local copy of the PeerJS server software and through the public 0.peerjs.com.
+
+
+## Balance pass (Claude Code)
+
+Before this pass, a fighter who went first could knock the other out in two throws. Beanie Master's Vertical Drop made 64-damage headshots routine, and matches lasted about 7 turns.
+
+- **Numbers.**
+  - Headshots are ×1.5 (was ×2).
+  - HP: Scientist 125, Nova 125, Beanie Expert 130, Beanie Master 140 (were 105, 95, 100 and 115).
+  - Base damage: Beanie Master 25 (was 32), Nova 19 (was 16). The others are unchanged.
+- **Turn order (`Arena.fair_first_turn`).**
+  - A coin flip picks who goes first, using `TurnManager.rng`, so both devices agree online. In a rematch the loser goes first.
+  - The second thrower gets `second_turn_head_start` (+15%) max HP for that match (`Fighter.grant_head_start`; plates show `Fighter.max_hp`).
+  - The turn-1 banner says who goes first.
+- **Measured** with `tests/balance_report.gd`, 288 Normal-CPU matches. Player One always went first there, so "first wins" isolates the first-turn edge:
+
+| | Before | After |
+|---|---|---|
+| First thrower wins | 66% | 54% |
+| Won by the first thrower's 2nd throw | 8% | 0% |
+| Match length | 7.5 turns | 12.1 turns |
+| Hits the winner needed | 3.6 | ~6 |
+| Win rates (Scientist / Nova / Expert / Master) | 53 / 28 / 50 / 69 % | 45 / 50 / 51 / 54 % |
+
+- Every fighter now deals about 20 damage per turn and needs about 6.4 of its own turns to win.
+- `ShockwaveBounceSpecial` now only splashes fighters in its own physics world. The report runs several arenas at once, and they were splashing each other. In the real game there is only one arena, so players never saw this.

@@ -11,6 +11,12 @@ extends Node2D
 @export var terrain_seed: int = -1
 ## Level ground instead of hills (the systems tests use it for exact AI checks).
 @export var flat_terrain: bool = false
+## Who throws first: a coin flip for a new match, the loser of the last match for a
+## rematch. Off = Player One always starts (tests and the balance report).
+@export var fair_first_turn: bool = true
+## Extra max HP for the fighter who throws second, offsetting the extra turn the first
+## thrower can get. 0 turns it off.
+@export_range(0.0, 0.5, 0.01) var second_turn_head_start: float = 0.15
 
 ## Layouts tried before falling back to level ground (each must leave clear shots).
 const TERRAIN_ATTEMPTS := 12
@@ -28,6 +34,9 @@ var net_link: Object
 var net_local_slot: int = -1
 var net_rng_seed: int = 1
 var net_match: NetMatch
+## Slot (0 = PlayerOne, 1 = PlayerTwo) that threw first this match, and the last winner.
+var first_slot: int = 0
+var _last_winner_slot: int = -1
 
 var _player_one_facing: bool = true
 var _player_two_facing: bool = false
@@ -42,6 +51,7 @@ var _player_two_facing: bool = false
 func _ready() -> void:
 	turn_manager.aim_changed.connect(_on_aim_changed)
 	turn_manager.shot_fired.connect(_on_shot_fired)
+	turn_manager.match_over.connect(_on_match_over)
 	if MatchSetup.apply_on_start:
 		player_one_roster_index = clampi(MatchSetup.player_one_index, 0, MatchSetup.ROSTER.size() - 1)
 		player_two_roster_index = clampi(MatchSetup.player_two_index, 0, MatchSetup.ROSTER.size() - 1)
@@ -60,8 +70,7 @@ func _ready() -> void:
 	_prepare_fighter(player_one, player_one_roster_index, _player_one_facing, player_one_is_ai)
 	_prepare_fighter(player_two, player_two_roster_index, _player_two_facing, player_two_is_ai)
 	build_terrain()
-	var duel: Array[Fighter] = [player_one, player_two]
-	turn_manager.start_match(duel)
+	_start_duel()
 
 
 func rematch() -> void:
@@ -79,8 +88,26 @@ func _restart() -> void:
 	_prepare_fighter(player_one, player_one_roster_index, _player_one_facing, player_one_is_ai)
 	_prepare_fighter(player_two, player_two_roster_index, _player_two_facing, player_two_is_ai)
 	build_terrain()
+	_start_duel()
+
+
+## Picks who throws first, gives the other fighter its head start, and starts the match.
+## Online, both devices make the same choice: the coin flip uses the shared-seed rng.
+func _start_duel() -> void:
+	first_slot = 0
+	if fair_first_turn:
+		if _last_winner_slot >= 0:
+			first_slot = 1 - _last_winner_slot
+		else:
+			first_slot = turn_manager.rng.randi_range(0, 1)
 	var duel: Array[Fighter] = [player_one, player_two]
-	turn_manager.start_match(duel)
+	if second_turn_head_start > 0.0:
+		duel[1 - first_slot].grant_head_start(second_turn_head_start)
+	turn_manager.start_match(duel, first_slot)
+
+
+func _on_match_over(winner: Fighter) -> void:
+	_last_winner_slot = -1 if winner == null else (0 if winner == player_one else 1)
 
 
 func is_online() -> bool:

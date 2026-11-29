@@ -13,7 +13,7 @@ const ZONE_SPLASH := "splash"
 const HIT_ZONE_META := &"hit_zone"
 
 const ZONE_MULTIPLIERS := {
-	"head": 2.0,
+	"head": 1.5,
 	"torso": 1.0,
 	"limb": 0.75,
 	"splash": 1.0,

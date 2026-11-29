@@ -60,6 +60,9 @@ func emit_shockwave(projectile: Projectile, center: Vector2, direct_target: Figh
 		var fighter := node as Fighter
 		if fighter == null or fighter == direct_target or fighter.is_defeated():
 			continue
+		# Only fighters in this projectile's world (one arena; tests may run several).
+		if fighter.get_world_2d() != projectile.get_world_2d():
+			continue
 		var distance: float = fighter.get_distance_to_nearest_hitbox(center)
 		var damage: float = DamageCalculator.calculate_splash(max_damage, distance, radius)
 		if damage <= 0.0:
