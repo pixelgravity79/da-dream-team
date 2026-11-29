@@ -1,7 +1,16 @@
 extends Node
+## Arena sound effects, synthesized at startup (no audio files): a whoosh when a weapon
+## is thrown, a zap for specials, a thump for body hits, a higher "bonk" for headshots,
+## a dull thud when a throw lands on the ground, and a short fanfare when a match ends.
 
-enum Cue { THROW, SPECIAL, HIT }
+enum Cue { THROW, SPECIAL, HIT, HEAD, GROUND, WIN }
 const RATE := 22050
+## Seconds per cue, in Cue order.
+const DURATIONS := [0.18, 0.27, 0.16, 0.22, 0.2, 0.9]
+## Fanfare notes (Hz) and when each starts (fraction of the cue).
+const WIN_NOTES := [523.25, 659.25, 783.99, 1046.5]
+const WIN_STARTS := [0.0, 0.14, 0.28, 0.42]
+
 @export var turn_manager: TurnManager
 var voices: Array[AudioStreamPlayer] = []
 
@@ -9,9 +18,9 @@ var voices: Array[AudioStreamPlayer] = []
 func _ready() -> void:
 	if DisplayServer.get_name() == "headless":
 		return
-	for cue in [Cue.THROW, Cue.SPECIAL, Cue.HIT]:
+	for cue in Cue.values():
 		var voice := AudioStreamPlayer.new()
-		voice.stream = _synthesize(cue)
+		voice.stream = synthesize(cue)
 		voice.volume_db = -10.0
 		voice.max_polyphony = 3
 		add_child(voice)
@@ -19,6 +28,8 @@ func _ready() -> void:
 	turn_manager.shot_fired.connect(_on_throw)
 	turn_manager.special_activated.connect(_on_special)
 	turn_manager.fighter_hit.connect(_on_hit)
+	turn_manager.projectile_impacted.connect(_on_impact)
+	turn_manager.match_over.connect(_on_match_over)
 
 
 func _on_throw(_fighter: Fighter, _shot: Projectile) -> void:
@@ -29,13 +40,23 @@ func _on_special(_fighter: Fighter, _shot: Projectile, _type: int) -> void:
 	voices[Cue.SPECIAL].play()
 
 
-func _on_hit(_target: Fighter, _attacker: Fighter, damage: float, _zone: String) -> void:
+func _on_hit(_target: Fighter, _attacker: Fighter, damage: float, zone: String) -> void:
 	if damage > 0.0:
-		voices[Cue.HIT].play()
+		voices[Cue.HEAD if zone == DamageCalculator.ZONE_HEAD else Cue.HIT].play()
 
 
-func _synthesize(cue: Cue) -> AudioStreamWAV:
-	var duration: float = [0.18, 0.27, 0.16][cue]
+func _on_impact(_shot: Projectile, hit: ProjectileHit) -> void:
+	if hit != null and hit.is_terrain_hit():
+		voices[Cue.GROUND].play()
+
+
+func _on_match_over(_winner: Fighter) -> void:
+	voices[Cue.WIN].play()
+
+
+## One cue as 16-bit mono PCM.
+static func synthesize(cue: Cue) -> AudioStreamWAV:
+	var duration: float = DURATIONS[cue]
 	var count := roundi(duration * RATE)
 	var pcm := PackedByteArray()
 	pcm.resize(count * 2)
@@ -60,7 +81,28 @@ func _synthesize(cue: Cue) -> AudioStreamWAV:
 					* pow(1.0 - t, 3)
 					* minf(1.0, t * 45.0)
 				)
-		pcm.encode_s16(i * 2, roundi(sample_value * 32767.0))
+			Cue.HEAD:
+				# A hollow "bonk": a quick downward pitch bend with a bright overtone.
+				phase += TAU * lerpf(620.0, 300.0, sqrt(t)) / RATE
+				sample_value = (0.7 * sin(phase) + 0.25 * sin(phase * 2.7)) * pow(1.0 - t, 2.2) * minf(1.0, t * 80.0)
+			Cue.GROUND:
+				# Low, muffled noise: heavy filtering and a fast decay.
+				filtered = lerpf(filtered, noise.randf_range(-1, 1), 0.08)
+				phase += TAU * 70.0 / RATE
+				sample_value = (2.4 * filtered + 0.35 * sin(phase)) * pow(1.0 - t, 2.5) * minf(1.0, t * 60.0)
+			Cue.WIN:
+				for n in WIN_NOTES.size():
+					var start: float = WIN_STARTS[n]
+					if t < start:
+						continue
+					var local := (t - start) * duration
+					var length := 0.5 if n == WIN_NOTES.size() - 1 else 0.16
+					if local > length:
+						continue
+					var envelope := minf(1.0, local * 120.0) * (1.0 - local / length)
+					var tone := TAU * float(WIN_NOTES[n]) * local
+					sample_value += 0.45 * envelope * (sin(tone) + 0.3 * sin(tone * 3.0))
+		pcm.encode_s16(i * 2, roundi(clampf(sample_value, -1.0, 1.0) * 32767.0))
 	var stream := AudioStreamWAV.new()
 	stream.format = AudioStreamWAV.FORMAT_16_BITS
 	stream.mix_rate = RATE

@@ -46,6 +46,7 @@ func _process(delta: float) -> bool:
 		2:
 			# Needs a running tree so the fighter and projectile get _ready.
 			_test_clone_throw()
+			_test_hit_effects()
 			_check_select_screen()
 			_check_setup_reaches_arena()
 			_start_phone_layout()
@@ -80,6 +81,66 @@ func _test_clone_throw() -> void:
 	_check(not other.get_node("Visual").call("is_showing_clone"), "other weapons are not drawn as clones")
 	other.free()
 	fighter.free()
+
+
+## Blood, dust and stuck weapons, fed straight into the arena's HitFeedback.
+func _test_hit_effects() -> void:
+	var feedback := _arena.get_node("HitFeedback") as HitFeedback
+	var target := _arena.get_node("PlayerTwo") as Fighter
+	var weapon := MatchSetup.load_character(3).weapon
+	var scene: PackedScene = load("res://scenes/projectiles/projectile.tscn")
+	var blood_was := GameSettings.blood_enabled()
+
+	GameSettings.set_blood(false)
+	GameSettings.reload()
+	_check(not GameSettings.blood_enabled(), "turning blood off is saved")
+	_check(feedback.spawn_blood(target.global_position, Vector2.RIGHT, 10) == null, "no blood while it is turned off")
+	GameSettings.set_blood(true)
+	GameSettings.reload()
+	_check(GameSettings.blood_enabled(), "turning blood back on is saved")
+	var blood := feedback.spawn_blood(target.global_position, Vector2.RIGHT, 10)
+	_check(blood != null and blood.drop_count() == 10, "blood splatters when it is on")
+
+	var before := feedback.stuck_weapon_count()
+	var shot := scene.instantiate() as Projectile
+	_arena.add_child(shot)
+	shot.launch(weapon, _arena.get_node("PlayerOne") as Fighter, Vector2(600, 300), Vector2(500, 200), 0.0)
+	var hit := ProjectileHit.new()
+	hit.position = target.get_hit_zone_global_position("torso")
+	hit.fighter = target
+	hit.zone = "torso"
+	feedback._on_impacted(shot, hit)
+	feedback._on_projectile_resolved(shot)
+	var stuck_in_fighter := target.visuals.get_children().filter(func(n: Node) -> bool: return n is StuckWeapon)
+	_check(feedback.stuck_weapon_count() == before + 1 and stuck_in_fighter.size() == 1, "a weapon that hits a fighter stays stuck in them")
+	shot.queue_free()
+
+	var ground_shot := scene.instantiate() as Projectile
+	_arena.add_child(ground_shot)
+	ground_shot.launch(weapon, null, Vector2(640, 300), Vector2(0, 500), 0.0)
+	var ground_hit := ProjectileHit.new()
+	ground_hit.position = Vector2(640, 560)
+	ground_hit.normal = Vector2.UP
+	var dust_before := _arena.get_children().filter(func(n: Node) -> bool: return n is DustPuff).size()
+	feedback._on_impacted(ground_shot, ground_hit)
+	var dust_after := _arena.get_children().filter(func(n: Node) -> bool: return n is DustPuff).size()
+	_check(dust_after == dust_before + 1, "dust puffs up where a throw lands on the ground")
+	# A contact that did not end the flight (a bounce) must not leave a weapon behind.
+	ground_shot.flight_time += 1.0
+	feedback._on_projectile_resolved(ground_shot)
+	_check(feedback.stuck_weapon_count() == before + 1, "a bounce does not leave a stuck weapon")
+	feedback._on_impacted(ground_shot, ground_hit)
+	feedback._on_projectile_resolved(ground_shot)
+	_check(feedback.stuck_weapon_count() == before + 2, "the final landing leaves the weapon stuck in the ground")
+	ground_shot.queue_free()
+	GameSettings.set_blood(blood_was)
+
+	var sfx: Variant = load("res://scripts/fx/arena_sfx.gd")
+	var sounds_ok := true
+	for cue in 6:
+		var stream: AudioStreamWAV = sfx.synthesize(cue)
+		sounds_ok = sounds_ok and stream.data.size() > 2000
+	_check(sounds_ok, "all six arena sounds synthesize (throw, special, hit, headshot, ground, fanfare)")
 
 
 func _test_device_profiles() -> void:
@@ -303,6 +364,14 @@ func _check_hud_and_aim() -> void:
 	var reach := TrajectoryPreview.MARKER_BASE + _turn_manager.aim_power * TrajectoryPreview.MARKER_REACH
 	_check_near(marker.global_position.distance_to(shooter.get_launch_global_position()), reach, "the weapon pointer sits out along the aim", 0.5)
 	_check(marker.call("is_showing_clone"), "the Scientist aims with a mini clone of herself")
+	var aim_angle := _turn_manager.aim_angle
+	var aim_power := _turn_manager.aim_power
+	_turn_manager.set_aim(deg_to_rad(-70.0), aim_power)
+	var bonus_label := _arena.get_node("HUD/AimHud").get("_bonus_label") as Label
+	_check(bonus_label.visible and bonus_label.text == "+44% DMG", "a steep aim shows its damage bonus (%s)" % bonus_label.text)
+	_turn_manager.set_aim(deg_to_rad(-20.0), aim_power)
+	_check(not bonus_label.visible, "a flat aim shows no bonus")
+	_turn_manager.set_aim(aim_angle, aim_power)
 	# Wind is up to the player: the dots show the calm-air path, not where the wind takes it.
 	var wind_level := _turn_manager.wind_system.level
 	_turn_manager.wind_system.set_level(10)

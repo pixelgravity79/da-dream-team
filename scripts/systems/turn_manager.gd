@@ -157,6 +157,8 @@ func fire() -> Projectile:
 	projectile_parent.add_child(projectile)
 	var velocity: Vector2 = Ballistics.launch_velocity(aim_angle, aim_power, weapon)
 	projectile.launch(weapon, shooter, shooter.get_launch_global_position(), velocity, get_wind())
+	# High throws hit harder (splash and split bolts inherit this too).
+	projectile.damage_multiplier *= DamageCalculator.lob_multiplier(aim_angle)
 	_last_aim[shooter.get_instance_id()] = Vector2(aim_angle, aim_power)
 	_root_projectile = projectile
 	_register_projectile(projectile)
