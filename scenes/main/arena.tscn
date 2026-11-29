@@ -95,11 +95,10 @@ wind_system = NodePath("WindSystem")
 [node name="WindSystem" type="Node" parent="TurnManager"]
 script = ExtResource("4")
 
-[node name="TrajectoryPreview" type="Node2D" parent="." node_paths=PackedStringArray("turn_manager", "drag_aim")]
+[node name="TrajectoryPreview" type="Node2D" parent="." node_paths=PackedStringArray("turn_manager")]
 z_index = 4
 script = ExtResource("6")
 turn_manager = NodePath("../TurnManager")
-drag_aim = NodePath("../DragAim")
 
 [node name="DragAim" type="Node" parent="." node_paths=PackedStringArray("turn_manager")]
 script = ExtResource("5")
