@@ -60,7 +60,7 @@ func _on_impacted(projectile: Projectile, hit: ProjectileHit) -> void:
 		return
 	var burst_color := Color(0.96, 0.97, 0.98)
 	if projectile != null and projectile.weapon != null:
-		burst_color = projectile.weapon.primary_color
+		burst_color = projectile.primary_color
 	spawn_impact(hit.position, hit.normal, burst_color, 1.15 if hit.is_fighter_hit() else 0.95)
 	_punch(0.16 if hit.is_fighter_hit() else 0.26)
 
@@ -84,7 +84,8 @@ func _on_fighter_hit(target: Fighter, _attacker: Fighter, damage: float, zone: S
 
 
 func _on_shockwave(center: Vector2, radius: float) -> void:
-	spawn_impact(center, Vector2.UP, Color(1.0, 0.74, 0.28), clampf(radius / 140.0, 1.0, 1.8))
+	# Only the Snowflake (Beanie Expert) makes shockwaves: a frosty burst.
+	spawn_impact(center, Vector2.UP, Color(0.82, 0.93, 1.0), clampf(radius / 140.0, 1.0, 1.8))
 	_punch(clampf(radius / 260.0, 0.34, 0.72))
 
 
@@ -93,7 +94,7 @@ func _on_special(_fighter: Fighter, projectile: Projectile, _special_type: int) 
 	if is_instance_valid(projectile):
 		var burst_color := Color.WHITE
 		if projectile.weapon != null:
-			burst_color = projectile.weapon.accent_color
+			burst_color = projectile.accent_color
 		spawn_impact(projectile.global_position, projectile.velocity.normalized() if projectile.velocity.length() > 1.0 else Vector2.UP, burst_color, 0.7)
 
 

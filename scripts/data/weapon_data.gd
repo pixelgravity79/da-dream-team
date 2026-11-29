@@ -12,4 +12,7 @@ enum SpecialType { DASH_BOOST, TRIPLE_SPLIT, SHOCKWAVE_BOUNCE, VERTICAL_DROP }
 @export var special_power: float = 1.5
 @export var primary_color: Color = Color(0.95, 0.35, 0.25, 1.0)
 @export var accent_color: Color = Color(1.0, 0.85, 0.2, 1.0)
+## When true, every throw rolls its own bright hue (see Projectile.primary_color);
+## primary_color/accent_color above are only the aim-preview and fallback colors.
+@export var random_color: bool = false
 @export_multiline var description: String = ""

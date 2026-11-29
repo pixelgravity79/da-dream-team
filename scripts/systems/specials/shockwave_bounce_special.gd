@@ -1,6 +1,6 @@
 class_name ShockwaveBounceSpecial
 extends WeaponSpecial
-## Rico the Skater, Boomboard: tap to arm the board. On its next impact it
+## Beanie Expert, Snowflake: tap to arm the flake. On its next impact it
 ## releases a radial shockwave (splash damage with falloff, radius scaled by
 ## special_power). On terrain it also bounces back into the air for a second
 ## chance at a direct hit; on a fighter the direct hit lands and the wave splashes
