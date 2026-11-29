@@ -98,17 +98,6 @@ func cancel_drag() -> void:
 		_active_pointer = NO_POINTER
 
 
-## World-space drag, scaled by the active camera zoom, for the rubber-band preview.
-func get_drag_world() -> Vector2:
-	if not drag_active:
-		return Vector2.ZERO
-	var zoom := Vector2.ONE
-	var camera := get_viewport().get_camera_2d()
-	if camera != null and camera.zoom.x != 0.0 and camera.zoom.y != 0.0:
-		zoom = camera.zoom
-	return Vector2(drag_screen.x / zoom.x, drag_screen.y / zoom.y)
-
-
 func _unhandled_input(event: InputEvent) -> void:
 	if not _is_pointer_event(event):
 		return
