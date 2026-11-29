@@ -15,4 +15,7 @@ enum SpecialType { DASH_BOOST, TRIPLE_SPLIT, SHOCKWAVE_BOUNCE, VERTICAL_DROP }
 ## When true, every throw rolls its own bright hue (see Projectile.primary_color);
 ## primary_color/accent_color above are only the aim-preview and fallback colors.
 @export var random_color: bool = false
+## When true, the thrower hurls mini copies of themself: WeaponArt draws the shooter's
+## own fighter (photo head included) instead of the weapon art for its special type.
+@export var throws_clone: bool = false
 @export_multiline var description: String = ""

@@ -1,6 +1,6 @@
 class_name DashBoostSpecial
 extends WeaponSpecial
-## Chef Bruno, Spinning Pizza Cutter: tap to rocket straight along the current heading.
+## Scientist, Mini Clone: tap to rocket straight along the current heading.
 ## Speed is multiplied by special_power (with a floor). Gravity and wind are
 ## suspended for DASH_DURATION, so the dash really is a straight line, then
 ## normal ballistic flight resumes.

@@ -2,13 +2,29 @@ extends Node2D
 
 const INK := Color("#253048")
 
+## Mini clones are this fraction of a full fighter, centred on the projectile.
+const CLONE_SCALE := 0.3
+## A fighter is drawn from its feet (y = 0) up to about y = -140.
+const CLONE_HALF_HEIGHT := 70.0
+
 var weapon: WeaponData:
 	set(value):
 		weapon = value
 		if value != null:
 			primary_color = value.primary_color
 			accent_color = value.accent_color
+		_sync_clone()
 		queue_redraw()
+## The thrower. A `throws_clone` weapon is drawn as a mini copy of this fighter.
+var clone_character: CharacterData:
+	set(value):
+		if value == clone_character:
+			return
+		clone_character = value
+		_sync_clone()
+		queue_redraw()
+
+var _clone: FighterArt
 ## Per-throw colors. Assigning `weapon` resets them to the weapon's own colors;
 ## Projectile then sets them (a random hue for `random_color` weapons).
 var primary_color := Color.WHITE:
@@ -21,8 +37,28 @@ var accent_color := Color.WHITE:
 		queue_redraw()
 
 
+func is_showing_clone() -> bool:
+	return _clone != null and _clone.visible
+
+
+func _sync_clone() -> void:
+	var wanted: CharacterData = clone_character if weapon != null and weapon.throws_clone else null
+	if wanted == null:
+		if _clone != null:
+			_clone.visible = false
+		return
+	if _clone == null:
+		_clone = FighterArt.new()
+		_clone.name = "Clone"
+		_clone.scale = Vector2.ONE * CLONE_SCALE
+		_clone.position = Vector2(0, CLONE_HALF_HEIGHT * CLONE_SCALE)
+		add_child(_clone)
+	_clone.character = wanted
+	_clone.visible = true
+
+
 func _draw() -> void:
-	if weapon == null:
+	if weapon == null or is_showing_clone():
 		return
 	var body := primary_color
 	var trim := accent_color

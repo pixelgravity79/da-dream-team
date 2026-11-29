@@ -1,7 +1,7 @@
 # Arc Clash — Game Plan
 
 - **Engine:** Godot 4 (2D, GDScript, bold flat cartoon vector art)
-- **Starter Roster:** Chef Bruno (Pizza Cutter / Dash Boost), Nova the Spark (Arc Orb / 3x Split), Beanie Expert (Snowflake / Shockwave Bounce, formerly Rico the Skater), Beanie Master (RNG Beanie / Vertical Drop, formerly Captain Barnaby)
+- **Starter Roster:** Scientist (Mini Clone / Dash Boost, formerly Chef Bruno), Nova the Spark (Arc Orb / 3x Split), Beanie Expert (Snowflake / Shockwave Bounce, formerly Rico the Skater), Beanie Master (RNG Beanie / Vertical Drop, formerly Captain Barnaby)
 
 ## Milestones & Agent Ownership
 - [x] **Milestone 1 (`main` — Antigravity / Gemini 4 Neon):** `project.godot`, `CharacterData`/`WeaponData`, base `fighter.tscn` & `arena.tscn`, 4 `.tres` roster files.
@@ -110,3 +110,4 @@ The game opens on `scenes/main/character_select.tscn`. That screen stages a `Mat
 - `DeviceProfile.compact_ui()` (phones) switches the select screen, battle HUD, wind pill and aim HUD to compact layouts. The select layout is boxed to at least 16:10, so it never stretches on an upright screen. Touch devices get a FULL SCREEN button on the select screen, touch wording ("Tap anywhere", "lift to fire"), and a shorter full-power drag (`DeviceProfile.DRAG_REACH`).
 - The web export's `html/head_include` adds the home-screen meta tags and CSS that disables long-press callouts, text selection, the tap highlight and overscroll bounce.
 - Verified headless (device classification, plus a 960×540 phone-layout pass) and on the exported web build in Chromium with emulated iPhone 13 (both orientations), Pixel 7, iPad and desktop. The emulation covered touch-drag firing, mid-air tap hints, "Play anyway" and the full-screen button.
+- **Scientist** (`chef_bruno`, formerly Chef Bruno) throws **Mini Clones** of herself. `WeaponData.throws_clone` makes `WeaponArt` hold a `FighterArt` child named `Clone`, drawn at `CLONE_SCALE` and centred on the projectile, showing the thrower's `character_data`. `Projectile` sets `clone_character` from its shooter, and the aim pointer sets it from the current fighter. The cartoon outfit is now a lab coat with a green shirt, buttons and a pocket of pens. Stats and the Dash Boost special are unchanged; spin is slowed to 9 rad/s.

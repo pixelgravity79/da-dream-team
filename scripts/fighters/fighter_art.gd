@@ -211,26 +211,19 @@ func _draw_vector_head(id: String, skin: Color, body: Color, trim: Color) -> voi
 			)
 
 
-## Outfit details below the neck: apron, bolt, hoodie, buttons.
+## Outfit details below the neck: lab coat, bolt, hoodie, buttons.
 func _draw_costume_body(id: String, body: Color, trim: Color) -> void:
 	match id:
 		"chef_bruno":
-			_patch(
-				[
-					Vector2(-12, -85),
-					Vector2(-7, -84),
-					Vector2(-5, -74),
-					Vector2(7, -74),
-					Vector2(10, -84),
-					Vector2(14, -82),
-					Vector2(12, -68),
-					Vector2(18, -40),
-					Vector2(-18, -40),
-					Vector2(-12, -66)
-				],
-				CREAM
-			)
-			draw_line(Vector2(-16, -61), Vector2(15, -61), trim, 5, true)
+			# Scientist's lab coat: shirt in the V-neck, lapels, seam, buttons, pens in a pocket.
+			_patch([Vector2(-8, -88), Vector2(8, -88), Vector2(0, -68)], trim)
+			draw_polyline(PackedVector2Array([Vector2(-11, -88), Vector2(0, -66), Vector2(11, -88)]), INK, 2.4, true)
+			draw_line(Vector2(0, -66), Vector2(0, -36), INK, 2.0, true)
+			for button_y in [-58, -47]:
+				draw_circle(Vector2(4, button_y), 1.8, INK, true, -1, true)
+			draw_line(Vector2(-14, -64), Vector2(-14, -57), Color("#3f7ee8"), 2.6, true)
+			draw_line(Vector2(-10, -63), Vector2(-10, -57), Color("#e2483d"), 2.6, true)
+			_patch([Vector2(-17, -59), Vector2(-6, -59), Vector2(-6, -50), Vector2(-16, -50)], body.darkened(0.06))
 		"nova_spark":
 			_patch(
 				[
