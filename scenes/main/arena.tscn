@@ -1,4 +1,4 @@
-[gd_scene load_steps=18 format=3]
+[gd_scene load_steps=17 format=3]
 
 [ext_resource type="Script" path="res://scripts/main/arena.gd" id="1"]
 [ext_resource type="PackedScene" path="res://scenes/fighters/fighter.tscn" id="2"]
@@ -22,9 +22,6 @@ colors = PackedColorArray(0.40, 0.73, 0.89, 1, 1, 0.91, 0.73, 1)
 [sub_resource type="GradientTexture2D" id="SkyTexture"]
 gradient = SubResource("SkyGradient")
 fill_to = Vector2(0, 1)
-
-[sub_resource type="RectangleShape2D" id="G"]
-size = Vector2(3600, 120)
 
 [node name="Arena" type="Node2D"]
 script = ExtResource("1")
@@ -71,14 +68,13 @@ script = ExtResource("12")
 layer = 2
 
 [node name="Ground" type="StaticBody2D" parent="."]
-position = Vector2(1200, 640)
 
 [node name="TerrainArt" type="Node2D" parent="Ground"]
 script = ExtResource("12")
 layer = 3
 
-[node name="CollisionShape2D" type="CollisionShape2D" parent="Ground"]
-shape = SubResource("G")
+[node name="Collision" type="CollisionPolygon2D" parent="Ground"]
+polygon = PackedVector2Array(-600, 580, 3000, 580, 3000, 1300, -600, 1300)
 
 [node name="PlayerOne" parent="." instance=ExtResource("2")]
 position = Vector2(220, 580)

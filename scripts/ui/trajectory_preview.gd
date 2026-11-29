@@ -16,8 +16,13 @@ const HUE_CYCLE_SPEED := 0.6
 
 @export var turn_manager: TurnManager
 
+## Ground is on physics layer 1 (the arena's StaticBody2D).
+const GROUND_MASK := 1
+
 var _marker: WeaponArt
 var _time := 0.0
+## The dots for this frame: the predicted path, cut off where it meets the ground.
+var _path := PackedVector2Array()
 
 
 func _ready() -> void:
@@ -39,8 +44,33 @@ func refresh() -> void:
 	var aiming := turn_manager != null and turn_manager.state == TurnManager.State.AIMING and turn_manager.current_fighter != null
 	visible = aiming
 	if aiming:
+		_path = _clip_to_ground(turn_manager.get_preview_path(_duration(), 1.0 / 18.0))
 		_update_marker()
 		queue_redraw()
+
+
+## Stops the path at the first point where it meets the ground (hills included), so
+## players can see a shot that would hit a hill. Fighters are not detected.
+func _clip_to_ground(points: PackedVector2Array) -> PackedVector2Array:
+	if points.size() < 2 or not is_inside_tree():
+		return points
+	var space := get_world_2d().direct_space_state
+	var clipped := PackedVector2Array([points[0]])
+	for i in range(1, points.size()):
+		var query := PhysicsRayQueryParameters2D.create(points[i - 1], points[i], GROUND_MASK)
+		query.collide_with_areas = false
+		query.collide_with_bodies = true
+		var hit := space.intersect_ray(query)
+		if not hit.is_empty():
+			clipped.append(hit["position"])
+			return clipped
+		clipped.append(points[i])
+	return clipped
+
+
+## Number of dots drawn this frame (the path after clipping at the ground).
+func visible_point_count() -> int:
+	return _path.size()
 
 
 ## The weapon currently shown as the aim pointer (null when nothing is aimed).
@@ -87,12 +117,12 @@ func _draw() -> void:
 		# The marker carries the live color (cycling for random-color weapons).
 		var base := _marker.primary_color if _marker != null and _marker.weapon == weapon else weapon.primary_color
 		fill = base.lerp(Color.WHITE, 0.4)
-	var points := turn_manager.get_preview_path(_duration(), 1.0 / 18.0)
-	var count := points.size()
-	for i in range(1, count):
+	# Fade and size follow the full path length, so a clipped path just stops early.
+	var count := point_count()
+	for i in range(1, _path.size()):
 		var fade := 1.0 - float(i) / float(maxi(count - 1, 1))
 		var radius := lerpf(7.0, 3.2, float(i) / float(maxi(count - 1, 1)))
-		var point := to_local(points[i])
+		var point := to_local(_path[i])
 		draw_circle(point, radius + 2.2, Color(0.05, 0.07, 0.1, 0.72 * fade))
 		draw_circle(point, radius, Color(fill, 0.95 * fade))
 

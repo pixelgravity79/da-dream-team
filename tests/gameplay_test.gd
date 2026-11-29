@@ -54,6 +54,7 @@ func _process(delta: float) -> bool:
 			# Containers settle over a couple of frames.
 			_phone_frames += 1
 			if _phone_frames >= 3:
+				_check_terrain(_phone_arena)
 				_check_phone_layout()
 				_finish()
 	return false
@@ -164,6 +165,36 @@ func _check_phone_layout() -> void:
 	DeviceProfile.reset()
 
 
+## A real arena with random hills (the phone-layout arena, built with terrain_seed -1).
+func _check_terrain(arena: Node) -> void:
+	var surface: PackedVector2Array = arena.get("terrain_surface")
+	var first_seed: int = arena.get("current_terrain_seed")
+	_check(first_seed >= 0 and surface.size() > 2, "a new match gets random hills (seed %d)" % first_seed)
+	_check(_fighters_on_ground(arena), "both fighters stand on the ground")
+	# Several test arenas share one physics world, so compare this arena's own collider
+	# with its drawn surface rather than ray-casting.
+	var collision := arena.get_node("Ground/Collision") as CollisionPolygon2D
+	_check(collision.polygon == TerrainGenerator.collision_polygon(surface), "the ground collision matches the drawn hills")
+	var art_surface: PackedVector2Array = arena.get_node("Ground/TerrainArt").get("surface")
+	_check(art_surface == surface, "the ground art draws the same hills")
+	var turns := arena.get_node("TurnManager") as TurnManager
+	var preview := arena.get_node("TrajectoryPreview") as TrajectoryPreview
+	turns.set_aim(0.1, 1.0)
+	preview.refresh()
+	_check(preview.visible_point_count() > 1 and preview.visible_point_count() < preview.point_count(), "the aim dots stop where the shot meets the ground (%d of %d)" % [preview.visible_point_count(), preview.point_count()])
+	arena.call("rematch")
+	_check(arena.get("current_terrain_seed") != first_seed and _fighters_on_ground(arena), "a rematch rolls new hills and re-places the fighters")
+
+
+func _fighters_on_ground(arena: Node) -> bool:
+	var surface: PackedVector2Array = arena.get("terrain_surface")
+	for name in ["PlayerOne", "PlayerTwo"]:
+		var fighter := arena.get_node(name) as Fighter
+		if absf(fighter.position.y - TerrainGenerator.surface_y(surface, fighter.position.x)) > 0.5:
+			return false
+	return true
+
+
 func _find_button(node: Node, text: String) -> Button:
 	if node is Button and (node as Button).text == text:
 		return node as Button
@@ -246,6 +277,7 @@ func _start_arena() -> void:
 	_arena.set("player_two_roster_index", 1)
 	_arena.set("player_one_is_ai", false)
 	_arena.set("player_two_is_ai", true)
+	_arena.set("terrain_seed", 5)
 	_turn_manager = _arena.get_node("TurnManager") as TurnManager
 	_turn_manager.turn_start_delay = 0.0
 	_turn_manager.rng_seed = 11
