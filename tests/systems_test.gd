@@ -8,7 +8,8 @@ extends SceneTree
 ##
 ## Part 1 checks the pure math (damage, ballistics, aim solver, wind, specials).
 ## Part 2 plays one real turn in arena.tscn per roster fighter with an error-free
-## AI, and expects each to land a hit on its first shot using its special.
+## AI on level ground, and expects each to land a hit on its first shot using its
+## special. HILL_CASES then play real turns over seeded hilly terrain.
 
 const ARENA_SCENE_PATH := "res://scenes/main/arena.tscn"
 const ROSTER := [
@@ -18,6 +19,9 @@ const ROSTER := [
 	"res://resources/roster/captain_barnaby.tres",
 ]
 const CASE_TIMEOUT: float = 15.0
+## [shooter roster index, target roster index, terrain seed]
+const HILL_CASES := [[0, 3, 5], [3, 0, 2]]
+const FIGHTER_X := Vector2(220, 1060)
 const WALL_X: float = 650.0
 const WALL_TOP_Y: float = 150.0
 
@@ -31,6 +35,7 @@ var _case_time: float = 0.0
 var _case_done: bool = false
 var _case_damage: float = 0.0
 var _case_specials: Array[int] = []
+var _case_hill: bool = false
 var _finished: bool = false
 
 
@@ -43,13 +48,14 @@ func _initialize() -> void:
 	_test_tangent_solver()
 	_test_wind_system()
 	_test_specials()
+	_test_terrain()
 
 
 func _process(delta: float) -> bool:
 	if _finished:
 		return true
 	if _arena == null:
-		if _case_index >= ROSTER.size():
+		if _case_index >= ROSTER.size() + HILL_CASES.size():
 			_finish()
 			return false
 		_start_case(_case_index)
@@ -209,13 +215,67 @@ func _test_specials() -> void:
 	_check(nova_split.get_fragment_count() == 3, "Nova's special_power 3.0 means 3 bolts")
 
 
+func _test_terrain() -> void:
+	var a := TerrainGenerator.generate(42, FIGHTER_X.x, FIGHTER_X.y)
+	_check(a == TerrainGenerator.generate(42, FIGHTER_X.x, FIGHTER_X.y), "the same terrain seed builds the same ground")
+	_check(a != TerrainGenerator.generate(43, FIGHTER_X.x, FIGHTER_X.y), "a different seed builds different ground")
+	var flat_pads := true
+	var obstacles := true
+	var in_bounds := true
+	var playable := 0
+	var lowest_rise := INF
+	var weapons: Array[WeaponData] = []
+	for i in ROSTER.size():
+		weapons.append(_load_weapon(i))
+	for seed in 60:
+		var surface := TerrainGenerator.generate(seed, FIGHTER_X.x, FIGHTER_X.y)
+		var ya := TerrainGenerator.surface_y(surface, FIGHTER_X.x)
+		var yb := TerrainGenerator.surface_y(surface, FIGHTER_X.y)
+		# Samples are STEP apart, so the pad is exactly flat to within one step of its edge.
+		var flat_half := TerrainGenerator.PAD_HALF_WIDTH - TerrainGenerator.STEP
+		for offset in [-flat_half, 0.0, flat_half]:
+			flat_pads = flat_pads and absf(TerrainGenerator.surface_y(surface, FIGHTER_X.x + offset) - ya) < 0.01
+			flat_pads = flat_pads and absf(TerrainGenerator.surface_y(surface, FIGHTER_X.y + offset) - yb) < 0.01
+		var rise := 0.0
+		for p in surface:
+			in_bounds = in_bounds and p.y >= TerrainGenerator.BASE_Y - TerrainGenerator.MAX_HEIGHT - 0.01 and p.y <= TerrainGenerator.BASE_Y - TerrainGenerator.MIN_HEIGHT + 0.01
+			if p.x > FIGHTER_X.x and p.x < FIGHTER_X.y:
+				rise = maxf(rise, lerpf(ya, yb, (p.x - FIGHTER_X.x) / (FIGHTER_X.y - FIGHTER_X.x)) - p.y)
+		lowest_rise = minf(lowest_rise, rise)
+		obstacles = obstacles and rise >= 100.0
+		var solver := AimSolver.new()
+		solver.obstacle_check = func(from: Vector2, to: Vector2) -> bool: return TerrainGenerator.segment_hits(surface, from, to)
+		var clear := true
+		for weapon in weapons:
+			clear = clear and solver.solve(Vector2(FIGHTER_X.x + 28, ya - 76), Vector2(FIGHTER_X.y, yb - 108), weapon, 0.0).clear_path
+			clear = clear and solver.solve(Vector2(FIGHTER_X.y - 28, yb - 76), Vector2(FIGHTER_X.x, ya - 108), weapon, 0.0).clear_path
+		if clear:
+			playable += 1
+	_check(flat_pads, "both fighters always stand on a flat pad (±36 px, feet are ±20 px)")
+	_check(obstacles, "every layout puts a hill at least 100 px above the line between the fighters (lowest %.0f)" % lowest_rise)
+	_check(in_bounds, "terrain heights stay inside the camera's range")
+	_check(playable >= 57, "at least 95%% of layouts leave clear shots for every weapon without retries (%d / 60)" % playable)
+	var ground := TerrainGenerator.flat()
+	_check(TerrainGenerator.segment_hits(ground, Vector2(0, 500), Vector2(0, 600)), "a segment into the ground hits it")
+	_check(not TerrainGenerator.segment_hits(ground, Vector2(0, 500), Vector2(400, 520)), "a segment above the ground does not")
+	_check(TerrainGenerator.segment_hits(a, Vector2(FIGHTER_X.x + 40, TerrainGenerator.surface_y(a, FIGHTER_X.x) - 20), Vector2(FIGHTER_X.y - 40, TerrainGenerator.surface_y(a, FIGHTER_X.y) - 20)), "a low straight shot runs into the hill")
+
+
 # --- Part 2: one real AI turn per fighter ---------------------------------------
 
 func _start_case(index: int) -> void:
 	var scene: PackedScene = load(ARENA_SCENE_PATH)
 	_arena = scene.instantiate()
-	_arena.set("player_one_roster_index", index)
-	_arena.set("player_two_roster_index", (index + 1) % ROSTER.size())
+	_case_hill = index >= ROSTER.size()
+	if _case_hill:
+		var hill: Array = HILL_CASES[index - ROSTER.size()]
+		_arena.set("player_one_roster_index", hill[0])
+		_arena.set("player_two_roster_index", hill[1])
+		_arena.set("terrain_seed", hill[2])
+	else:
+		_arena.set("player_one_roster_index", index)
+		_arena.set("player_two_roster_index", (index + 1) % ROSTER.size())
+		_arena.set("flat_terrain", true)
 	_arena.set("player_one_is_ai", true)
 	_arena.set("player_two_is_ai", true)
 	_shooter = _arena.get_node("PlayerOne") as Fighter
@@ -239,9 +299,13 @@ func _start_case(index: int) -> void:
 
 func _end_case() -> void:
 	var weapon: WeaponData = _shooter.get_weapon()
-	_check(_case_done, "%s: first turn resolved" % weapon.weapon_name)
-	_check(_case_specials.has(weapon.special_type), "%s: AI triggered its special" % weapon.weapon_name)
-	_check(_case_damage > 0.0, "%s: AI hit the target on its first shot (%d dmg)" % [weapon.weapon_name, int(_case_damage)])
+	var label := weapon.weapon_name
+	if _case_hill:
+		label += " over hills (seed %d)" % _arena.get("current_terrain_seed")
+	_check(_case_done, "%s: first turn resolved" % label)
+	if not _case_hill:
+		_check(_case_specials.has(weapon.special_type), "%s: AI triggered its special" % label)
+	_check(_case_damage > 0.0, "%s: AI hit the target on its first shot (%d dmg)" % [label, int(_case_damage)])
 	_arena.queue_free()
 	_arena = null
 	_case_index += 1

@@ -111,3 +111,20 @@ The game opens on `scenes/main/character_select.tscn`. That screen stages a `Mat
 - The web export's `html/head_include` adds the home-screen meta tags and CSS that disables long-press callouts, text selection, the tap highlight and overscroll bounce.
 - Verified headless (device classification, plus a 960×540 phone-layout pass) and on the exported web build in Chromium with emulated iPhone 13 (both orientations), Pixel 7, iPad and desktop. The emulation covered touch-drag firing, mid-air tap hints, "Play anyway" and the full-screen button.
 - **Scientist** (`chef_bruno`, formerly Chef Bruno) throws **Mini Clones** of herself. `WeaponData.throws_clone` makes `WeaponArt` hold a `FighterArt` child named `Clone`, drawn at `CLONE_SCALE` and centred on the projectile, showing the thrower's `character_data`. `Projectile` sets `clone_character` from its shooter, and the aim pointer sets it from the current fighter. The cartoon outfit is now a lab coat with a green shirt, buttons and a pocket of pens. Stats and the Dash Boost special are unchanged; spin is slowed to 9 rad/s.
+
+## Random hills (Claude Code)
+
+- Every match, and every rematch, gets new ground. `TerrainGenerator.generate(seed, p1_x, p2_x)` returns a surface polyline sampled every 20 px from x = -600 to 3000.
+  - Each fighter stands on a flat pad at a random height (0–150 px), so one side often has the high ground.
+  - Between the pads sits one obstacle: one big hill, twin hills, a mesa, or a tall ridge with a dip. Simplex noise adds roughness, the ground behind each fighter climbs gently, and slopes are capped at 1.6.
+  - Over 200 seeds, the obstacle rises 115–292 px above the line between the fighters' feet (median 185), so flat shots get blocked and players have to lob.
+- `Arena.build_terrain()` runs on `_ready` and on `rematch()`.
+  - It reshapes `Ground/Collision` (a `CollisionPolygon2D`; the old rectangle is gone, and Ground now sits at the origin), hands the surface to `Ground/TerrainArt`, and stands the fighters on it.
+  - A layout is used only if `has_clear_shots()` finds a clear windless arc both ways for the fighters' weapons. It uses `AimSolver` with `TerrainGenerator.segment_hits` as the obstacle check, so no physics is needed. Otherwise it tries the next seed (up to 12 tries, then level ground). Over 200 seeds every layout passed on the first try.
+  - `terrain_seed` (-1 = random) pins a layout, and `flat_terrain` gives level ground.
+- The ground art (`arena_scenery.gd`, GROUND layer) draws its grass, rock band, chunks and cracks offset down from the surface, so it follows any hill.
+- The aim dots stop where the path meets the ground (`TrajectoryPreview._clip_to_ground`, bodies only, so fighters aren't revealed).
+- The AI already rejected arcs blocked by terrain (`AimSolver.is_path_blocked`), so it lobs over hills.
+- Tests:
+  - The systems suite's four exact first-shot cases use `flat_terrain`. `HILL_CASES` play real AI turns over seeded hills. `_test_terrain` covers determinism, flat pads, a guaranteed obstacle, bounds, `segment_hits`, and playability over 60 seeds.
+  - The gameplay suite checks a random arena: fighters on the ground, collision and art matching the surface, clipped dots, and a rematch that rolls new hills.
