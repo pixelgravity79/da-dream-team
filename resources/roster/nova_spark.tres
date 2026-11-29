@@ -17,7 +17,7 @@ description = "Tap mid-air to split into 3 arcing mini-bolts."
 [resource]
 script = ExtResource("1")
 fighter_id = "nova_spark"
-display_name = "Nova the Spark"
+display_name = "Electric Master"
 tagline = "Three times the voltage."
 max_hp = 125.0
 body_color = Color(0.18, 0.22, 0.45, 1)
