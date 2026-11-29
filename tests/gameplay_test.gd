@@ -230,7 +230,7 @@ func _test_aim_math() -> void:
 
 func _test_roster_resources() -> void:
 	_check(MatchSetup.ROSTER.size() == 4, "the roster has four fighters")
-	var expected := ["Scientist", "Nova the Spark", "Beanie Expert", "Beanie Master"]
+	var expected := ["Scientist", "Electric Master", "Beanie Expert", "Beanie Master"]
 	for index in expected.size():
 		var data := MatchSetup.load_character(index)
 		var ok: bool = data != null and data.display_name == expected[index] and data.weapon != null
@@ -363,19 +363,19 @@ func _check_select_screen() -> void:
 	var cards: Array[FighterCard] = []
 	_collect_cards(select, cards)
 	_check(cards.size() == 4, "character select shows four fighters")
-	var expected := ["Scientist", "Nova the Spark", "Beanie Expert", "Beanie Master"]
+	var expected := ["Scientist", "Electric Master", "Beanie Expert", "Beanie Master"]
 	var names_match := cards.size() == expected.size()
 	for index in mini(cards.size(), expected.size()):
 		if cards[index].character == null or cards[index].character.display_name != expected[index]:
 			names_match = false
-	_check(names_match, "the cards are Scientist, Nova, Beanie Expert and Beanie Master")
+	_check(names_match, "the cards are Scientist, Electric Master, Beanie Expert and Beanie Master")
 	select.assign_roster_index(1)
 	_check(select.player_one_index == 1 and select.player_two_index == 0, "picking the other slot's fighter swaps them")
 	select.set_player_ai(0, true)
 	select.set_player_ai(1, false)
 	select.commit_selection()
 	_check(MatchSetup.apply_on_start, "committing the select stages the next match")
-	_check(MatchSetup.player_one_index == 1 and MatchSetup.player_one_is_ai, "player one is stored as CPU Nova")
+	_check(MatchSetup.player_one_index == 1 and MatchSetup.player_one_is_ai, "player one is stored as CPU Electric Master")
 	_check(MatchSetup.player_two_index == 0 and not MatchSetup.player_two_is_ai, "player two is stored as human Scientist")
 	select.queue_free()
 

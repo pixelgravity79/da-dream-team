@@ -1,6 +1,6 @@
 class_name TripleSplitSpecial
 extends WeaponSpecial
-## Nova the Spark, Arc Orb: tap to split into round(special_power) mini-bolts
+## Electric Master, Arc Orb: tap to split into round(special_power) mini-bolts
 ## (3 for Nova). The centre bolt keeps the exact original heading; the others fan
 ## out over SPREAD_DEGREES. Each bolt deals FRAGMENT_DAMAGE_FACTOR of the base damage.
 

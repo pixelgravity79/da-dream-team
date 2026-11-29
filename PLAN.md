@@ -1,7 +1,7 @@
 # Arc Clash — Game Plan
 
 - **Engine:** Godot 4 (2D, GDScript, bold flat cartoon vector art)
-- **Starter Roster:** Scientist (Mini Clone / Dash Boost, formerly Chef Bruno), Nova the Spark (Arc Orb / 3x Split), Beanie Expert (Snowflake / Shockwave Bounce, formerly Rico the Skater), Beanie Master (RNG Beanie / Vertical Drop, formerly Captain Barnaby)
+- **Starter Roster:** Scientist (Mini Clone / Dash Boost, formerly Chef Bruno), Electric Master (Arc Orb / 3x Split, formerly Nova the Spark), Beanie Expert (Snowflake / Shockwave Bounce, formerly Rico the Skater), Beanie Master (RNG Beanie / Vertical Drop, formerly Captain Barnaby)
 
 ## Milestones & Agent Ownership
 - [x] **Milestone 1 (`main` — Antigravity / Gemini 4 Neon):** `project.godot`, `CharacterData`/`WeaponData`, base `fighter.tscn` & `arena.tscn`, 4 `.tres` roster files.
