@@ -87,7 +87,7 @@ The game opens on `scenes/main/character_select.tscn`. That screen stages a `Mat
 ## Arena polish (feat/astra-polish)
 
 - The arena and select portraits share four vector costumes. Aim and release use the existing TurnManager signals. Idle, recoil, and KO animate the Visuals child, keeping the launch marker and collision zones fixed. Rematch resets the pose.
-- All four weapons spin with independent world-space trails. Nova’s split bolts inherit her orb art and have narrower trails.
+- All four weapons spin in flight with no trail behind them; the trails were removed later. Nova’s split bolts inherit her orb art.
 - Repeating cloud, mountain, and forest layers use Parallax2D. WindSystem controls the cloud speed and direction. The grass and exposed rock follow the existing ground collider.
 - Arena SFX generates three short PCM clips at runtime and plays them on shot release, special activation, and fighter damage.
 - Verified on Godot 4.7.2 with both headless suites (43 systems checks and 60 gameplay checks), rendered roster pairings, KO-to-rematch recovery, and a recording of all three audio cues.
@@ -97,7 +97,7 @@ The game opens on `scenes/main/character_select.tscn`. That screen stages a `Mat
 - Each roster fighter now wears a real face. `CharacterData.face_texture` is an optional oval-masked PNG in `resources/faces/<fighter_id>.png` (256×320, metadata stripped, mipmaps on). When it is set, `FighterArt` draws the photo as a 54×68 bobblehead oval with the ink outline, in place of the vector head and its hat/visor/beard. The body costume, arm, weapons and specials are unchanged. Clearing `face_texture` brings the cartoon head back.
 - Hitboxes are unchanged. The head hitbox (r 20) plus the 10 px projectile radius covers almost all of the oval.
 - Verified on Godot 4.7.2: both headless suites pass, and the select screen and both arena pairings were rendered and checked.
-- **Beanie Expert** (`rico_skater`) throws a **Snowflake**: icy trail, frosty shockwave burst. **Beanie Master** (`captain_barnaby`) throws an **RNG Beanie**. `WeaponData.random_color` makes every launch roll its own hue: `Projectile.primary_color`/`accent_color` drive the art, trail and bursts, and back-to-back throws step at least `MIN_HUE_STEP` around the hue wheel. Stats and specials are unchanged. `WeaponArt` draws the snowflake for SHOCKWAVE_BOUNCE and the beanie for VERTICAL_DROP. `fighter_id`s and file names are unchanged.
+- **Beanie Expert** (`rico_skater`) throws a **Snowflake** with a frosty shockwave burst. **Beanie Master** (`captain_barnaby`) throws an **RNG Beanie**. `WeaponData.random_color` makes every launch roll its own hue: `Projectile.primary_color`/`accent_color` drive the art and bursts, and back-to-back throws step at least `MIN_HUE_STEP` around the hue wheel. Stats and specials are unchanged. `WeaponArt` draws the snowflake for SHOCKWAVE_BOUNCE and the beanie for VERTICAL_DROP. `fighter_id`s and file names are unchanged.
 - **Weapon aim pointer.** `TrajectoryPreview` holds a `WeaponArt` child (`WeaponMarker`) in place of the old arrow. It sits `MARKER_BASE + power * MARKER_REACH` px out along the aim, stays upright with a small sway, and mirrors when aiming left. For a `random_color` weapon, the pointer and dots cycle hues (`HUE_CYCLE_SPEED`) through the shared `Projectile.hue_primary/hue_accent` palette. `refresh()` syncs it mid-frame.
 
 ## Device adaptation (Claude Code)
