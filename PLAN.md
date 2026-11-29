@@ -1,7 +1,7 @@
 # Arc Clash — Game Plan
 
 - **Engine:** Godot 4 (2D, GDScript, bold flat cartoon vector art)
-- **Starter Roster:** Chef Bruno (Pizza Cutter / Dash Boost), Nova the Spark (Arc Orb / 3x Split), Rico the Skater (Boomboard / Shockwave Bounce), Captain Barnaby (Anchor Hook / Vertical Drop)
+- **Starter Roster:** Chef Bruno (Pizza Cutter / Dash Boost), Nova the Spark (Arc Orb / 3x Split), Beanie Expert (Snowflake / Shockwave Bounce, formerly Rico the Skater), Beanie Master (RNG Beanie / Vertical Drop, formerly Captain Barnaby)
 
 ## Milestones & Agent Ownership
 - [x] **Milestone 1 (`main` — Antigravity / Gemini 4 Neon):** `project.godot`, `CharacterData`/`WeaponData`, base `fighter.tscn` & `arena.tscn`, 4 `.tres` roster files.
@@ -97,3 +97,4 @@ The game opens on `scenes/main/character_select.tscn`. That screen stages a `Mat
 - Each roster fighter now wears a real face. `CharacterData.face_texture` is an optional oval-masked PNG in `resources/faces/<fighter_id>.png` (256×320, metadata stripped, mipmaps on). When it is set, `FighterArt` draws the photo as a 54×68 bobblehead oval with the ink outline, in place of the vector head and its hat/visor/beard. The body costume, arm, weapons and specials are unchanged. Clearing `face_texture` brings the cartoon head back.
 - Hitboxes are unchanged. The head hitbox (r 20) plus the 10 px projectile radius covers almost all of the oval.
 - Verified on Godot 4.7.2: both headless suites pass, and the select screen and both arena pairings were rendered and checked.
+- **Beanie Expert** (`rico_skater`) throws a **Snowflake**: icy trail, frosty shockwave burst. **Beanie Master** (`captain_barnaby`) throws an **RNG Beanie**. `WeaponData.random_color` makes every launch roll its own hue: `Projectile.primary_color`/`accent_color` drive the art, trail and bursts, and back-to-back throws step at least `MIN_HUE_STEP` around the hue wheel. Stats and specials are unchanged. `WeaponArt` draws the snowflake for SHOCKWAVE_BOUNCE and the beanie for VERTICAL_DROP. `fighter_id`s and file names are unchanged.

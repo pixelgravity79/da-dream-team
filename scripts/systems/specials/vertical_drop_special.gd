@@ -1,7 +1,7 @@
 class_name VerticalDropSpecial
 extends WeaponSpecial
-## Captain Barnaby, Anchor Hook: tap to kill all horizontal motion and plunge
-## straight down at BASE_DROP_SPEED * special_power. The heavy anchor ignores
+## Beanie Master, RNG Beanie: tap to kill all horizontal motion and plunge
+## straight down at BASE_DROP_SPEED * special_power. The plunging beanie ignores
 ## wind for the rest of its flight, so a tap directly above a head is a headshot.
 
 const BASE_DROP_SPEED: float = 420.0

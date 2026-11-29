@@ -19,6 +19,7 @@ func _initialize() -> void:
 	print("== Arc Clash Milestone 3 gameplay tests ==")
 	_test_aim_math()
 	_test_roster_resources()
+	_test_throw_colors()
 	_test_debug_aim_removed()
 	var main := str(ProjectSettings.get_setting("application/run/main_scene"))
 	_check(main.ends_with("character_select.tscn"), "the game opens on the character select screen")
@@ -68,11 +69,35 @@ func _test_aim_math() -> void:
 
 func _test_roster_resources() -> void:
 	_check(MatchSetup.ROSTER.size() == 4, "the roster has four fighters")
-	var expected := ["Chef Bruno", "Nova the Spark", "Rico the Skater", "Captain Barnaby"]
+	var expected := ["Chef Bruno", "Nova the Spark", "Beanie Expert", "Beanie Master"]
 	for index in expected.size():
 		var data := MatchSetup.load_character(index)
 		var ok: bool = data != null and data.display_name == expected[index] and data.weapon != null
 		_check(ok, "roster %d is %s" % [index, expected[index]])
+
+
+func _test_throw_colors() -> void:
+	var scene: PackedScene = load("res://scenes/projectiles/projectile.tscn")
+	var beanie := MatchSetup.load_character(3).weapon
+	var flake := MatchSetup.load_character(2).weapon
+	_check(beanie.random_color and not flake.random_color, "only the RNG Beanie rolls random colors")
+	var hues: Array[float] = []
+	for i in 3:
+		var shot := scene.instantiate() as Projectile
+		root.add_child(shot)
+		shot.launch(beanie, null, Vector2.ZERO, Vector2.ZERO, 0.0)
+		hues.append(shot.primary_color.h)
+		shot.free()
+	var spread := true
+	for i in range(1, hues.size()):
+		if absf(wrapf(hues[i] - hues[i - 1], -0.5, 0.5)) < Projectile.MIN_HUE_STEP - 0.01:
+			spread = false
+	_check(spread, "back-to-back beanies get clearly different colors")
+	var snow := scene.instantiate() as Projectile
+	root.add_child(snow)
+	snow.launch(flake, null, Vector2.ZERO, Vector2.ZERO, 0.0)
+	_check(snow.primary_color == flake.primary_color, "the Snowflake keeps its own colors")
+	snow.free()
 
 
 func _test_debug_aim_removed() -> void:
@@ -168,12 +193,12 @@ func _check_select_screen() -> void:
 	var cards: Array[FighterCard] = []
 	_collect_cards(select, cards)
 	_check(cards.size() == 4, "character select shows four fighters")
-	var expected := ["Chef Bruno", "Nova the Spark", "Rico the Skater", "Captain Barnaby"]
+	var expected := ["Chef Bruno", "Nova the Spark", "Beanie Expert", "Beanie Master"]
 	var names_match := cards.size() == expected.size()
 	for index in mini(cards.size(), expected.size()):
 		if cards[index].character == null or cards[index].character.display_name != expected[index]:
 			names_match = false
-	_check(names_match, "the cards are Bruno, Nova, Rico and Barnaby")
+	_check(names_match, "the cards are Bruno, Nova, Beanie Expert and Beanie Master")
 	select.assign_roster_index(1)
 	_check(select.player_one_index == 1 and select.player_two_index == 0, "picking the other slot's fighter swaps them")
 	select.set_player_ai(0, true)
@@ -196,8 +221,8 @@ func _check_setup_reaches_arena() -> void:
 	root.add_child(arena)
 	var first := arena.get_node("PlayerOne") as Fighter
 	var second := arena.get_node("PlayerTwo") as Fighter
-	_check(first.character_data.display_name == "Captain Barnaby", "the arena loads player one's selected fighter")
-	_check(second.character_data.display_name == "Rico the Skater", "the arena loads player two's selected fighter")
+	_check(first.character_data.display_name == "Beanie Master", "the arena loads player one's selected fighter")
+	_check(second.character_data.display_name == "Beanie Expert", "the arena loads player two's selected fighter")
 	_check(not first.is_ai_controlled and second.is_ai_controlled, "human and CPU flags survive the scene change")
 	_check(not MatchSetup.apply_on_start, "the arena consumes the pending setup")
 	arena.queue_free()

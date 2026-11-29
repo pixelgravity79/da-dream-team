@@ -4,21 +4,22 @@
 [ext_resource type="Texture2D" path="res://resources/faces/captain_barnaby.png" id="3"]
 [sub_resource type="Resource" id="W"]
 script = ExtResource("2")
-weapon_name = "Anchor Hook"
+weapon_name = "RNG Beanie"
 base_damage = 32.0
 gravity_scale = 1.25
 launch_speed_multiplier = 0.92
 spin_speed = 6.0
 special_type = 3
 special_power = 2.2
-primary_color = Color(0.32, 0.38, 0.46, 1)
-accent_color = Color(0.95, 0.78, 0.22, 1)
-description = "Heavy arc; tap mid-air to drop straight down for headshots."
+primary_color = Color(0.85, 0.3, 0.62, 1)
+accent_color = Color(0.98, 0.72, 0.88, 1)
+random_color = true
+description = "Every beanie rolls a random color. Tap mid-air to drop straight down for headshots."
 [resource]
 script = ExtResource("1")
 fighter_id = "captain_barnaby"
-display_name = "Captain Barnaby"
-tagline = "Drop anchor, end the round."
+display_name = "Beanie Master"
+tagline = "Every beanie is a surprise."
 max_hp = 115.0
 body_color = Color(0.16, 0.28, 0.52, 1)
 head_color = Color(0.96, 0.8, 0.68, 1)

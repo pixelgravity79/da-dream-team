@@ -31,6 +31,10 @@ const MAX_QUERY_RESULTS: int = 16
 @export var spin_scale: float = 1.0
 
 var weapon: WeaponData
+## This throw's colors (art, trail, bursts). They copy the weapon's, except that
+## a `random_color` weapon rolls a fresh hue on every launch.
+var primary_color: Color = Color.WHITE
+var accent_color: Color = Color.WHITE
 var shooter: Fighter
 var special: WeaponSpecial
 var velocity: Vector2 = Vector2.ZERO
@@ -57,7 +61,11 @@ var _ignored_rids: Array[RID] = []
 var _shape: CircleShape2D = CircleShape2D.new()
 var _query: PhysicsShapeQueryParameters2D = PhysicsShapeQueryParameters2D.new()
 const WeaponArt = preload("res://scripts/fx/weapon_art.gd")
+## Consecutive random throws step at least this far around the hue wheel.
+const MIN_HUE_STEP: float = 0.18
+static var _last_hue: float = randf()
 var _visual: WeaponArt
+var _colors_weapon: WeaponData
 @onready var _trail := get_node_or_null("Trail") as Line2D
 
 
@@ -85,8 +93,22 @@ func launch(p_weapon: WeaponData, p_shooter: Fighter, origin: Vector2, initial_v
 	flight_time = 0.0
 	if not is_fragment:
 		special = SpecialFactory.create(p_weapon)
+	_roll_colors()
 	if is_node_ready():
 		_apply_weapon_visuals()
+
+
+## Picks this throw's colors from the weapon (a new random hue for random_color).
+func _roll_colors() -> void:
+	_colors_weapon = weapon
+	if weapon == null:
+		return
+	primary_color = weapon.primary_color
+	accent_color = weapon.accent_color
+	if weapon.random_color:
+		_last_hue = fposmod(_last_hue + randf_range(MIN_HUE_STEP, 1.0 - MIN_HUE_STEP), 1.0)
+		primary_color = Color.from_hsv(_last_hue, 0.74, 0.95)
+		accent_color = Color.from_hsv(_last_hue, 0.42, 1.0)
 
 
 ## Current constant acceleration (zero while a dash suspends gravity).
@@ -342,10 +364,14 @@ func _update_self_clearance() -> void:
 func _apply_weapon_visuals() -> void:
 	if weapon == null:
 		return
+	if _colors_weapon != weapon:
+		_roll_colors()
 	if _visual != null:
 		_visual.weapon = weapon
+		_visual.primary_color = primary_color
+		_visual.accent_color = accent_color
 	if _trail != null:
 		_trail.clear_points()
 		_trail.add_point(_trail.to_local(global_position))
 		_trail.width = 4.0 if is_fragment else 8.0
-		_trail.default_color = Color(weapon.accent_color, 0.62)
+		_trail.default_color = Color(accent_color, 0.62)

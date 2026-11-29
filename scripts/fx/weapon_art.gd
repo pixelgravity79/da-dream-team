@@ -5,14 +5,27 @@ const INK := Color("#253048")
 var weapon: WeaponData:
 	set(value):
 		weapon = value
+		if value != null:
+			primary_color = value.primary_color
+			accent_color = value.accent_color
+		queue_redraw()
+## Per-throw colors. Assigning `weapon` resets them to the weapon's own colors;
+## Projectile then sets them (a random hue for `random_color` weapons).
+var primary_color := Color.WHITE:
+	set(value):
+		primary_color = value
+		queue_redraw()
+var accent_color := Color.WHITE:
+	set(value):
+		accent_color = value
 		queue_redraw()
 
 
 func _draw() -> void:
 	if weapon == null:
 		return
-	var body := weapon.primary_color
-	var trim := weapon.accent_color
+	var body := primary_color
+	var trim := accent_color
 	match weapon.special_type:
 		WeaponData.SpecialType.DASH_BOOST:
 			draw_line(Vector2(-17, 8), Vector2(3, -2), INK, 8, true)
@@ -37,26 +50,46 @@ func _draw() -> void:
 				Color.WHITE
 			)
 		WeaponData.SpecialType.SHOCKWAVE_BOUNCE:
-			var deck := PackedVector2Array(
-				[Vector2(-19, -5), Vector2(-11, -1), Vector2(10, -1), Vector2(19, -6)]
-			)
-			for x in [-10, 10]:
-				draw_circle(Vector2(x, 6), 4.5, INK, true, -1, true)
-				draw_circle(Vector2(x, 6), 2, trim, true, -1, true)
-			draw_polyline(deck, INK, 8, true)
-			draw_polyline(deck, body, 5, true)
-			draw_line(Vector2(-5, -1), Vector2(4, -1), trim, 3, true)
+			_draw_snowflake(body, trim)
 		WeaponData.SpecialType.VERTICAL_DROP:
-			var hooks := PackedVector2Array(
-				[Vector2(-15, 1), Vector2(-12, 9), Vector2(0, 14), Vector2(12, 9), Vector2(15, 1)]
-			)
-			draw_polyline(hooks, INK, 7, true)
-			draw_polyline(hooks, body, 4, true)
-			draw_line(Vector2(0, -10), Vector2(0, 13), INK, 7, true)
-			draw_line(Vector2(0, -10), Vector2(0, 13), body, 4, true)
-			draw_line(Vector2(-8, -5), Vector2(8, -5), trim, 3, true)
-			draw_arc(Vector2(0, -14), 4, 0, TAU, 18, INK, 3, true)
-			for side in [-1, 1]:
-				draw_colored_polygon(
-					[Vector2(17 * side, -3), Vector2(17 * side, 6), Vector2(9 * side, 4)], body
-				)
+			_draw_beanie(body, trim)
+
+
+## Six-armed snowflake (Beanie Expert). Ink pass first so arms never overlap outlines.
+func _draw_snowflake(body: Color, trim: Color) -> void:
+	var strokes: Array[PackedVector2Array] = []
+	for i in 6:
+		var dir := Vector2.from_angle(TAU * i / 6.0)
+		var side := dir.orthogonal()
+		var fork := dir * 10.0
+		strokes.append(PackedVector2Array([Vector2.ZERO, dir * 19.0]))
+		strokes.append(PackedVector2Array([fork + side * 6.5 + dir * 4.5, fork, fork - side * 6.5 + dir * 4.5]))
+	for stroke in strokes:
+		draw_polyline(stroke, INK, 5.0, true)
+	for stroke in strokes:
+		draw_polyline(stroke, body, 2.6, true)
+	draw_circle(Vector2.ZERO, 5.0, INK, true, -1, true)
+	draw_circle(Vector2.ZERO, 3.4, trim, true, -1, true)
+
+
+## Knit beanie with a ribbed cuff and pom-pom (Beanie Master).
+func _draw_beanie(body: Color, trim: Color) -> void:
+	# Tall rounded dome sitting on the cuff, centred near the origin so it spins evenly.
+	var dome := PackedVector2Array()
+	for i in 17:
+		var t := PI + PI * float(i) / 16.0
+		dome.append(Vector2(cos(t) * 12.5, 5.0 + sin(t) * 20.0))
+	draw_colored_polygon(dome, body)
+	dome.append(dome[0])
+	draw_polyline(dome, INK, 2.4, true)
+	draw_line(Vector2(-11, -3), Vector2(11, -3), trim, 3.5, true)
+	var cuff := PackedVector2Array(
+		[Vector2(-14, 3), Vector2(14, 3), Vector2(13.5, 12), Vector2(-13.5, 12)]
+	)
+	draw_colored_polygon(cuff, trim)
+	cuff.append(cuff[0])
+	draw_polyline(cuff, INK, 2.4, true)
+	for x in [-9, -4.5, 0, 4.5, 9]:
+		draw_line(Vector2(x, 5), Vector2(x, 10), body.darkened(0.15), 1.6, true)
+	draw_circle(Vector2(0, -16), 5.2, INK, true, -1, true)
+	draw_circle(Vector2(0, -16), 3.7, Color.WHITE, true, -1, true)
