@@ -51,7 +51,7 @@ godot --headless --path . --import
 godot --headless --path . --fixed-fps 60 --script res://tests/systems_test.gd
 godot --headless --path . --fixed-fps 60 --script res://tests/gameplay_test.gd
 godot --headless --path . --fixed-fps 60 --script res://tests/net_test.gd
-# Balance report (not pass/fail): CPU vs CPU on random hills, every pairing
+# Balance report (not pass/fail): CPU vs CPU on random cliffs, every pairing
 godot --headless --path . --fixed-fps 60 --script res://tests/balance_report.gd -- --matches=24
 ```
 
@@ -115,22 +115,35 @@ The game opens on `scenes/main/character_select.tscn`. That screen stages a `Mat
 - Verified headless (device classification, plus a 960×540 phone-layout pass) and on the exported web build in Chromium with emulated iPhone 13 (both orientations), Pixel 7, iPad and desktop. The emulation covered touch-drag firing, mid-air tap hints, "Play anyway" and the full-screen button.
 - **Scientist** (`chef_bruno`, formerly Chef Bruno) throws **Mini Clones** of herself. `WeaponData.throws_clone` makes `WeaponArt` hold a `FighterArt` child named `Clone`, drawn at `CLONE_SCALE` and centred on the projectile, showing the thrower's `character_data`. `Projectile` sets `clone_character` from its shooter, and the aim pointer sets it from the current fighter. The cartoon outfit is now a lab coat with a green shirt, buttons and a pocket of pens. Stats and the Dash Boost special are unchanged; spin is slowed to 9 rad/s.
 
-## Random hills (Claude Code)
+## Random terrain: cliffs and a chasm (Claude Code)
+
+First added as rolling hills, then reshaped in the Bowmasters style: each fighter stands on their own cliff with a deep chasm between them. The style is the genre's; the art is this game's own.
 
 - Every match, and every rematch, gets new ground. `TerrainGenerator.generate(seed, p1_x, p2_x)` returns a surface polyline sampled every 20 px from x = -600 to 3000.
-  - Each fighter stands on a flat pad at a random height (0–150 px), so one side often has the high ground.
-  - Between the pads sits one obstacle: one big hill, twin hills, a mesa, or a tall ridge with a dip. Simplex noise adds roughness, the ground behind each fighter climbs gently, and slopes are capped at 1.6.
-  - Over 200 seeds, the obstacle rises 115–292 px above the line between the fighters' feet (median 185), so flat shots get blocked and players have to lob.
+  - Each fighter stands on a flat pad (±56 px) at the top of a cliff, at a random height (-60 to 220 px above `BASE_Y`). The cliff tops get gentle noise and climb slowly away from the chasm.
+  - Each cliff ends 70–160 px past its fighter in a sheer wall. Between the walls is a chasm down to `CHASM_Y` (670 px below `BASE_Y`), so a miss falls out of sight and lands on the chasm floor.
+  - The middle of the chasm holds an open gap (40%), a rock spire 40–100 px above the higher cliff (40%), or a tall spire 130–220 px above it that must be lobbed over (20%). Spire tops always rise above the higher cliff, because the camera puts the fighters' feet low on screen, where the aim panel would hide a lower top.
+  - Over 200 seeds: chasms are 420–680 px wide (median 540); 37% are open gaps; the other spires rise 46–337 px above the line between the fighters' feet (median 152); the two cliffs differ in height by up to 265 px (median 84).
 - `Arena.build_terrain()` runs on `_ready` and on `rematch()`.
-  - It reshapes `Ground/Collision` (a `CollisionPolygon2D`; the old rectangle is gone, and Ground now sits at the origin), hands the surface to `Ground/TerrainArt`, and stands the fighters on it.
+  - It reshapes `Ground/Collision` (a `CollisionPolygon2D`; Ground sits at the origin), hands the surface to `Ground/TerrainArt`, and stands the fighters on it.
   - A layout is used only if `has_clear_shots()` finds a clear windless arc both ways for the fighters' weapons. It uses `AimSolver` with `TerrainGenerator.segment_hits` as the obstacle check, so no physics is needed. Otherwise it tries the next seed (up to 12 tries, then level ground). Over 200 seeds every layout passed on the first try.
   - `terrain_seed` (-1 = random) pins a layout, and `flat_terrain` gives level ground.
-- The ground art (`arena_scenery.gd`, GROUND layer) draws its grass, rock band, chunks and cracks offset down from the surface, so it follows any hill.
+- The ground art (`arena_scenery.gd`, GROUND layer):
+  - sandstone rock with wavy strata lines;
+  - darker shading on the sheer walls;
+  - grass and a bright lip only on gentle tops, with tufts at the cliff edges;
+  - pale mist rising out of the chasm, which hides its floor.
 - The aim dots stop where the path meets the ground (`TrajectoryPreview._clip_to_ground`, bodies only, so fighters aren't revealed).
-- The AI already rejected arcs blocked by terrain (`AimSolver.is_path_blocked`), so it lobs over hills.
+- The AI already rejected arcs blocked by terrain (`AimSolver.is_path_blocked`), so it lobs over spires.
+- Balance on cliffs (`balance_report.gd`, 288 CPU matches): the player who goes first wins 51%, and no match was won by the first player's second throw.
 - Tests:
-  - The systems suite's four exact first-shot cases use `flat_terrain`. `HILL_CASES` play real AI turns over seeded hills. `_test_terrain` covers determinism, flat pads, a guaranteed obstacle, bounds, `segment_hits`, and playability over 60 seeds.
-  - The gameplay suite checks a random arena: fighters on the ground, collision and art matching the surface, clipped dots, and a rematch that rolls new hills.
+  - The systems suite's four exact first-shot cases use `flat_terrain`. `TERRAIN_CASES` play real AI turns over seeded cliffs. `_test_terrain` covers:
+    - determinism, flat pads and bounds;
+    - a chasm at least 200 px wide every time;
+    - `segment_hits`;
+    - a miss falling into the chasm and landing on its floor;
+    - playability over 60 seeds.
+  - The gameplay suite checks a random arena: fighters on the ground, collision and art matching the surface, dots clipped at the fighter's own cliff, and a rematch that rolls new cliffs.
 
 
 ## Two-device play (Claude Code)
@@ -152,7 +165,7 @@ The game opens on `scenes/main/character_select.tscn`. That screen stages a `Mat
   - `TurnManager` blocks local input for `Fighter.is_network_controlled` and takes `apply_network_aim/fire/special` and `set_network_flight_limit`.
   - A dropped connection shows "The other player left the game." That takes about 7 s when a tab is closed abruptly, and is immediate with LEAVE, which sends `bye`.
 - **Tests.**
-  - `tests/net_test.gd` runs a host arena and a guest arena in separate SubViewports, so each has its own physics world, joined by `LoopbackLink` with 8 frames of delay. Over four turns with mid-air specials, both devices must log identical wind, specials, impacts (to 4 decimals) and hits, with no HP corrections. Then a guest-requested rematch must give both the same new hills and wind.
+  - `tests/net_test.gd` runs a host arena and a guest arena in separate SubViewports, so each has its own physics world, joined by `LoopbackLink` with 8 frames of delay. Over four turns with mid-air specials, both devices must log identical wind, specials, impacts (to 4 decimals) and hits, with no HP corrections. Then a guest-requested rematch must give both the same new cliffs and wind.
   - The real flow (lobby, WebRTC, select, two turns, leaving) was checked in two Chromium browsers (desktop host and Pixel 7 guest), both against a local copy of the PeerJS server software and through the public 0.peerjs.com.
 
 

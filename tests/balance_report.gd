@@ -1,6 +1,6 @@
 extends SceneTree
 ## Balance report (not a pass/fail test): CPU vs CPU matches at Normal difficulty on
-## random hills, every ordered pairing, several arenas at once (each in its own
+## random cliffs, every ordered pairing, several arenas at once (each in its own
 ## SubViewport so physics worlds stay separate). Prints how often the fighter who goes
 ## first wins, how long matches last, how many hits a knockout takes, and each
 ## fighter's win rate.
@@ -54,7 +54,7 @@ func _plan() -> void:
 				index += 1
 				_queue.append({"p1": a, "p2": b, "seed": 1000 + index})
 	_total = _queue.size()
-	print("== Balance report: %d matches (%d per ordered pairing), Normal CPU, random hills ==" % [_total, per_pair])
+	print("== Balance report: %d matches (%d per ordered pairing), Normal CPU, random cliffs ==" % [_total, per_pair])
 
 
 func _start(game: Dictionary) -> void:

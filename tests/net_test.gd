@@ -51,7 +51,7 @@ func _report_rematch() -> void:
 	var host: Node = _devices[0]["arena"]
 	var guest: Node = _devices[1]["arena"]
 	_check(host.net_match.epoch == 1 and guest.net_match.epoch == 1, "a rematch asked for by the guest starts match 2 on both devices")
-	_check(host.current_terrain_seed == guest.current_terrain_seed and host.current_terrain_seed != 31 and host.terrain_surface == guest.terrain_surface, "both devices build the same new hills for the rematch")
+	_check(host.current_terrain_seed == guest.current_terrain_seed and host.current_terrain_seed != 31 and host.terrain_surface == guest.terrain_surface, "both devices build the same new cliffs for the rematch")
 	var fresh := true
 	for device in _devices:
 		var turns: TurnManager = device["turns"]
@@ -150,7 +150,7 @@ func _report(done: bool) -> void:
 		hp_match = hp_match and is_equal_approx(a.current_hp, b.current_hp)
 	_check(hp_match, "both devices agree on hit points")
 	_check(host["arena"].net_match.corrections == 0 and guest["arena"].net_match.corrections == 0, "no hit-point corrections were needed")
-	_check(host["arena"].current_terrain_seed == guest["arena"].current_terrain_seed and host["arena"].terrain_surface == guest["arena"].terrain_surface, "both devices built the same hills")
+	_check(host["arena"].current_terrain_seed == guest["arena"].current_terrain_seed and host["arena"].terrain_surface == guest["arena"].terrain_surface, "both devices built the same cliffs")
 	_check(host["link"].sent > 20 and guest["link"].sent > 20, "live aim and flight progress were streamed (host %d, guest %d messages)" % [host["link"].sent, guest["link"].sent])
 
 
