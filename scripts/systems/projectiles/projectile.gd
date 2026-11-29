@@ -107,8 +107,17 @@ func _roll_colors() -> void:
 	accent_color = weapon.accent_color
 	if weapon.random_color:
 		_last_hue = fposmod(_last_hue + randf_range(MIN_HUE_STEP, 1.0 - MIN_HUE_STEP), 1.0)
-		primary_color = Color.from_hsv(_last_hue, 0.74, 0.95)
-		accent_color = Color.from_hsv(_last_hue, 0.42, 1.0)
+		primary_color = hue_primary(_last_hue)
+		accent_color = hue_accent(_last_hue)
+
+
+## Palette for `random_color` weapons, shared with the aim preview.
+static func hue_primary(hue: float) -> Color:
+	return Color.from_hsv(hue, 0.74, 0.95)
+
+
+static func hue_accent(hue: float) -> Color:
+	return Color.from_hsv(hue, 0.42, 1.0)
 
 
 ## Current constant acceleration (zero while a dash suspends gravity).

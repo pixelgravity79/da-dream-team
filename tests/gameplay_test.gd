@@ -133,6 +133,12 @@ func _check_hud_and_aim() -> void:
 	_check(_turn_manager.is_accepting_aim(), "player one can aim")
 	var preview := _arena.get_node("TrajectoryPreview") as TrajectoryPreview
 	_check(preview.point_count() > 4, "the trajectory preview samples get_preview_path (%d points)" % preview.point_count())
+	var shooter := _turn_manager.current_fighter
+	preview.refresh()  # aiming may have begun this frame, before the preview's own _process
+	_check(preview.get_marker_weapon() == shooter.get_weapon(), "the aim pointer is the shooter's own weapon")
+	var marker := preview.get_node("WeaponMarker") as Node2D
+	var reach := TrajectoryPreview.MARKER_BASE + _turn_manager.aim_power * TrajectoryPreview.MARKER_REACH
+	_check_near(marker.global_position.distance_to(shooter.get_launch_global_position()), reach, "the weapon pointer sits out along the aim", 0.5)
 	var name_label := _arena.get_node("PlayerOne/UI/NameLabel") as Label
 	_check(name_label.mouse_filter == Control.MOUSE_FILTER_IGNORE, "fighter nameplates ignore the pointer")
 	var flash := _arena.get_node("HitFeedback/FlashLayer/HitFlash") as ColorRect

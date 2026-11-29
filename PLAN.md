@@ -58,7 +58,7 @@ The game opens on `scenes/main/character_select.tscn`. That screen stages a `Mat
 
 ### Play
 - **Drag to aim.** Press and drag with the mouse or a finger. Direction is the shot (0 = right, negative = up); length is power, full power at 260px. Release fires. A drag under 18px cancels. Elevation is clamped to -80..89 degrees.
-- **Trajectory.** While the turn is in `AIMING`, dotted dots and an arrow follow `TurnManager.get_preview_path`. A rubber band shows the live drag.
+- **Trajectory.** While the turn is in `AIMING`, dotted dots follow `TurnManager.get_preview_path`, and the shooter's weapon is the aim pointer (it replaced the arrow). A rubber band shows the live drag.
 - **Angle & power.** Bottom HUD reads `LEFT/RIGHT` plus elevation in degrees, and a power bar. It updates for CPU aiming too.
 - **Special.** During a human flight the HUD says which special a tap will trigger. Every HUD overlay over the playfield uses `mouse_filter = IGNORE` (fighter nameplates included) so the tap reaches `TurnManager._unhandled_input`. The match-over panel is the exception, and it stays hidden until `match_over`.
 - **Camera.** `FollowCamera` frames both fighters, then on `projectile_spawned` eases onto `get_focus_projectile()` (root shot, then a live fragment). `projectile_resolved` returns to the overview when the air is clear. Shake is `offset` plus a small roll.
@@ -98,3 +98,4 @@ The game opens on `scenes/main/character_select.tscn`. That screen stages a `Mat
 - Hitboxes are unchanged. The head hitbox (r 20) plus the 10 px projectile radius covers almost all of the oval.
 - Verified on Godot 4.7.2: both headless suites pass, and the select screen and both arena pairings were rendered and checked.
 - **Beanie Expert** (`rico_skater`) throws a **Snowflake**: icy trail, frosty shockwave burst. **Beanie Master** (`captain_barnaby`) throws an **RNG Beanie**. `WeaponData.random_color` makes every launch roll its own hue: `Projectile.primary_color`/`accent_color` drive the art, trail and bursts, and back-to-back throws step at least `MIN_HUE_STEP` around the hue wheel. Stats and specials are unchanged. `WeaponArt` draws the snowflake for SHOCKWAVE_BOUNCE and the beanie for VERTICAL_DROP. `fighter_id`s and file names are unchanged.
+- **Weapon aim pointer.** `TrajectoryPreview` holds a `WeaponArt` child (`WeaponMarker`) in place of the old arrow. It sits `MARKER_BASE + power * MARKER_REACH` px out along the aim, stays upright with a small sway, and mirrors when aiming left. For a `random_color` weapon, the pointer and dots cycle hues (`HUE_CYCLE_SPEED`) through the shared `Projectile.hue_primary/hue_accent` palette. `refresh()` syncs it mid-frame.

@@ -3,21 +3,70 @@ extends Node2D
 ## Dotted flight preview for the current aim.
 ##
 ## Samples TurnManager.get_preview_path so the dots use the same ballistics as a real shot.
+## The aim pointer is the fighter's own weapon, held out along the aim; it sits farther
+## from the hand at higher power. A `random_color` weapon cycles hues while aiming.
+
+const WeaponArt = preload("res://scripts/fx/weapon_art.gd")
+## Pointer distance from the launch point: base + power * reach (px).
+const MARKER_BASE := 40.0
+const MARKER_REACH := 72.0
+const MARKER_SCALE := 1.2
+## Hue cycles per second for random-color weapons ("slot machine" shimmer).
+const HUE_CYCLE_SPEED := 0.6
 
 @export var turn_manager: TurnManager
 @export var drag_aim: DragAimController
+
+var _marker: WeaponArt
+var _time := 0.0
 
 
 func _ready() -> void:
 	z_index = 4
 	_resolve_nodes()
+	_marker = WeaponArt.new()
+	_marker.name = "WeaponMarker"
+	add_child(_marker)
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
+	_time += delta
+	refresh()
+
+
+## Syncs visibility, the weapon pointer and the dots with the current aim.
+## Runs every frame; call it directly to sync mid-frame.
+func refresh() -> void:
 	var aiming := turn_manager != null and turn_manager.state == TurnManager.State.AIMING and turn_manager.current_fighter != null
 	visible = aiming
 	if aiming:
+		_update_marker()
 		queue_redraw()
+
+
+## The weapon currently shown as the aim pointer (null when nothing is aimed).
+func get_marker_weapon() -> WeaponData:
+	return _marker.weapon if _marker != null else null
+
+
+func _update_marker() -> void:
+	var fighter := turn_manager.current_fighter
+	var weapon := fighter.get_weapon()
+	if _marker.weapon != weapon:
+		_marker.weapon = weapon
+	if weapon == null:
+		return
+	if weapon.random_color:
+		var hue := fposmod(_time * HUE_CYCLE_SPEED, 1.0)
+		_marker.primary_color = Projectile.hue_primary(hue)
+		_marker.accent_color = Projectile.hue_accent(hue)
+	var direction := Vector2.from_angle(turn_manager.aim_angle)
+	var tip := fighter.get_launch_global_position() + direction * (MARKER_BASE + turn_manager.aim_power * MARKER_REACH)
+	_marker.position = to_local(tip)
+	# Upright and readable: mirror when aiming left, with a small idle sway.
+	var mirror := -1.0 if direction.x < 0.0 else 1.0
+	_marker.scale = Vector2(mirror, 1.0) * MARKER_SCALE
+	_marker.rotation = sin(_time * 3.2) * 0.14
 
 
 func point_count() -> int:
@@ -36,7 +85,9 @@ func _draw() -> void:
 	var launch := to_local(fighter.get_launch_global_position())
 	var fill := Color(1, 1, 1)
 	if weapon != null:
-		fill = weapon.primary_color.lerp(Color.WHITE, 0.4)
+		# The marker carries the live color (cycling for random-color weapons).
+		var base := _marker.primary_color if _marker != null and _marker.weapon == weapon else weapon.primary_color
+		fill = base.lerp(Color.WHITE, 0.4)
 	var points := turn_manager.get_preview_path(_duration(), 1.0 / 18.0)
 	var count := points.size()
 	for i in range(1, count):
@@ -45,22 +96,7 @@ func _draw() -> void:
 		var point := to_local(points[i])
 		draw_circle(point, radius + 2.2, Color(0.05, 0.07, 0.1, 0.72 * fade))
 		draw_circle(point, radius, Color(fill, 0.95 * fade))
-	_draw_arrow(launch, fill)
 	_draw_rubber_band(launch, fill)
-
-
-func _draw_arrow(launch: Vector2, fill: Color) -> void:
-	var direction := Vector2.from_angle(turn_manager.aim_angle)
-	var length := 40.0 + turn_manager.aim_power * 72.0
-	var tip := launch + direction * length
-	draw_line(launch, tip, Color(0.05, 0.07, 0.1, 0.9), 7.0, true)
-	draw_line(launch, tip, fill, 3.5, true)
-	var side := direction.orthogonal()
-	draw_colored_polygon(PackedVector2Array([
-		tip + direction * 16.0,
-		tip - direction * 2.0 + side * 9.0,
-		tip - direction * 2.0 - side * 9.0,
-	]), Color(0.05, 0.07, 0.1, 0.95))
 
 
 func _draw_rubber_band(launch: Vector2, fill: Color) -> void:
