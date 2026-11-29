@@ -57,7 +57,7 @@ func _report_rematch() -> void:
 		var turns: TurnManager = device["turns"]
 		fresh = fresh and turns.turn_number == 1
 		for fighter: Fighter in turns.fighters:
-			fresh = fresh and is_equal_approx(fighter.current_hp, fighter.character_data.max_hp)
+			fresh = fresh and is_equal_approx(fighter.current_hp, fighter.max_hp)
 	_check(fresh, "the rematch starts at turn 1 with full hit points on both devices")
 	_check(_devices[0]["turns"].wind_system.level == _devices[1]["turns"].wind_system.level, "both devices roll the same wind for the rematch")
 	_finish()

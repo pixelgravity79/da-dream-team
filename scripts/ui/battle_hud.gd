@@ -220,6 +220,8 @@ func _on_turn_started(fighter: Fighter, turn_number: int) -> void:
 		return
 	var who := fighter.character_data.display_name
 	_banner.text = "Turn %d  |  %s%s" % [turn_number, who, _who_suffix(fighter, "  (%s)")]
+	if turn_number == 1:
+		_banner.text = "%s%s goes first!" % [who, _who_suffix(fighter, " (%s)")]
 	_banner_age = 0.0
 	_banner.visible = true
 	_refresh_plates()
@@ -280,7 +282,7 @@ func _refresh_plates() -> void:
 		var active := turn_manager != null and turn_manager.current_fighter == fighter and turn_manager.is_match_running()
 		plate.name_label.text = data.display_name + _who_suffix(fighter, "  %s")
 		plate.name_label.add_theme_color_override("font_color", Color(1, 0.86, 0.35) if active else Color.WHITE)
-		var max_hp := maxf(data.max_hp, 1.0)
+		var max_hp := maxf(fighter.max_hp, 1.0)
 		plate.hp_label.text = "%d / %d" % [int(round(fighter.current_hp)), int(round(max_hp))]
 		plate.bar.max_value = max_hp
 		plate.bar.value = fighter.current_hp

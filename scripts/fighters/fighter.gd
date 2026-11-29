@@ -17,6 +17,8 @@ const GROUP := &"fighters"
 ## Optional AI tuning; TurnManager falls back to its default difficulty preset.
 @export var ai_profile: AIProfile
 var current_hp: float = 100.0
+## This match's maximum: the character's max_hp plus any head start (grant_head_start).
+var max_hp: float = 100.0
 
 var _idle_phase := 0.0
 var _aim_pose := 0.25
@@ -64,6 +66,7 @@ func _scale_nameplate() -> void:
 
 func apply_character_data(data: CharacterData) -> void:
 	character_data = data
+	max_hp = data.max_hp
 	current_hp = data.max_hp
 	visuals.character = data
 	_aim_pose = 0.25
@@ -77,6 +80,14 @@ func apply_character_data(data: CharacterData) -> void:
 	name_label.text = data.display_name
 	hp_bar.max_value = data.max_hp
 	hp_bar.value = current_hp
+
+## Extra hit points for this match only (the fighter who throws second gets a head start).
+func grant_head_start(fraction: float) -> void:
+	max_hp = roundf(character_data.max_hp * (1.0 + fraction))
+	current_hp = max_hp
+	hp_bar.max_value = max_hp
+	hp_bar.value = current_hp
+
 
 func set_facing(right: bool) -> void:
 	facing_right = right

@@ -117,6 +117,7 @@ func _start_phone_layout() -> void:
 	_phone_arena = (load(MatchSetup.ARENA_SCENE) as PackedScene).instantiate()
 	_phone_arena.set("player_one_roster_index", 3)
 	_phone_arena.set("player_two_roster_index", 2)
+	_phone_arena.set("fair_first_turn", false)
 	(_phone_arena.get_node("TurnManager") as TurnManager).turn_start_delay = 0.0
 	root.add_child(_phone_arena)
 
@@ -278,6 +279,7 @@ func _start_arena() -> void:
 	_arena.set("player_one_is_ai", false)
 	_arena.set("player_two_is_ai", true)
 	_arena.set("terrain_seed", 5)
+	_arena.set("fair_first_turn", false)
 	_turn_manager = _arena.get_node("TurnManager") as TurnManager
 	_turn_manager.turn_start_delay = 0.0
 	_turn_manager.rng_seed = 11

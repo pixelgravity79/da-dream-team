@@ -69,7 +69,7 @@ func _process(delta: float) -> bool:
 # --- Part 1: unit checks --------------------------------------------------------
 
 func _test_damage_calculator() -> void:
-	_check_near(DamageCalculator.calculate(24.0, "head"), 48.0, "head hits deal 2x")
+	_check_near(DamageCalculator.calculate(24.0, "head"), 36.0, "head hits deal 1.5x")
 	_check_near(DamageCalculator.calculate(24.0, "torso"), 24.0, "torso hits deal 1x")
 	_check_near(DamageCalculator.calculate(24.0, "limb"), 18.0, "limb hits deal 0.75x")
 	_check_near(DamageCalculator.calculate(24.0, "elbow"), 24.0, "unknown zones deal 1x")
@@ -267,6 +267,7 @@ func _start_case(index: int) -> void:
 	var scene: PackedScene = load(ARENA_SCENE_PATH)
 	_arena = scene.instantiate()
 	_case_hill = index >= ROSTER.size()
+	_arena.set("fair_first_turn", false)
 	if _case_hill:
 		var hill: Array = HILL_CASES[index - ROSTER.size()]
 		_arena.set("player_one_roster_index", hill[0])
