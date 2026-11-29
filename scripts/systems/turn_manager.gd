@@ -279,15 +279,16 @@ func get_turn_time_remaining() -> float:
 	return maxf(0.0, turn_time_limit - _state_time)
 
 
-## Predicted flight of the current aim (no collision), for the trajectory preview.
-func get_preview_path(duration: float = 1.2, step: float = 1.0 / 30.0) -> PackedVector2Array:
+## Predicted flight of the current aim (no collision). The aim dots pass
+## include_wind = false: they show the calm-air path, so judging the wind is up to the player.
+func get_preview_path(duration: float = 1.2, step: float = 1.0 / 30.0, include_wind: bool = true) -> PackedVector2Array:
 	if current_fighter == null:
 		return PackedVector2Array()
 	var weapon: WeaponData = current_fighter.get_weapon()
 	return Ballistics.sample_path(
 		current_fighter.get_launch_global_position(),
 		Ballistics.launch_velocity(aim_angle, aim_power, weapon),
-		Ballistics.get_weapon_acceleration(weapon, get_wind()),
+		Ballistics.get_weapon_acceleration(weapon, get_wind() if include_wind else 0.0),
 		duration,
 		step
 	)

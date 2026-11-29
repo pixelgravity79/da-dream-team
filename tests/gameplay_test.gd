@@ -303,6 +303,22 @@ func _check_hud_and_aim() -> void:
 	var reach := TrajectoryPreview.MARKER_BASE + _turn_manager.aim_power * TrajectoryPreview.MARKER_REACH
 	_check_near(marker.global_position.distance_to(shooter.get_launch_global_position()), reach, "the weapon pointer sits out along the aim", 0.5)
 	_check(marker.call("is_showing_clone"), "the Scientist aims with a mini clone of herself")
+	# Wind is up to the player: the dots show the calm-air path, not where the wind takes it.
+	var wind_level := _turn_manager.wind_system.level
+	_turn_manager.wind_system.set_level(10)
+	preview.refresh()
+	var dots := preview.get_dots()
+	var calm := _turn_manager.get_preview_path(3.0, 1.0 / 18.0, false)
+	var windy := _turn_manager.get_preview_path(3.0, 1.0 / 18.0, true)
+	# The final dot may be the ground-contact point; compare the last regular sample.
+	var last := mini(dots.size() - 1, calm.size()) - 1
+	_check(last > 4 and dots[last].distance_to(calm[last]) < 0.5 and dots[last].distance_to(windy[last]) > 30.0, "the aim dots ignore the wind (strong wind moves the real path %.0f px)" % dots[last].distance_to(windy[last]))
+	var hint := _arena.get_node("HUD/AimHud").get("_hint_label") as Label
+	_arena.get_node("HUD/AimHud").call("_refresh_hint")
+	_check(hint.text.contains("wind"), "the aim hint warns that the dots leave out the wind")
+	var streaks := _arena.get_node("WindLayer/WindStreaks") as WindStreaks
+	_check(streaks != null and streaks.wind_system == _turn_manager.wind_system, "wind streaks follow the arena's wind")
+	_turn_manager.wind_system.set_level(wind_level)
 	var name_label := _arena.get_node("PlayerOne/UI/NameLabel") as Label
 	_check(name_label.mouse_filter == Control.MOUSE_FILTER_IGNORE, "fighter nameplates ignore the pointer")
 	var flash := _arena.get_node("HitFeedback/FlashLayer/HitFlash") as ColorRect
