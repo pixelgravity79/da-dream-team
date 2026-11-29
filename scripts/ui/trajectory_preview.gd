@@ -19,6 +19,11 @@ const HUE_CYCLE_SPEED := 0.6
 const WIND_FLUTTER_PX := 48.0
 ## How fast the flutter ripples (radians per second).
 const FLUTTER_SPEED := 5.0
+## The dots only cover the rising part of the arc, stopping short of the top, so players
+## see direction and power but not where the throw comes down.
+const PREVIEW_APEX_FRACTION := 0.85
+const MIN_PREVIEW_SECONDS := 0.3
+const MAX_PREVIEW_SECONDS := 1.1
 
 @export var turn_manager: TurnManager
 
@@ -168,8 +173,8 @@ func _duration() -> float:
 	var acceleration := Ballistics.get_weapon_acceleration(weapon, 0.0)
 	var apex := Ballistics.get_apex_time(velocity, acceleration)
 	if apex <= 0.0:
-		return 0.75
-	return clampf(apex * 2.1, 0.45, 2.2)
+		return 0.45
+	return clampf(apex * PREVIEW_APEX_FRACTION, MIN_PREVIEW_SECONDS, MAX_PREVIEW_SECONDS)
 
 
 func _resolve_nodes() -> void:
