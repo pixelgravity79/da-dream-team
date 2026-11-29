@@ -27,6 +27,9 @@ var _active_pointer: int = NO_POINTER
 
 func _ready() -> void:
 	_resolve_turn_manager()
+	# Smaller screens get a shorter drag for full power, unless the scene set its own.
+	if is_equal_approx(max_drag_px, DEFAULT_MAX_DRAG_PX):
+		max_drag_px = DeviceProfile.drag_reach_px()
 
 
 ## Angle (radians) in x and power (0..1) in y. Power is negative when `drag_px` is too small to aim.

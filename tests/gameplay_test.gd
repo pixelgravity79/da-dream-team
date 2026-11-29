@@ -13,6 +13,10 @@ var _turn_manager: TurnManager
 var _camera: FollowCamera
 var _drag: DragAimController
 var _finished: bool = false
+var _phone_select: CharacterSelect
+var _phone_arena: Node
+var _phone_frames: int = 0
+var _saved_window_size: Vector2i
 
 
 func _initialize() -> void:
@@ -20,6 +24,7 @@ func _initialize() -> void:
 	_test_aim_math()
 	_test_roster_resources()
 	_test_throw_colors()
+	_test_device_profiles()
 	_test_debug_aim_removed()
 	var main := str(ProjectSettings.get_setting("application/run/main_scene"))
 	_check(main.ends_with("character_select.tscn"), "the game opens on the character select screen")
@@ -41,8 +46,108 @@ func _process(delta: float) -> bool:
 		2:
 			_check_select_screen()
 			_check_setup_reaches_arena()
-			_finish()
+			_start_phone_layout()
+			_phase = 3
+		3:
+			# Containers settle over a couple of frames.
+			_phone_frames += 1
+			if _phone_frames >= 3:
+				_check_phone_layout()
+				_finish()
 	return false
+
+
+func _test_device_profiles() -> void:
+	var samples := {
+		"iPhone": [{"coarse": true, "ios": true, "mobile_ua": true, "short_side": 390}, DeviceProfile.Kind.PHONE],
+		"iPad (iPadOS desktop UA)": [{"coarse": true, "ios": true, "mobile_ua": false, "short_side": 820}, DeviceProfile.Kind.TABLET],
+		"Android phone": [{"coarse": true, "android": true, "mobile_ua": true, "short_side": 412}, DeviceProfile.Kind.PHONE],
+		"Android tablet": [{"coarse": true, "android": true, "mobile_ua": false, "short_side": 800}, DeviceProfile.Kind.TABLET],
+		"desktop": [{"coarse": false, "short_side": 1080}, DeviceProfile.Kind.DESKTOP],
+		"touch laptop (fine pointer)": [{"coarse": false, "short_side": 900}, DeviceProfile.Kind.DESKTOP],
+		"?device=phone on a desktop": [{"coarse": false, "short_side": 1080, "force": "phone"}, DeviceProfile.Kind.PHONE],
+	}
+	for label in samples:
+		var sample: Array = samples[label]
+		_check(DeviceProfile.classify(sample[0]) == sample[1], "%s is detected as a %s" % [label, ["desktop", "tablet", "phone"][sample[1]]])
+	_check(not DeviceProfile.touch and DeviceProfile.ui_scale() == 1.0, "headless runs use the desktop profile")
+	DeviceProfile.apply_info({"force": "phone", "ios": true})
+	_check(WeaponLabels.tap_hint(WeaponData.SpecialType.VERTICAL_DROP).begins_with("Tap anywhere"), "touch devices are told to tap")
+	_check(DeviceProfile.suggest_home_screen(), "iPhone without full screen gets the home-screen tip")
+	DeviceProfile.reset()
+	_check(WeaponLabels.tap_hint(WeaponData.SpecialType.VERTICAL_DROP).begins_with("Click or press Space"), "mouse users are told to click or press Space")
+
+
+## Builds the select screen and an arena the way a phone sees them: phone profile and
+## the 4/3 root content scale, i.e. a 960x540 logical viewport.
+func _start_phone_layout() -> void:
+	# Headless starts with a square window; a 16:9 landscape window is what phones have.
+	_saved_window_size = root.size
+	root.size = Vector2i(1280, 720)
+	DeviceProfile.apply_info({"force": "phone"})
+	root.content_scale_factor = DeviceProfile.ui_scale()
+	MatchSetup.apply_on_start = false
+	_phone_select = (load(MatchSetup.SELECT_SCENE) as PackedScene).instantiate() as CharacterSelect
+	root.add_child(_phone_select)
+	_phone_arena = (load(MatchSetup.ARENA_SCENE) as PackedScene).instantiate()
+	_phone_arena.set("player_one_roster_index", 3)
+	_phone_arena.set("player_two_roster_index", 2)
+	(_phone_arena.get_node("TurnManager") as TurnManager).turn_start_delay = 0.0
+	root.add_child(_phone_arena)
+
+
+func _check_phone_layout() -> void:
+	var view := _phone_select.get_viewport_rect()
+	_check(view.size.is_equal_approx(Vector2(960, 540)), "the phone viewport is 960x540 logical px (got %s)" % view.size)
+	var cards: Array[FighterCard] = []
+	_collect_cards(_phone_select, cards)
+	var cards_fit := cards.size() == 4
+	for card in cards:
+		cards_fit = cards_fit and view.encloses(card.get_global_rect())
+	_check(cards_fit, "all four phone cards are fully on screen")
+	var fight := _find_button(_phone_select, "FIGHT!")
+	_check(fight != null and view.encloses(fight.get_global_rect()), "FIGHT! is on screen on a phone")
+	var no_overlap := fight != null
+	for card in cards:
+		no_overlap = no_overlap and not card.get_global_rect().intersects(fight.get_global_rect())
+	_check(no_overlap, "phone cards do not overlap FIGHT!")
+	var human := _find_button(_phone_select, "Human")
+	_check(human != null and human.get_global_rect().size.y >= 42.0, "Human/CPU toggles are thumb-sized on phones")
+
+	var hud := _phone_arena.get_node("HUD/BattleHud") as Control
+	var wind := (_phone_arena.get_node("HUD/WindIndicator") as Control).get_global_rect()
+	var plates_clear := true
+	var plates := 0
+	for child in hud.get_children():
+		if child is PanelContainer and (child as Control).visible:
+			plates += 1
+			var rect := (child as Control).get_global_rect()
+			plates_clear = plates_clear and not rect.intersects(wind) and view.encloses(rect)
+	_check(plates == 2 and plates_clear, "phone fighter plates fit beside the wind pill")
+	var aim := (_phone_arena.get_node("HUD/AimHud") as Control).get_global_rect()
+	_check(view.encloses(aim), "the phone aim HUD is on screen")
+	var camera := _phone_arena.get_node("Camera2D") as FollowCamera
+	_check_near(camera.zoom_scale(), 0.75, "the camera cancels the phone UI scale")
+	var drag := _phone_arena.get_node("DragAim") as DragAimController
+	_check_near(drag.max_drag_px, 200.0, "phones get a shorter drag for full power")
+	var plate_ui := _phone_arena.get_node("PlayerOne/UI") as Control
+	_check_near(plate_ui.scale.x, 4.0 / 3.0, "fighter nameplates grow with the phone UI")
+
+	_phone_select.queue_free()
+	_phone_arena.queue_free()
+	root.content_scale_factor = 1.0
+	root.size = _saved_window_size
+	DeviceProfile.reset()
+
+
+func _find_button(node: Node, text: String) -> Button:
+	if node is Button and (node as Button).text == text:
+		return node as Button
+	for child in node.get_children():
+		var found := _find_button(child, text)
+		if found != null:
+			return found
+	return null
 
 
 func _test_aim_math() -> void:

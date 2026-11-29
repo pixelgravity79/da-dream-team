@@ -21,9 +21,12 @@ var _banner: Label
 var _banner_age: float = 10.0
 var _result_layer: Control
 var _result_title: Label
+## Phone layout (DeviceProfile.compact_ui): narrower plates that fit beside the wind pill.
+var _compact := false
 
 
 func _ready() -> void:
+	_compact = DeviceProfile.compact_ui()
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_resolve_turn_manager()
@@ -59,16 +62,18 @@ func _make_plate(align_right: bool) -> Plate:
 	var root := PanelContainer.new()
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_theme_stylebox_override("panel", CartoonStyle.panel(Color(0.1, 0.14, 0.22, 0.9), Color(0.95, 0.96, 1, 0.75), 14, 4))
+	var edge := 12.0 if _compact else 16.0
+	var width := 262.0 if _compact else 344.0
 	if align_right:
 		root.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-		root.offset_left = -360.0
-		root.offset_right = -16.0
+		root.offset_left = -edge - width
+		root.offset_right = -edge
 	else:
 		root.set_anchors_preset(Control.PRESET_TOP_LEFT)
-		root.offset_left = 16.0
-		root.offset_right = 360.0
-	root.offset_top = 14.0
-	root.offset_bottom = 96.0
+		root.offset_left = edge
+		root.offset_right = edge + width
+	root.offset_top = 10.0 if _compact else 14.0
+	root.offset_bottom = root.offset_top + (78.0 if _compact else 82.0)
 	add_child(root)
 	plate.root = root
 
@@ -88,7 +93,7 @@ func _make_plate(align_right: bool) -> Plate:
 	plate.name_label = Label.new()
 	plate.name_label.text = "Fighter"
 	plate.name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT if align_right else HORIZONTAL_ALIGNMENT_LEFT
-	CartoonStyle.style_label(plate.name_label, 18, Color.WHITE, 5)
+	CartoonStyle.style_label(plate.name_label, 17 if _compact else 18, Color.WHITE, 5)
 	column.add_child(plate.name_label)
 
 	plate.hp_label = Label.new()
@@ -117,8 +122,8 @@ func _build_banner() -> void:
 	_banner.set_anchors_preset(Control.PRESET_CENTER_TOP)
 	_banner.offset_left = -340.0
 	_banner.offset_right = 340.0
-	_banner.offset_top = 102.0
-	_banner.offset_bottom = 146.0
+	_banner.offset_top = 92.0 if _compact else 102.0
+	_banner.offset_bottom = _banner.offset_top + 44.0
 	_banner.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_banner.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_banner.text = ""
