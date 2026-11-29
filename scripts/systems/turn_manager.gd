@@ -80,6 +80,8 @@ var _ai_start_angle: float = 0.0
 var _ai_start_power: float = 0.0
 var _ai_think_time: float = 1.0
 var _last_aim: Dictionary = {}
+## Online lockstep limit for projectiles of a network-controlled shot (see set_network_flight_limit).
+var _network_time_limit: float = INF
 var _default_ai_profile: AIProfile
 
 
@@ -169,7 +171,7 @@ func fire() -> Projectile:
 func request_special_tap() -> bool:
 	if state != State.IN_FLIGHT or _state_time < min_tap_delay:
 		return false
-	if current_fighter == null or current_fighter.is_ai_controlled:
+	if not is_locally_controlled(current_fighter):
 		return false
 	if not is_instance_valid(_root_projectile):
 		return false
@@ -177,7 +179,58 @@ func request_special_tap() -> bool:
 
 
 func is_accepting_aim() -> bool:
-	return state == State.AIMING and current_fighter != null and not current_fighter.is_ai_controlled
+	return state == State.AIMING and is_locally_controlled(current_fighter)
+
+
+## A human on this device plays this fighter (not the CPU, not the other device).
+func is_locally_controlled(fighter: Fighter) -> bool:
+	return fighter != null and not fighter.is_ai_controlled and not fighter.is_network_controlled
+
+
+# --- Online play: moves from the other device -------------------------------------
+
+## The other device's live aim for its fighter. Returns false if it is not that turn.
+func apply_network_aim(angle: float, power: float) -> bool:
+	if state != State.AIMING or current_fighter == null or not current_fighter.is_network_controlled:
+		return false
+	_set_aim_internal(angle, power, true)
+	return true
+
+
+## The other device's throw. The flight waits for set_network_flight_limit.
+func apply_network_fire(angle: float, power: float) -> Projectile:
+	if not apply_network_aim(angle, power):
+		return null
+	_network_time_limit = 0.0
+	return fire()
+
+
+## The other device's mid-air tap, at the thrower's exact flight time.
+func apply_network_special(time: float) -> bool:
+	if state != State.IN_FLIGHT or current_fighter == null or not current_fighter.is_network_controlled:
+		return false
+	if not is_instance_valid(_root_projectile) or _root_projectile.special_used:
+		return false
+	_root_projectile.schedule_special(time)
+	return true
+
+
+## Lets a network-controlled flight advance up to `time` (the thrower's progress).
+func set_network_flight_limit(time: float) -> void:
+	_network_time_limit = time
+	for projectile: Projectile in _active_projectiles:
+		if is_instance_valid(projectile):
+			projectile.time_limit = time
+
+
+## How far the current flight has got (largest flight_time in the air), for the thrower
+## to report. -1 when nothing is flying.
+func get_flight_clock() -> float:
+	var clock := -1.0
+	for projectile: Projectile in _active_projectiles:
+		if is_instance_valid(projectile) and not projectile.is_resolved():
+			clock = maxf(clock, projectile.flight_time)
+	return clock
 
 
 func is_match_running() -> bool:
@@ -282,6 +335,7 @@ func _begin_turn(index: int) -> void:
 	current_fighter = fighters[index]
 	turn_number += 1
 	_ai_plan = null
+	_network_time_limit = INF
 	if wind_system != null:
 		wind_system.reroll(rng)
 	_restore_aim(current_fighter)
@@ -320,7 +374,7 @@ func _update_aiming() -> void:
 		_set_aim_internal(lerp_angle(_ai_start_angle, _ai_plan.angle, eased), lerpf(_ai_start_power, _ai_plan.power, eased), false)
 		if progress >= 1.0:
 			fire()
-	elif turn_time_limit > 0.0 and _state_time >= turn_time_limit:
+	elif is_locally_controlled(current_fighter) and turn_time_limit > 0.0 and _state_time >= turn_time_limit:
 		fire()
 
 
@@ -391,6 +445,8 @@ func _get_ai_profile(fighter: Fighter) -> AIProfile:
 
 func _register_projectile(projectile: Projectile) -> void:
 	_active_projectiles.append(projectile)
+	if current_fighter != null and current_fighter.is_network_controlled:
+		projectile.time_limit = _network_time_limit
 	projectile.resolved.connect(_on_projectile_resolved)
 	projectile.fragment_spawned.connect(_on_fragment_spawned)
 	projectile.fighter_hit.connect(_on_projectile_fighter_hit)

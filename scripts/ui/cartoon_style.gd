@@ -44,3 +44,35 @@ static func ignore_pointer(node: Node) -> void:
 		(node as Control).mouse_filter = Control.MOUSE_FILTER_IGNORE
 	for child in node.get_children():
 		ignore_pointer(child)
+
+
+## The menu screens' sky, sun, clouds and grassy hills, drawn on `item` over `size`.
+static func draw_backdrop(item: CanvasItem, size: Vector2) -> void:
+	if size.x < 2.0 or size.y < 2.0:
+		return
+	item.draw_rect(Rect2(Vector2.ZERO, size), Color(0.51, 0.8, 0.98))
+	item.draw_circle(Vector2(size.x * 0.86, 74), 54, Color(1, 0.95, 0.7, 0.45))
+	item.draw_circle(Vector2(size.x * 0.86, 74), 40, Color(1, 0.88, 0.38))
+	_backdrop_cloud(item, Vector2(size.x * 0.16, 92), 1.0)
+	_backdrop_cloud(item, Vector2(size.x * 0.4, 58), 0.72)
+	_backdrop_cloud(item, Vector2(size.x * 0.62, 108), 0.84)
+	var ground_y := size.y - 72.0
+	item.draw_colored_polygon(PackedVector2Array([
+		Vector2(0, ground_y),
+		Vector2(size.x * 0.16, ground_y - 34),
+		Vector2(size.x * 0.34, ground_y),
+	]), Color(0.36, 0.76, 0.4))
+	item.draw_colored_polygon(PackedVector2Array([
+		Vector2(size.x * 0.7, ground_y),
+		Vector2(size.x * 0.84, ground_y - 26),
+		Vector2(size.x, ground_y),
+	]), Color(0.36, 0.76, 0.4))
+	item.draw_rect(Rect2(0, ground_y, size.x, size.y - ground_y), Color(0.28, 0.66, 0.33))
+	item.draw_rect(Rect2(0, ground_y, size.x, 10), Color(0.18, 0.48, 0.24))
+
+
+static func _backdrop_cloud(item: CanvasItem, at: Vector2, scale: float) -> void:
+	var color := Color(1, 1, 1, 0.94)
+	item.draw_circle(at, 24 * scale, color)
+	item.draw_circle(at + Vector2(26 * scale, 6 * scale), 18 * scale, color)
+	item.draw_circle(at + Vector2(-22 * scale, 8 * scale), 15 * scale, color)

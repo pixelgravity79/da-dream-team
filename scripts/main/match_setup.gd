@@ -15,12 +15,18 @@ const ROSTER: Array[String] = [
 
 const SELECT_SCENE := "res://scenes/main/character_select.tscn"
 const ARENA_SCENE := "res://scenes/main/arena.tscn"
+const LOBBY_SCENE := "res://scenes/main/online_lobby.tscn"
 
 static var player_one_index: int = 0
 static var player_two_index: int = 1
 static var player_one_is_ai: bool = false
 static var player_two_is_ai: bool = true
 static var apply_on_start: bool = false
+## Online match (NetSession connected): shared seeds so both devices build the same
+## ground and wind. Player slots follow NetSession.local_slot().
+static var online: bool = false
+static var terrain_seed: int = -1
+static var rng_seed: int = 1
 
 
 static func load_character(index: int) -> CharacterData:

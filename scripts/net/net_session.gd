@@ -1,0 +1,346 @@
+class_name Net
+extends Node
+## Autoload "NetSession" (reach it with Net.session()): the connection to the other
+## device for online play.
+##
+## Hosting registers "arcclash-<4-digit code>" with the free PeerJS signalling service
+## (0.peerjs.com); joining looks the code up there. The service only relays the WebRTC
+## handshake (offer, answer, network candidates). Once the data channel opens, the two
+## browsers talk directly over the local network and the signalling socket is closed.
+## Messages are Dictionaries sent with var_to_bytes over one reliable, ordered channel,
+## so floats arrive exactly and the two simulations stay identical. Received messages wait
+## in an inbox; each screen takes the ones it understands, in order, so nothing is lost
+## while the two devices change scenes at slightly different times.
+
+signal status_changed(status: int, detail: String)
+signal peer_disconnected
+
+enum Role { NONE, HOST, GUEST }
+enum Status { IDLE, REGISTERING, WAITING, CONNECTING, CONNECTED, FAILED }
+
+## The public PeerJS signalling server. A page URL like `?signal=ws://localhost:9000`
+## points the game at another PeerJS server instead (used to test with a local copy).
+const DEFAULT_SIGNAL_SERVER := "wss://0.peerjs.com:443"
+const SIGNAL_PATH := "/peerjs?key=peerjs&id=%s&token=%s&version=1.5.4"
+const ID_PREFIX := "arcclash-"
+const ICE_SERVERS := [{"urls": ["stun:stun.l.google.com:19302"]}]
+const HEARTBEAT_SECONDS := 5.0
+## Waiting this long for the direct connection means the devices cannot reach each other.
+const CONNECT_TIMEOUT := 25.0
+const CHANNEL_ID := 1
+const MAX_CODE_TRIES := 5
+
+var signal_server: String = DEFAULT_SIGNAL_SERVER
+var role: Role = Role.NONE
+var status: Status = Status.IDLE
+## The 4-digit game code (the host's, or the one being joined).
+var code: String = ""
+var detail: String = ""
+
+var _socket: WebSocketPeer
+var _socket_open := false
+var _peer_id := ""
+var _code_tries := 0
+var _rtc: WebRTCPeerConnection
+var _channel: WebRTCDataChannel
+var _remote_described := false
+var _pending_candidates: Array[Dictionary] = []
+var _heartbeat := 0.0
+var _connect_time := 0.0
+var _inbox: Array[Dictionary] = []
+
+
+## The NetSession autoload. Scripts use this rather than the bare autoload name, which
+## is not yet registered when headless tests compile their dependencies.
+static func session() -> Net:
+	return (Engine.get_main_loop() as SceneTree).root.get_node_or_null("NetSession") as Net
+
+
+func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	if OS.has_feature("web"):
+		var override: Variant = JavaScriptBridge.eval("new URLSearchParams(location.search).get('signal') || ''", true)
+		if override is String and not (override as String).is_empty():
+			signal_server = override
+
+
+## Online play needs the browser's WebRTC (the web build).
+static func is_supported() -> bool:
+	return OS.has_feature("web")
+
+
+func is_connected_to_peer() -> bool:
+	return status == Status.CONNECTED
+
+
+## 0 = this device plays PlayerOne (host), 1 = PlayerTwo (guest), -1 = offline.
+func local_slot() -> int:
+	match role:
+		Role.HOST:
+			return 0
+		Role.GUEST:
+			return 1
+	return -1
+
+
+## Starts hosting: gets a code and waits for the other device to join.
+func host() -> void:
+	leave()
+	role = Role.HOST
+	_code_tries = 0
+	_register_host_code()
+
+
+## Joins the game with this 4-digit code.
+func join(game_code: String) -> void:
+	leave()
+	role = Role.GUEST
+	code = game_code
+	_peer_id = ID_PREFIX + game_code
+	_set_status(Status.REGISTERING, "Looking for game %s..." % game_code)
+	_open_signaling(ID_PREFIX + "g" + _random_token(10))
+
+
+func has_message() -> bool:
+	return not _inbox.is_empty()
+
+
+func peek_message() -> Dictionary:
+	return _inbox[0]
+
+
+func take_message() -> Dictionary:
+	return _inbox.pop_front()
+
+
+## Sends a message to the other device (dropped if not connected).
+func send(msg: Dictionary) -> void:
+	if _channel != null and _channel.get_ready_state() == WebRTCDataChannel.STATE_OPEN:
+		_channel.put_packet(var_to_bytes(msg))
+
+
+## Ends hosting, joining or the connection.
+func leave() -> void:
+	if status == Status.CONNECTED:
+		send({"t": "bye"})
+	_teardown()
+	if status != Status.IDLE:
+		_set_status(Status.IDLE, "")
+
+
+func _teardown() -> void:
+	_close_socket()
+	if _channel != null:
+		_channel.close()
+	if _rtc != null:
+		_rtc.close()
+	_channel = null
+	_rtc = null
+	_peer_id = ""
+	_remote_described = false
+	_pending_candidates.clear()
+	_inbox.clear()
+	role = Role.NONE
+	code = ""
+
+
+func _set_status(next: Status, text: String) -> void:
+	status = next
+	detail = text
+	match next:
+		Status.WAITING:
+			print("Arc Clash online: hosting game ", code)
+		Status.CONNECTED:
+			print("Arc Clash online: connected as ", "host" if role == Role.HOST else "guest")
+		Status.FAILED:
+			print("Arc Clash online: failed - ", text)
+	status_changed.emit(status, detail)
+
+
+func _fail(text: String) -> void:
+	_teardown()
+	_set_status(Status.FAILED, text)
+
+
+# --- Signalling (PeerJS server protocol) -------------------------------------------
+
+func _register_host_code() -> void:
+	_code_tries += 1
+	code = "%04d" % randi_range(1000, 9999)
+	_set_status(Status.REGISTERING, "Getting a game code...")
+	_open_signaling(ID_PREFIX + code)
+
+
+func _open_signaling(my_id: String) -> void:
+	_close_socket()
+	_socket = WebSocketPeer.new()
+	var err := _socket.connect_to_url(signal_server + SIGNAL_PATH % [my_id, _random_token(16)])
+	if err != OK:
+		_fail("Couldn't reach the connection service. Check the internet connection.")
+		return
+	_socket_open = false
+	_heartbeat = HEARTBEAT_SECONDS
+
+
+func _close_socket() -> void:
+	if _socket != null:
+		_socket.close()
+	_socket = null
+	_socket_open = false
+
+
+func _signal_send(type: String, payload: Dictionary) -> void:
+	if _socket != null and _socket.get_ready_state() == WebSocketPeer.STATE_OPEN:
+		_socket.send_text(JSON.stringify({"type": type, "dst": _peer_id, "payload": payload}))
+
+
+func _poll_socket(delta: float) -> void:
+	if _socket == null:
+		return
+	_socket.poll()
+	var state := _socket.get_ready_state()
+	if state == WebSocketPeer.STATE_CLOSED:
+		_socket = null
+		if status == Status.REGISTERING or status == Status.WAITING:
+			_fail("Couldn't reach the connection service. Check the internet connection.")
+		return
+	if state != WebSocketPeer.STATE_OPEN:
+		return
+	_heartbeat -= delta
+	if _heartbeat <= 0.0:
+		_heartbeat = HEARTBEAT_SECONDS
+		_socket.send_text(JSON.stringify({"type": "HEARTBEAT"}))
+	while _socket != null and _socket.get_available_packet_count() > 0:
+		var parsed: Variant = JSON.parse_string(_socket.get_packet().get_string_from_utf8())
+		if parsed is Dictionary:
+			_on_signal(parsed)
+
+
+func _on_signal(msg: Dictionary) -> void:
+	var type := str(msg.get("type", ""))
+	var src := str(msg.get("src", ""))
+	var payload: Dictionary = msg.get("payload", {}) if msg.get("payload") is Dictionary else {}
+	match type:
+		"OPEN":
+			_socket_open = true
+			if role == Role.HOST:
+				_set_status(Status.WAITING, "Waiting for the other player...")
+			else:
+				_start_guest_connection()
+		"ID-TAKEN":
+			if role == Role.HOST and _code_tries < MAX_CODE_TRIES:
+				_register_host_code()
+			else:
+				_fail("Couldn't get a game code. Try again.")
+		"ERROR":
+			_fail("The connection service had a problem. Try again.")
+		"EXPIRE":
+			if role == Role.GUEST and src == _peer_id and status != Status.CONNECTED:
+				_fail("No game found with code %s. Check the code, and that the other device is still waiting." % code)
+		"OFFER":
+			if role == Role.HOST and _rtc == null:
+				_peer_id = src
+				_set_status(Status.CONNECTING, "Connecting...")
+				_connect_time = 0.0
+				if _make_rtc():
+					_rtc.set_remote_description("offer", str(payload.get("sdp", "")))
+					_remote_described = true
+					_flush_candidates()
+		"ANSWER":
+			if role == Role.GUEST and _rtc != null and src == _peer_id:
+				_rtc.set_remote_description("answer", str(payload.get("sdp", "")))
+				_remote_described = true
+				_flush_candidates()
+		"CANDIDATE":
+			if src == _peer_id:
+				_pending_candidates.append(payload)
+				_flush_candidates()
+
+
+func _start_guest_connection() -> void:
+	_set_status(Status.CONNECTING, "Connecting to game %s..." % code)
+	_connect_time = 0.0
+	if _make_rtc():
+		_rtc.create_offer()
+
+
+# --- WebRTC -----------------------------------------------------------------------
+
+func _make_rtc() -> bool:
+	_rtc = WebRTCPeerConnection.new()
+	if _rtc.initialize({"iceServers": ICE_SERVERS}) != OK:
+		_rtc = null
+		_fail("Playing on two devices needs the web version of the game.")
+		return false
+	_rtc.session_description_created.connect(_on_session_description)
+	_rtc.ice_candidate_created.connect(_on_ice_candidate)
+	# Negotiated on both sides with the same id, so neither has to announce it.
+	_channel = _rtc.create_data_channel("arcclash", {"negotiated": true, "id": CHANNEL_ID})
+	return true
+
+
+func _on_session_description(type: String, sdp: String) -> void:
+	_rtc.set_local_description(type, sdp)
+	_signal_send(type.to_upper(), {"type": type, "sdp": sdp})
+
+
+func _on_ice_candidate(media: String, index: int, candidate: String) -> void:
+	_signal_send("CANDIDATE", {"media": media, "index": index, "name": candidate})
+
+
+func _flush_candidates() -> void:
+	if _rtc == null or not _remote_described:
+		return
+	for candidate: Dictionary in _pending_candidates:
+		_rtc.add_ice_candidate(str(candidate.get("media", "")), int(candidate.get("index", 0)), str(candidate.get("name", "")))
+	_pending_candidates.clear()
+
+
+func _poll_rtc(delta: float) -> void:
+	if _rtc == null:
+		return
+	_rtc.poll()
+	if status == Status.CONNECTING:
+		_connect_time += delta
+		if _channel != null and _channel.get_ready_state() == WebRTCDataChannel.STATE_OPEN:
+			# Direct link is up: the signalling service is no longer needed.
+			_close_socket()
+			_set_status(Status.CONNECTED, "Connected!")
+		elif _connect_time > CONNECT_TIMEOUT or _rtc.get_connection_state() == WebRTCPeerConnection.STATE_FAILED:
+			_fail("Couldn't connect the two devices. Make sure both are on the same Wi-Fi, then try again.")
+		return
+	if status != Status.CONNECTED or _channel == null:
+		return
+	while _channel != null and _channel.get_available_packet_count() > 0:
+		var msg: Variant = bytes_to_var(_channel.get_packet())
+		if msg is Dictionary:
+			if msg.get("t") == "bye":
+				_lost()
+				return
+			_inbox.append(msg)
+	if _rtc == null:
+		return
+	var link := _rtc.get_connection_state()
+	if link == WebRTCPeerConnection.STATE_FAILED or link == WebRTCPeerConnection.STATE_CLOSED or link == WebRTCPeerConnection.STATE_DISCONNECTED or _channel.get_ready_state() == WebRTCDataChannel.STATE_CLOSED:
+		_lost()
+
+
+func _lost() -> void:
+	print("Arc Clash online: the other player left")
+	_teardown()
+	_set_status(Status.IDLE, "The other player left.")
+	peer_disconnected.emit()
+
+
+# Physics rate: moves reach NetMatch on the same fixed ticks the duel runs on.
+func _physics_process(delta: float) -> void:
+	_poll_socket(delta)
+	_poll_rtc(delta)
+
+
+static func _random_token(length: int) -> String:
+	const CHARS := "abcdefghijklmnopqrstuvwxyz0123456789"
+	var token := ""
+	for i in length:
+		token += CHARS[randi() % CHARS.length()]
+	return token

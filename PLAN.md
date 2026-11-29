@@ -50,6 +50,7 @@ These are the constants at the top of each special script, `Ballistics.MAX_LAUNC
 godot --headless --path . --import
 godot --headless --path . --fixed-fps 60 --script res://tests/systems_test.gd
 godot --headless --path . --fixed-fps 60 --script res://tests/gameplay_test.gd
+godot --headless --path . --fixed-fps 60 --script res://tests/net_test.gd
 ```
 
 ## Milestone 3 Hand-off (Cursor)
@@ -128,3 +129,25 @@ The game opens on `scenes/main/character_select.tscn`. That screen stages a `Mat
 - Tests:
   - The systems suite's four exact first-shot cases use `flat_terrain`. `HILL_CASES` play real AI turns over seeded hills. `_test_terrain` covers determinism, flat pads, a guaranteed obstacle, bounds, `segment_hits`, and playability over 60 seeds.
   - The gameplay suite checks a random arena: fighters on the ground, collision and art matching the surface, clipped dots, and a rematch that rolls new hills.
+
+
+## Two-device play (Claude Code)
+
+- **Flow.** On the select screen, TWO DEVICES opens `scenes/main/online_lobby.tscn`.
+  - HOST A GAME shows a 4-digit code. JOIN A GAME takes the code from a number pad, or the keyboard's digits.
+  - Once connected, both devices go to the select screen in online mode. The host is Player 1 and the guest is Player 2. Each picks only their own fighter (mirrored with `pick` messages), and the host's FIGHT! sends `start` with the shared terrain and wind seeds. The guest sees "WAITING FOR HOST TO START". LEAVE disconnects.
+- **Connection.** `NetSession` is an autoload (`class_name Net`; use `Net.session()`, because the bare autoload name isn't registered yet when headless tests compile).
+  - The free PeerJS server (`wss://0.peerjs.com`) is used only for the WebRTC handshake. The host registers `arcclash-<code>`, and the guest sends it an offer. Unknown codes come back as EXPIRE ("No game found with code ...").
+  - After that the two browsers talk directly over one negotiated, reliable, ordered data channel, and the signalling socket is closed.
+  - Messages are Dictionaries sent with `var_to_bytes`, so floats arrive exactly. They wait in an inbox: the select screen takes `pick`/`start`, and the arena's `NetMatch` takes the duel messages.
+  - `?signal=ws://host:port` points the game at another PeerJS server (used to test with a local copy).
+- **Sync (`scripts/net/net_match.gd`).** Both devices simulate the whole match from the same seeds, so only the player on turn sends moves:
+  - `aim` (live, about 15/s), `fire`, and `tap` at the thrower's exact `flight_time`, which the receiver replays with `schedule_special`.
+  - `clock`, the thrower's flight progress. The replay's projectiles are capped by `Projectile.time_limit`, so they never run ahead.
+  - `sync`, hit points after each turn, as a safety net (`corrections` should stay 0).
+  - Messages carry `epoch` and `turn` and are applied strictly in order. Rematches are decided by the host (`rematch` with new seeds and epoch); "Change fighters" sends `to_select`.
+  - `TurnManager` blocks local input for `Fighter.is_network_controlled` and takes `apply_network_aim/fire/special` and `set_network_flight_limit`.
+  - A dropped connection shows "The other player left the game." That takes about 7 s when a tab is closed abruptly, and is immediate with LEAVE, which sends `bye`.
+- **Tests.**
+  - `tests/net_test.gd` runs a host arena and a guest arena in separate SubViewports, so each has its own physics world, joined by `LoopbackLink` with 8 frames of delay. Over four turns with mid-air specials, both devices must log identical wind, specials, impacts (to 4 decimals) and hits, with no HP corrections. Then a guest-requested rematch must give both the same new hills and wind.
+  - The real flow (lobby, WebRTC, select, two turns, leaving) was checked in two Chromium browsers (desktop host and Pixel 7 guest) against a local copy of the PeerJS server software. The cloud test environment can't open WebSockets to 0.peerjs.com.

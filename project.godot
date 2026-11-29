@@ -10,6 +10,7 @@ config/features=PackedStringArray("4.3", "GL Compatibility")
 [autoload]
 
 DeviceAdapter="*res://scripts/systems/device/device_adapter.gd"
+NetSession="*res://scripts/net/net_session.gd"
 
 [display]
 window/size/viewport_width=1280
