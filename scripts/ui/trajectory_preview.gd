@@ -60,8 +60,8 @@ func refresh() -> void:
 		queue_redraw()
 
 
-## Stops the path at the first point where it meets the ground (hills included), so
-## players can see a shot that would hit a hill. Fighters are not detected.
+## Stops the path at the first point where it meets the ground (cliffs and spires included), so
+## players can see a shot that would hit a cliff or spire. Fighters are not detected.
 func _clip_to_ground(points: PackedVector2Array) -> PackedVector2Array:
 	if points.size() < 2 or not is_inside_tree():
 		return points

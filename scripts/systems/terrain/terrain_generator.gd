@@ -1,33 +1,37 @@
 class_name TerrainGenerator
 extends RefCounted
-## Random hilly ground for a duel, deterministic for a given seed.
+## Random cliff terrain for a duel, deterministic for a given seed.
 ##
-## The surface is a polyline sampled every STEP px from LEFT to RIGHT. Each fighter
-## stands on a flat pad at a random height, and the ground between them always rises
-## into an obstacle (one big hill, twin hills, a mesa, or a tall ridge with a dip).
-## Heights are px above BASE_Y; screen y grows downward, so surface y = BASE_Y - height.
+## Each fighter stands on their own cliff (a random height, so one side often has the high
+## ground), with a deep chasm between them: a throw that misses falls away into it. The
+## middle is an open gap, a rock spire rising out of the chasm, or a tall spire that has
+## to be lobbed over. The surface is a polyline sampled every STEP px from LEFT to RIGHT;
+## heights are px above BASE_Y (screen y grows downward, so surface y = BASE_Y - height).
 
-enum Feature { HILL, TWIN_HILLS, MESA, RIDGE_AND_DIP }
-
-## The flat ground line the arena was built around (fighters stood at y = 580).
+## The ground line the arena was built around (fighters stood at y = 580).
 const BASE_Y := 580.0
 const LEFT := -600.0
 const RIGHT := 3000.0
 const STEP := 20.0
 ## The collision polygon closes this far down.
 const BOTTOM_Y := 1300.0
-## Half-width of the flat pad each fighter stands on, and its blend into the hills.
+## The chasm floor, far below the camera's view: misses vanish into it.
+const CHASM_Y := 1250.0
+## Half-width of the flat pad each fighter stands on.
 const PAD_HALF_WIDTH := 56.0
-const PAD_BLEND := 90.0
-const MAX_PAD_HEIGHT := 150.0
-const MIN_HEIGHT := -40.0
+## Cliff top heights (px above BASE_Y).
+const MIN_PAD_HEIGHT := -60.0
+const MAX_PAD_HEIGHT := 220.0
+## How far each cliff reaches past its fighter toward the chasm.
+const CLIFF_REACH_MIN := 70.0
+const CLIFF_REACH_MAX := 160.0
+## Height range of the whole surface (the chasm floor is the lowest point).
+const MIN_HEIGHT := BASE_Y - CHASM_Y
 const MAX_HEIGHT := 420.0
-## Ground behind each fighter climbs gently toward the edges of the world.
-const BACK_RISE := 0.18
-## Small-scale bumpiness everywhere (px).
-const ROUGHNESS := 18.0
-## Steepest rise allowed between samples (height / run).
-const MAX_SLOPE := 1.6
+## Cliff tops climb gently away from the chasm toward the edges of the world.
+const BACK_RISE := 0.12
+## Small-scale bumpiness on cliff tops and spires (px).
+const ROUGHNESS := 14.0
 
 
 ## A new random surface. `p1_x` and `p2_x` are where the fighters stand.
@@ -37,43 +41,32 @@ static func generate(seed: int, p1_x: float, p2_x: float) -> PackedVector2Array:
 	var noise := FastNoiseLite.new()
 	noise.seed = seed
 	noise.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
-	noise.frequency = 0.006
-	noise.fractal_octaves = 3
+	noise.frequency = 0.008
+	noise.fractal_octaves = 2
 	var a := minf(p1_x, p2_x)
 	var b := maxf(p1_x, p2_x)
-	var pad_a := rng.randf_range(0.0, MAX_PAD_HEIGHT)
-	var pad_b := rng.randf_range(0.0, MAX_PAD_HEIGHT)
-	var features := pick_features(rng, a + PAD_HALF_WIDTH + PAD_BLEND * 0.6, b - PAD_HALF_WIDTH - PAD_BLEND * 0.6)
+	var pad_a := rng.randf_range(MIN_PAD_HEIGHT, MAX_PAD_HEIGHT)
+	var pad_b := rng.randf_range(MIN_PAD_HEIGHT, MAX_PAD_HEIGHT)
+	var edge_a := a + rng.randf_range(CLIFF_REACH_MIN, CLIFF_REACH_MAX)
+	var edge_b := b - rng.randf_range(CLIFF_REACH_MIN, CLIFF_REACH_MAX)
+	var spire := pick_spire(rng, edge_a, edge_b, pad_a, pad_b)
+	var chasm := BASE_Y - CHASM_Y
 
 	var count := int(round((RIGHT - LEFT) / STEP)) + 1
-	var heights := PackedFloat32Array()
-	var pinned := PackedByteArray()
-	heights.resize(count)
-	pinned.resize(count)
-	for i in count:
-		var x := LEFT + i * STEP
-		var h: float
-		if x <= a:
-			h = pad_a + (a - x) * BACK_RISE
-		elif x >= b:
-			h = pad_b + (x - b) * BACK_RISE
-		else:
-			h = lerpf(pad_a, pad_b, smoothstep(a, b, x))
-			for feature: Dictionary in features:
-				h += feature_height(x, feature)
-		h += noise.get_noise_1d(x) * ROUGHNESS
-		var mask_a := pad_mask(x, a)
-		var mask_b := pad_mask(x, b)
-		h = lerpf(h, pad_a, mask_a)
-		h = lerpf(h, pad_b, mask_b)
-		heights[i] = clampf(h, MIN_HEIGHT, MAX_HEIGHT)
-		pinned[i] = 1 if maxf(mask_a, mask_b) >= 0.999 else 0
-	limit_slopes(heights, pinned, MAX_SLOPE * STEP)
-
 	var surface := PackedVector2Array()
 	surface.resize(count)
 	for i in count:
-		surface[i] = Vector2(LEFT + i * STEP, BASE_Y - heights[i])
+		var x := LEFT + i * STEP
+		var h := chasm
+		if x <= edge_a:
+			h = _cliff_top(x, a, pad_a, a - x, noise)
+		elif x >= edge_b:
+			h = _cliff_top(x, b, pad_b, x - b, noise)
+		elif not spire.is_empty() and absf(x - float(spire["c"])) <= float(spire["w"]):
+			# A rounded rock top: flat in the middle, falling away toward its edges.
+			var across := absf(x - float(spire["c"])) / float(spire["w"])
+			h = float(spire["h"]) - 26.0 * pow(across, 4.0) + noise.get_noise_1d(x * 3.0) * ROUGHNESS * 0.5
+		surface[i] = Vector2(x, BASE_Y - clampf(h, MIN_HEIGHT, MAX_HEIGHT))
 	return surface
 
 
@@ -82,57 +75,30 @@ static func flat() -> PackedVector2Array:
 	return PackedVector2Array([Vector2(LEFT, BASE_Y), Vector2(RIGHT, BASE_Y)])
 
 
-## The obstacle layout between the pads (`lo`..`hi`), as {c, w, h, flat} bumps.
-static func pick_features(rng: RandomNumberGenerator, lo: float, hi: float) -> Array[Dictionary]:
-	var span := maxf(hi - lo, 1.0)
-	var at := func(t: float) -> float: return lo + span * t
-	var features: Array[Dictionary] = []
-	match rng.randi_range(0, Feature.size() - 1):
-		Feature.HILL:
-			features.append({"c": at.call(rng.randf_range(0.3, 0.7)), "w": rng.randf_range(130.0, 210.0), "h": rng.randf_range(230.0, 350.0), "flat": false})
-		Feature.TWIN_HILLS:
-			for t in [rng.randf_range(0.15, 0.35), rng.randf_range(0.65, 0.85)]:
-				features.append({"c": at.call(t), "w": rng.randf_range(80.0, 140.0), "h": rng.randf_range(160.0, 270.0), "flat": false})
-		Feature.MESA:
-			features.append({"c": at.call(rng.randf_range(0.4, 0.6)), "w": rng.randf_range(110.0, 180.0), "h": rng.randf_range(180.0, 270.0), "flat": true})
-		Feature.RIDGE_AND_DIP:
-			var ridge := rng.randf_range(0.3, 0.7)
-			features.append({"c": at.call(ridge), "w": rng.randf_range(80.0, 120.0), "h": rng.randf_range(270.0, 370.0), "flat": false})
-			var dip := ridge + (0.3 if ridge < 0.5 else -0.3)
-			features.append({"c": at.call(dip), "w": 90.0, "h": -rng.randf_range(40.0, 80.0), "flat": false})
-	return features
+## The middle of the chasm: nothing (open gap), a spire a little above the higher cliff,
+## or a tall spire to lob over. Returns {c, w, h} or {} for an open gap.
+static func pick_spire(rng: RandomNumberGenerator, edge_a: float, edge_b: float, pad_a: float, pad_b: float) -> Dictionary:
+	var roll := rng.randf()
+	if roll < 0.4:
+		return {}
+	var center := lerpf(edge_a, edge_b, rng.randf_range(0.4, 0.6))
+	var half_width := rng.randf_range(32.0, 64.0)
+	# Its top always rises above the higher cliff (and 60 px above BASE_Y): the camera puts
+	# the fighters' feet near the bottom of the screen, where the aim panel would hide a
+	# lower top in the middle.
+	var higher := maxf(maxf(pad_a, pad_b), 60.0)
+	var height := higher + rng.randf_range(40.0, 100.0)
+	if roll >= 0.8:
+		height = higher + rng.randf_range(130.0, 220.0)
+	return {"c": center, "w": half_width, "h": minf(height, MAX_HEIGHT)}
 
 
-## Cosine bump; a mesa keeps a flat top over the middle 55% of its width.
-static func feature_height(x: float, feature: Dictionary) -> float:
-	var width: float = feature["w"]
-	var core := width * (0.55 if feature["flat"] else 0.0)
-	var d := absf(x - float(feature["c"]))
-	if d <= core:
-		return feature["h"]
-	var t := (d - core) / maxf(width - core, 1.0)
-	if t >= 1.0:
-		return 0.0
-	return float(feature["h"]) * 0.5 * (1.0 + cos(PI * t))
-
-
-## 1 on a fighter's flat pad, easing to 0 across PAD_BLEND.
-static func pad_mask(x: float, center: float) -> float:
-	var d := absf(x - center)
-	if d <= PAD_HALF_WIDTH:
-		return 1.0
-	return 1.0 - smoothstep(0.0, 1.0, (d - PAD_HALF_WIDTH) / PAD_BLEND)
-
-
-## Lowers any sample that rises more than `max_rise` above a neighbour, so peaks stay
-## climbable-looking. Pinned samples (the pads) never move.
-static func limit_slopes(heights: PackedFloat32Array, pinned: PackedByteArray, max_rise: float) -> void:
-	for i in range(1, heights.size()):
-		if pinned[i] == 0:
-			heights[i] = minf(heights[i], heights[i - 1] + max_rise)
-	for i in range(heights.size() - 2, -1, -1):
-		if pinned[i] == 0:
-			heights[i] = minf(heights[i], heights[i + 1] + max_rise)
+## A cliff top: flat under the fighter, then gently bumpy, climbing away from the chasm.
+static func _cliff_top(x: float, fighter_x: float, pad: float, behind: float, noise: FastNoiseLite) -> float:
+	if absf(x - fighter_x) <= PAD_HALF_WIDTH:
+		return pad
+	var blend := smoothstep(PAD_HALF_WIDTH, PAD_HALF_WIDTH + 60.0, absf(x - fighter_x))
+	return pad + blend * (maxf(behind, 0.0) * BACK_RISE + noise.get_noise_1d(x) * ROUGHNESS)
 
 
 ## Ground y under `x` (linear between samples, clamped at the ends).

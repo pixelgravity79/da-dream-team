@@ -118,12 +118,11 @@ func _on_projectile_resolved(projectile: Projectile) -> void:
 	var stuck := StuckWeapon.from_projectile(projectile)
 	stuck.z_index = 0 if is_instance_valid(fighter) else 5
 	stuck.embed(parent, impact["position"], impact["velocity"])
+	# Drop the ones that already faded out (freed) before trimming the oldest.
+	_stuck = _stuck.filter(func(s: Variant) -> bool: return is_instance_valid(s))
 	_stuck.append(stuck)
 	while _stuck.size() > MAX_STUCK:
-		var oldest: StuckWeapon = _stuck.pop_front()
-		if is_instance_valid(oldest):
-			oldest.queue_free()
-	_stuck = _stuck.filter(func(s: StuckWeapon) -> bool: return is_instance_valid(s))
+		_stuck.pop_front().queue_free()
 
 
 func stuck_weapon_count() -> int:

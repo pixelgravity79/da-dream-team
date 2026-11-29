@@ -227,25 +227,26 @@ func _check_phone_layout() -> void:
 	DeviceProfile.reset()
 
 
-## A real arena with random hills (the phone-layout arena, built with terrain_seed -1).
+## A real arena with random cliffs (the phone-layout arena, built with terrain_seed -1).
 func _check_terrain(arena: Node) -> void:
 	var surface: PackedVector2Array = arena.get("terrain_surface")
 	var first_seed: int = arena.get("current_terrain_seed")
-	_check(first_seed >= 0 and surface.size() > 2, "a new match gets random hills (seed %d)" % first_seed)
+	_check(first_seed >= 0 and surface.size() > 2, "a new match gets random cliffs (seed %d)" % first_seed)
 	_check(_fighters_on_ground(arena), "both fighters stand on the ground")
 	# Several test arenas share one physics world, so compare this arena's own collider
 	# with its drawn surface rather than ray-casting.
 	var collision := arena.get_node("Ground/Collision") as CollisionPolygon2D
-	_check(collision.polygon == TerrainGenerator.collision_polygon(surface), "the ground collision matches the drawn hills")
+	_check(collision.polygon == TerrainGenerator.collision_polygon(surface), "the ground collision matches the drawn cliffs")
 	var art_surface: PackedVector2Array = arena.get_node("Ground/TerrainArt").get("surface")
-	_check(art_surface == surface, "the ground art draws the same hills")
+	_check(art_surface == surface, "the ground art draws the same cliffs")
 	var turns := arena.get_node("TurnManager") as TurnManager
 	var preview := arena.get_node("TrajectoryPreview") as TrajectoryPreview
-	turns.set_aim(0.1, 1.0)
+	# Nearly straight down: the path meets this fighter's own cliff top right away.
+	turns.set_aim(1.25, 0.4)
 	preview.refresh()
 	_check(preview.visible_point_count() > 1 and preview.visible_point_count() < preview.point_count(), "the aim dots stop where the shot meets the ground (%d of %d)" % [preview.visible_point_count(), preview.point_count()])
 	arena.call("rematch")
-	_check(arena.get("current_terrain_seed") != first_seed and _fighters_on_ground(arena), "a rematch rolls new hills and re-places the fighters")
+	_check(arena.get("current_terrain_seed") != first_seed and _fighters_on_ground(arena), "a rematch rolls new cliffs and re-places the fighters")
 
 
 func _fighters_on_ground(arena: Node) -> bool:

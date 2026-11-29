@@ -6,10 +6,10 @@ extends Node2D
 @export_range(0, 3) var player_two_roster_index: int = 1
 @export var player_one_is_ai: bool = false
 @export var player_two_is_ai: bool = true
-## Hilly ground (TerrainGenerator). -1 rolls a new layout every match and rematch;
+## Cliff terrain (TerrainGenerator). -1 rolls a new layout every match and rematch;
 ## any other value always builds that same layout.
 @export var terrain_seed: int = -1
-## Level ground instead of hills (the systems tests use it for exact AI checks).
+## Level ground instead of cliffs (the systems tests use it for exact AI checks).
 @export var flat_terrain: bool = false
 ## Who throws first: a coin flip for a new match, the loser of the last match for a
 ## rematch. Off = Player One always starts (tests and the balance report).

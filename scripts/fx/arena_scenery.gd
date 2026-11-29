@@ -117,35 +117,91 @@ func _cloud(at: Vector2, size_factor: float) -> void:
 	draw_line(Vector2(-33, 12), Vector2(45, 12), Color("#d3e7df"), 4, true)
 
 
-## Draws the ground along `surface`: grass on top, a band of lighter rock, then dirt.
-## Bands are offset straight down from the surface, so they follow any hill shape.
+const ROCK := Color("#b98263")
+const STRATA := Color("#9f684e")
+const WALL := Color("#875440")
+const GRASS := Color("#4d9268")
+const LIP := Color("#bce481")
+const MIST := Color("#d3e8ee")
+
+
+## Draws the cliffs along `surface`: mist in the chasm, sandstone rock with strata, shaded
+## sheer walls, and grass only on the gentle tops (with tufts hanging over cliff edges).
 func _ground() -> void:
-	var top := _samples(20.0)
+	var top := surface if surface.size() > 2 else _samples(20.0)
 	if top.size() < 2:
 		return
-	var first := top[0]
-	var last := top[top.size() - 1]
-	var dirt := top.duplicate()
-	dirt.append(Vector2(last.x, TerrainGenerator.BOTTOM_Y))
-	dirt.append(Vector2(first.x, TerrainGenerator.BOTTOM_Y))
-	draw_colored_polygon(dirt, Color("#ae6861"))
-	draw_colored_polygon(_band(top, 12.0, func(px: float) -> float: return 40.0 + 18.0 * absf(sin(px * 0.031))), Color("#d78d67"))
-	# Shadowed chunks and cracks every 100 px, as on the old flat ground.
-	var x := ceilf(first.x / 100.0) * 100.0
-	var i := 0
-	while x + 100.0 <= last.x:
-		var dip := 30.0 + float((i * 13) % 28)
-		draw_colored_polygon(
-			PackedVector2Array([_below(x + 42, dip + 60), _below(x + 84, 42), _below(x + 61, 85)]), Color("#bb775f")
-		)
-		draw_line(_below(x + 12, 130 + dip), _below(x + 47, 123 + dip), Color("#935c59"), 4, true)
-		x += 100.0
-		i += 1
-	draw_colored_polygon(_band(top, 0.0, func(px: float) -> float: return 22.0 + 9.0 * absf(sin(px * 0.047))), Color("#4d9268"))
-	var lip := top.duplicate()
-	for j in lip.size():
-		lip[j].y += 3.5
-	draw_polyline(lip, Color("#bce481"), 7.0, true)
+	_draw_chasm_mist(top)
+	var body := top.duplicate()
+	body.append(Vector2(top[top.size() - 1].x, TerrainGenerator.BOTTOM_Y))
+	body.append(Vector2(top[0].x, TerrainGenerator.BOTTOM_Y))
+	draw_colored_polygon(body, ROCK)
+	_draw_strata(top)
+	for i in top.size() - 1:
+		var p := top[i]
+		var q := top[i + 1]
+		if _is_wall(p, q):
+			# Shade a strip just inside the wall face (outward normal points into the open).
+			var inward := -(q - p).orthogonal().normalized() * 16.0
+			draw_colored_polygon(PackedVector2Array([p, q, q + inward, p + inward]), WALL)
+	for i in top.size() - 1:
+		var p := top[i]
+		var q := top[i + 1]
+		if _is_wall(p, q):
+			continue
+		var depth := 20.0 + 6.0 * absf(sin(p.x * 0.05))
+		draw_colored_polygon(PackedVector2Array([p, q, q + Vector2(0, depth), p + Vector2(0, depth)]), GRASS)
+		draw_line(p + Vector2(0, 3.5), q + Vector2(0, 3.5), LIP, 7.0, true)
+		# A grass tuft hangs over each cliff edge.
+		if i + 2 < top.size() and _is_wall(q, top[i + 2]) and top[i + 2].y > q.y:
+			_tuft(q, 1.0)
+		if i > 0 and _is_wall(top[i - 1], p) and top[i - 1].y > p.y:
+			_tuft(p, -1.0)
+
+
+func _is_wall(p: Vector2, q: Vector2) -> bool:
+	return absf(q.y - p.y) > absf(q.x - p.x) * 1.5
+
+
+func _tuft(edge: Vector2, toward: float) -> void:
+	var points := PackedVector2Array([edge + Vector2(-toward * 6.0, 0), edge + Vector2(toward * 9.0, 2.0), edge + Vector2(toward * 3.0, 16.0), edge + Vector2(-toward * 2.0, 10.0)])
+	draw_colored_polygon(points, GRASS)
+
+
+## Haze filling each deep stretch of chasm, fading in toward the bottom.
+func _draw_chasm_mist(top: PackedVector2Array) -> void:
+	var deep := TerrainGenerator.BASE_Y + 300.0
+	var start := -1
+	for i in top.size():
+		var is_deep := top[i].y > deep
+		if is_deep and start < 0:
+			start = i
+		if start >= 0 and (not is_deep or i == top.size() - 1):
+			var x0 := top[maxi(start - 1, 0)].x
+			var x1 := top[i].x
+			var fade := PackedVector2Array([Vector2(x0, 560), Vector2(x1, 560), Vector2(x1, 740), Vector2(x0, 740)])
+			draw_polygon(fade, PackedColorArray([Color(MIST, 0.0), Color(MIST, 0.0), Color(MIST, 0.9), Color(MIST, 0.9)]))
+			draw_rect(Rect2(x0, 740, x1 - x0, TerrainGenerator.BOTTOM_Y - 740), Color(MIST, 0.9))
+			start = -1
+
+
+## Wavy horizontal rock layers, drawn only where the rock is solid at that height.
+func _draw_strata(top: PackedVector2Array) -> void:
+	var highest := INF
+	for p in top:
+		highest = minf(highest, p.y)
+	var k := 0
+	var y := highest + 46.0
+	while y < TerrainGenerator.BOTTOM_Y:
+		for i in top.size() - 1:
+			var p := top[i]
+			var q := top[i + 1]
+			if p.y < y - 10.0 and q.y < y - 10.0:
+				var wave_p := y + 3.0 * sin(p.x * 0.03 + k)
+				var wave_q := y + 3.0 * sin(q.x * 0.03 + k)
+				draw_line(Vector2(p.x, wave_p), Vector2(q.x, wave_q), STRATA, 3.0, true)
+		y += 46.0
+		k += 1
 
 
 ## Surface points every `step` px (works for the 2-point flat ground too).
@@ -160,19 +216,3 @@ func _samples(step: float) -> PackedVector2Array:
 		x += step
 	points.append(Vector2(end, TerrainGenerator.surface_y(surface, end)))
 	return points
-
-
-## A strip hanging below the surface: from `start` px deep down to start + thickness(x).
-func _band(top: PackedVector2Array, start: float, thickness: Callable) -> PackedVector2Array:
-	var band := PackedVector2Array()
-	for p in top:
-		band.append(p + Vector2(0, start))
-	for j in range(top.size() - 1, -1, -1):
-		var p := top[j]
-		band.append(p + Vector2(0, start + float(thickness.call(p.x))))
-	return band
-
-
-## The point `depth` px below the ground at `x`.
-func _below(x: float, depth: float) -> Vector2:
-	return Vector2(x, TerrainGenerator.surface_y(surface, x) + depth)
