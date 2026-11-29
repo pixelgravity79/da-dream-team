@@ -8,6 +8,8 @@ extends Control
 
 var _angle_label: Label
 var _power_label: Label
+## "+25% DMG" while the aim is steep enough for the high-throw bonus.
+var _bonus_label: Label
 var _hint_label: Label
 var _power_row: HBoxContainer
 var _power_bar: ProgressBar
@@ -90,6 +92,11 @@ func _build() -> void:
 	CartoonStyle.style_label(_power_label, 20 if _compact else 22, Color(1, 0.86, 0.35), 5)
 	_power_row.add_child(_power_label)
 
+	_bonus_label = Label.new()
+	_bonus_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	CartoonStyle.style_label(_bonus_label, 16 if _compact else 18, Color(1, 0.55, 0.35), 4)
+	_power_row.add_child(_bonus_label)
+
 	_hint_label = Label.new()
 	_hint_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_hint_label.text = _aim_prompt()
@@ -122,6 +129,9 @@ func _refresh() -> void:
 	_angle_label.text = "ANGLE   %s" % _format_angle(turn_manager.aim_angle)
 	var percent := roundi(turn_manager.aim_power * 100.0)
 	_power_label.text = "%d%%" % percent
+	var bonus := roundi((DamageCalculator.lob_multiplier(turn_manager.aim_angle) - 1.0) * 100.0)
+	_bonus_label.text = "+%d%% DMG" % bonus
+	_bonus_label.visible = bonus > 0
 	_power_bar.value = float(percent)
 	_refresh_hint()
 

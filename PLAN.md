@@ -190,3 +190,17 @@ Before this pass, a fighter who went first could knock the other out in two thro
 - The wind sign shows no numbers. `WindIndicator.arrow_for(level)` draws an arrow pointing the way the wind blows. It grows longer and thicker with strength, and like a windsock it droops in a light wind and flies level at full strength. "WIND" sits on the side the arrow comes from, and the sign reads "CALM" at level 0. The wind levels underneath are unchanged.
 - In wind the aim dots flutter (`TrajectoryPreview.dot_offset`). They're blown downwind and bob, with a ripple running along the path. The farthest dot moves up to `WIND_FLUTTER_PX` (48) at full wind, and dots near the thrower barely move, so strong wind makes the path harder to read. Only the drawing moves: `get_dots()` stays the calm-air path, and the shot itself is unaffected.
 - The aim dots only show the rising part of the arc: `PREVIEW_APEX_FRACTION` (0.85) of the time to the top, between 0.3 and 1.1 s. Players see direction and power but not where the throw lands, so whether it will hit is a judgement call.
+
+## High throws and game feel (Claude Code)
+
+- **High throws hit harder.** `DamageCalculator.lob_multiplier(aim_angle)`: no bonus up to 35° above the horizontal, rising to +50% at 75° and steeper, the same for left and right.
+  - `TurnManager.fire()` applies it to `Projectile.damage_multiplier`, so splash and split bolts inherit it.
+  - The aim panel shows "+N% DMG" while the aim earns a bonus.
+  - The Scientist's base damage went from 24 to 26 to keep her even.
+  - Balance report: first thrower 51%, fighters 46–52%, about 10 turns per match, no knockout by turn 3.
+- **Weapons stick in.** `HitFeedback` remembers each projectile's last contact. When the flight ends at that contact, it leaves a `StuckWeapon`: a frozen copy of the art, embedded 7 px along the travel direction. If the contact was a fighter, the copy is parented to that fighter's `Visuals`, so it rides along with knockouts. Bounces, splits and out-of-bounds throws leave nothing. Up to 10 are kept; each fades after 10 s, and all are cleared at the start of each match.
+- **Effects and sounds.** `DustPuff` where throws land on the ground. `ArenaSfx` now synthesizes six cues: throw whoosh, special zap, body thump, headshot "bonk", ground thud, and a four-note fanfare at match end.
+- **Blood.** `BloodSplatter` droplets on fighter hits: 10 normally, 18 on headshots, 6 for splash damage.
+  - Players can turn it off with the BLOOD: ON/OFF button at the top left of the select screen.
+  - `GameSettings` saves the choice to `user://settings.cfg`, which is browser storage on the web, so each device keeps its own.
+  - The new effects use their own RNGs, so online play stays in sync whatever each player's setting.

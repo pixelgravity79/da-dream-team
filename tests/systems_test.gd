@@ -70,6 +70,12 @@ func _process(delta: float) -> bool:
 
 func _test_damage_calculator() -> void:
 	_check_near(DamageCalculator.calculate(24.0, "head"), 36.0, "head hits deal 1.5x")
+	_check_near(DamageCalculator.lob_multiplier(0.0), 1.0, "a flat throw gets no high-throw bonus")
+	_check_near(DamageCalculator.lob_multiplier(deg_to_rad(-35.0)), 1.0, "35 degrees is where the high-throw bonus starts")
+	_check_near(DamageCalculator.lob_multiplier(deg_to_rad(-55.0)), 1.25, "55 degrees hits 25% harder")
+	_check_near(DamageCalculator.lob_multiplier(deg_to_rad(-80.0)), 1.5, "a steep lob hits 50% harder")
+	_check_near(DamageCalculator.lob_multiplier(deg_to_rad(-125.0)), 1.25, "throwing left gets the same bonus as right")
+	_check_near(DamageCalculator.lob_multiplier(deg_to_rad(20.0)), 1.0, "a downward throw gets no bonus")
 	_check_near(DamageCalculator.calculate(24.0, "torso"), 24.0, "torso hits deal 1x")
 	_check_near(DamageCalculator.calculate(24.0, "limb"), 18.0, "limb hits deal 0.75x")
 	_check_near(DamageCalculator.calculate(24.0, "elbow"), 24.0, "unknown zones deal 1x")

@@ -1,13 +1,20 @@
 class_name HitFeedback
 extends Node
 ## Cartoon hit feedback driven by TurnManager signals:
-## screen shake, floating damage numbers, headshot callouts, and impact bursts.
+## screen shake, floating damage numbers, headshot callouts, impact bursts, dust where
+## throws land, blood on hits (if GameSettings allows), and weapons left stuck in.
 
 @export var turn_manager: TurnManager
 @export var camera: FollowCamera
 
+## Stuck weapons kept at once; the oldest goes first.
+const MAX_STUCK := 10
+
 var _flash: ColorRect
 var _flash_alpha: float = 0.0
+## Last contact of each projectile in the air: {position, velocity, fighter, time}.
+var _last_impacts: Dictionary = {}
+var _stuck: Array[StuckWeapon] = []
 
 
 func _ready() -> void:
@@ -19,6 +26,8 @@ func _ready() -> void:
 	turn_manager.fighter_hit.connect(_on_fighter_hit)
 	turn_manager.shockwave_triggered.connect(_on_shockwave)
 	turn_manager.special_activated.connect(_on_special)
+	turn_manager.projectile_resolved.connect(_on_projectile_resolved)
+	turn_manager.match_started.connect(_on_match_started)
 
 
 func _process(delta: float) -> void:
@@ -63,6 +72,71 @@ func _on_impacted(projectile: Projectile, hit: ProjectileHit) -> void:
 		burst_color = projectile.primary_color
 	spawn_impact(hit.position, hit.normal, burst_color, 1.15 if hit.is_fighter_hit() else 0.95)
 	_punch(0.16 if hit.is_fighter_hit() else 0.26)
+	if projectile != null:
+		_last_impacts[projectile.get_instance_id()] = {
+			"position": hit.position, "velocity": projectile.velocity, "fighter": hit.fighter, "time": projectile.flight_time,
+		}
+	if hit.is_fighter_hit():
+		var direction := projectile.velocity if projectile != null else -hit.normal
+		spawn_blood(hit.position, direction, 18 if hit.zone == DamageCalculator.ZONE_HEAD else 10)
+	else:
+		spawn_dust(hit.position, hit.normal)
+
+
+func spawn_dust(at: Vector2, normal: Vector2, intensity: float = 1.0) -> DustPuff:
+	var puff := DustPuff.new()
+	puff.z_index = 11
+	puff.launch(normal, intensity)
+	_effects_parent().add_child(puff)
+	puff.global_position = at
+	return puff
+
+
+## Blood droplets, or null when the player turned blood off.
+func spawn_blood(at: Vector2, direction: Vector2, amount: int) -> BloodSplatter:
+	if not GameSettings.blood_enabled():
+		return null
+	var blood := BloodSplatter.new()
+	blood.z_index = 13
+	blood.launch(direction, amount)
+	_effects_parent().add_child(blood)
+	blood.global_position = at
+	return blood
+
+
+## Leaves the projectile's art stuck where it last hit, if that contact is what ended
+## its flight (not an earlier bounce, a split, or flying out of bounds).
+func _on_projectile_resolved(projectile: Projectile) -> void:
+	if not is_instance_valid(projectile):
+		return
+	var impact: Variant = _last_impacts.get(projectile.get_instance_id())
+	_last_impacts.erase(projectile.get_instance_id())
+	if impact == null or projectile.weapon == null or absf(projectile.flight_time - float(impact["time"])) > 0.1:
+		return
+	var fighter: Fighter = impact["fighter"]
+	var parent: Node = fighter.visuals if is_instance_valid(fighter) else _effects_parent()
+	var stuck := StuckWeapon.from_projectile(projectile)
+	stuck.z_index = 0 if is_instance_valid(fighter) else 5
+	stuck.embed(parent, impact["position"], impact["velocity"])
+	_stuck.append(stuck)
+	while _stuck.size() > MAX_STUCK:
+		var oldest: StuckWeapon = _stuck.pop_front()
+		if is_instance_valid(oldest):
+			oldest.queue_free()
+	_stuck = _stuck.filter(func(s: StuckWeapon) -> bool: return is_instance_valid(s))
+
+
+func stuck_weapon_count() -> int:
+	_stuck = _stuck.filter(func(s: StuckWeapon) -> bool: return is_instance_valid(s) and not s.is_queued_for_deletion())
+	return _stuck.size()
+
+
+func _on_match_started(_roster: Array) -> void:
+	for stuck in _stuck:
+		if is_instance_valid(stuck):
+			stuck.queue_free()
+	_stuck.clear()
+	_last_impacts.clear()
 
 
 func _on_fighter_hit(target: Fighter, _attacker: Fighter, damage: float, zone: String) -> void:
@@ -79,6 +153,7 @@ func _on_fighter_hit(target: Fighter, _attacker: Fighter, damage: float, zone: S
 		_flash_screen(0.48)
 	elif zone == DamageCalculator.ZONE_SPLASH:
 		_punch(0.14)
+		spawn_blood(target.get_hit_zone_global_position(DamageCalculator.ZONE_TORSO), Vector2.UP, 6)
 	else:
 		_punch(0.2)
 

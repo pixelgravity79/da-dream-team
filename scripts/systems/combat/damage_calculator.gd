@@ -19,12 +19,27 @@ const ZONE_MULTIPLIERS := {
 	"splash": 1.0,
 }
 
+## High throws hit harder: no bonus up to LOB_BONUS_START degrees above the horizontal,
+## rising evenly to +LOB_BONUS_MAX at LOB_BONUS_FULL degrees and steeper.
+const LOB_BONUS_START: float = 35.0
+const LOB_BONUS_FULL: float = 75.0
+const LOB_BONUS_MAX: float = 0.5
+
 ## Splash damage at the edge of the blast radius, as a fraction of the centre damage.
 const MIN_SPLASH_FACTOR: float = 0.3
 
 
 static func get_zone_multiplier(zone: String) -> float:
 	return float(ZONE_MULTIPLIERS.get(zone, 1.0))
+
+
+## Damage multiplier for a throw aimed at `aim_angle` (radians, 0 = right, negative = up);
+## left and right throws are treated alike.
+static func lob_multiplier(aim_angle: float) -> float:
+	var direction := Vector2.from_angle(aim_angle)
+	var elevation := rad_to_deg(atan2(-direction.y, absf(direction.x)))
+	var t := clampf((elevation - LOB_BONUS_START) / (LOB_BONUS_FULL - LOB_BONUS_START), 0.0, 1.0)
+	return 1.0 + LOB_BONUS_MAX * t
 
 
 ## Final (rounded) damage for a direct hit on `zone`.

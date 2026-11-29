@@ -40,6 +40,7 @@ var _compact := false
 var _online := false
 var _local_slot := -1
 var _two_devices_button: Button
+var _blood_button: Button
 
 
 func _ready() -> void:
@@ -277,6 +278,31 @@ func _build() -> void:
 	bottom.add_child(_fight_button)
 	column.add_child(bottom)
 	_build_device_corner()
+	_build_settings_corner()
+
+
+## Top-left: the blood switch, saved on this device (GameSettings).
+func _build_settings_corner() -> void:
+	_blood_button = Button.new()
+	_blood_button.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	_blood_button.offset_left = 10.0
+	_blood_button.offset_right = 160.0
+	_blood_button.offset_top = 6.0
+	_blood_button.offset_bottom = 46.0
+	_blood_button.pressed.connect(toggle_blood)
+	add_child(_blood_button)
+	_refresh_blood_button()
+
+
+func toggle_blood() -> void:
+	GameSettings.set_blood(not GameSettings.blood_enabled())
+	_refresh_blood_button()
+
+
+func _refresh_blood_button() -> void:
+	var on := GameSettings.blood_enabled()
+	_blood_button.text = "BLOOD: ON" if on else "BLOOD: OFF"
+	CartoonStyle.style_button(_blood_button, Color(0.78, 0.1, 0.12) if on else Color(0.9, 0.92, 0.96), INK, Color.WHITE if on else INK, 16, 12)
 
 
 ## Landscape screens use their full shape; anything narrower than 16:10 is boxed to 16:10.
