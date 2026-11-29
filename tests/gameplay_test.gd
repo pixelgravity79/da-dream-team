@@ -337,7 +337,13 @@ func _check_hud_and_aim() -> void:
 	if wind_hud.level == 0:
 		_check(wind_hud.readout.text == "CALM", "calm wind reads CALM")
 	else:
-		_check(wind_hud.readout.text.contains(str(absi(wind_hud.level))), "the wind level is shown (%s)" % wind_hud.readout.text)
+		_check(wind_hud.readout.text == "WIND", "the wind sign shows no numbers (%s)" % wind_hud.readout.text)
+	var light: Dictionary = wind_hud.arrow_for(2)
+	var strong: Dictionary = wind_hud.arrow_for(10)
+	var left: Dictionary = wind_hud.arrow_for(-10)
+	_check(strong["length"] > light["length"] and strong["width"] > light["width"], "a stronger wind draws a bigger arrow")
+	_check(light["tilt"] > strong["tilt"] and is_zero_approx(strong["tilt"]), "a light wind's arrow droops; a full wind's flies level")
+	_check(left["head"].x < left["tail"].x and strong["head"].x > strong["tail"].x, "the arrow points the way the wind blows")
 
 	var nudge := _drag.end_drag(Vector2(140, 200))
 	# end_drag without begin is a no-op. A real short gesture must not fire.
