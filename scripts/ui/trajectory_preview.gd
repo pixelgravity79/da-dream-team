@@ -96,26 +96,19 @@ func _draw() -> void:
 		var point := to_local(points[i])
 		draw_circle(point, radius + 2.2, Color(0.05, 0.07, 0.1, 0.72 * fade))
 		draw_circle(point, radius, Color(fill, 0.95 * fade))
-	_draw_rubber_band(launch, fill)
+	_draw_drag_reach(launch)
 
 
-func _draw_rubber_band(launch: Vector2, fill: Color) -> void:
+## While dragging, a faint ring marks the drag length that gives full power.
+## (No line follows the finger: the weapon pointer and dots already show the aim.)
+func _draw_drag_reach(launch: Vector2) -> void:
 	if drag_aim == null or not drag_aim.drag_active:
 		return
 	var zoom := 1.0
 	var camera := get_viewport().get_camera_2d()
 	if camera != null and camera.zoom.x != 0.0:
 		zoom = camera.zoom.x
-	var reach := drag_aim.max_drag_px / zoom
-	draw_arc(launch, reach, 0.0, TAU, 48, Color(1, 1, 1, 0.35), 2.0, true)
-	var band := drag_aim.get_drag_world()
-	if band.length() < 4.0:
-		return
-	var shown := band.limit_length(reach)
-	draw_line(launch, launch + shown, Color(0.05, 0.07, 0.1, 0.85), 5.0, true)
-	draw_line(launch, launch + shown, Color(fill, 0.95), 2.5, true)
-	draw_circle(launch + shown, 6.0, Color(0.05, 0.07, 0.1, 0.9))
-	draw_circle(launch + shown, 3.5, Color.WHITE)
+	draw_arc(launch, drag_aim.max_drag_px / zoom, 0.0, TAU, 48, Color(1, 1, 1, 0.35), 2.0, true)
 
 
 func _duration() -> float:
