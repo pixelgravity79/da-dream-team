@@ -12,14 +12,18 @@ var _hint_label: Label
 var _power_row: HBoxContainer
 var _power_bar: ProgressBar
 var _panel: Panel
+## Phone layout (DeviceProfile.compact_ui): narrower panel, smaller type.
+var _compact := false
 
 
 func _ready() -> void:
+	_compact = DeviceProfile.compact_ui()
 	set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
-	offset_left = -250.0
-	offset_right = 250.0
-	offset_top = -158.0
-	offset_bottom = -24.0
+	var half_width := 215.0 if _compact else 250.0
+	offset_left = -half_width
+	offset_right = half_width
+	offset_top = _full_top()
+	offset_bottom = -12.0 if _compact else -24.0
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_resolve_nodes()
 	_build()
@@ -54,7 +58,7 @@ func _build() -> void:
 	_angle_label = Label.new()
 	_angle_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_angle_label.text = "ANGLE  45 deg"
-	CartoonStyle.style_label(_angle_label, 32, Color.WHITE, 6)
+	CartoonStyle.style_label(_angle_label, 26 if _compact else 32, Color.WHITE, 6)
 	column.add_child(_angle_label)
 
 	_power_row = HBoxContainer.new()
@@ -66,7 +70,7 @@ func _build() -> void:
 	_power_bar.max_value = 100.0
 	_power_bar.value = 60.0
 	_power_bar.show_percentage = false
-	_power_bar.custom_minimum_size = Vector2(0, 22)
+	_power_bar.custom_minimum_size = Vector2(0, 18 if _compact else 22)
 	_power_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_power_bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	var bg := StyleBoxFlat.new()
@@ -83,13 +87,13 @@ func _build() -> void:
 	_power_label.text = "60%"
 	_power_label.custom_minimum_size = Vector2(72, 0)
 	_power_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	CartoonStyle.style_label(_power_label, 22, Color(1, 0.86, 0.35), 5)
+	CartoonStyle.style_label(_power_label, 20 if _compact else 22, Color(1, 0.86, 0.35), 5)
 	_power_row.add_child(_power_label)
 
 	_hint_label = Label.new()
 	_hint_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_hint_label.text = "Drag to aim, release to fire"
-	CartoonStyle.style_label(_hint_label, 14, Color(0.9, 0.94, 1), 4)
+	_hint_label.text = _aim_prompt()
+	CartoonStyle.style_label(_hint_label, 15 if _compact else 14, Color(0.9, 0.94, 1), 4)
 	column.add_child(_hint_label)
 	CartoonStyle.ignore_pointer(self)
 
@@ -114,7 +118,7 @@ func _refresh() -> void:
 	_angle_label.visible = not compact
 	if _power_row != null:
 		_power_row.visible = not compact
-	offset_top = -78.0 if compact else -158.0
+	offset_top = (-66.0 if _compact else -78.0) if compact else _full_top()
 	_angle_label.text = "ANGLE   %s" % _format_angle(turn_manager.aim_angle)
 	var percent := roundi(turn_manager.aim_power * 100.0)
 	_power_label.text = "%d%%" % percent
@@ -140,11 +144,21 @@ func _refresh_hint() -> void:
 		return
 	if drag_aim != null and drag_aim.drag_active:
 		if DragAimController.is_commit_drag(drag_aim.drag_screen, drag_aim.commit_drag_px):
-			_hint_label.text = "Release to fire"
+			_hint_label.text = "Lift your finger to fire" if DeviceProfile.touch else "Release to fire"
 		else:
 			_hint_label.text = "Keep dragging to set power"
 		return
-	_hint_label.text = "Drag to aim, release to fire"
+	_hint_label.text = _aim_prompt()
+
+
+func _full_top() -> float:
+	return -134.0 if _compact else -158.0
+
+
+static func _aim_prompt() -> String:
+	if DeviceProfile.touch:
+		return "Drag with your finger to aim, lift to fire"
+	return "Click and drag to aim, release to fire"
 
 
 func _format_angle(angle: float) -> String:

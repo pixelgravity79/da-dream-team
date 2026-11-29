@@ -27,6 +27,12 @@ var _p1_cpu: Button
 var _p2_human: Button
 var _p2_cpu: Button
 var _fight_button: Button
+var _frame: AspectRatioContainer
+var _slot_panels: Array[PanelContainer] = []
+var _fullscreen_button: Button
+var _home_screen_tip: Label
+## Phone layout (DeviceProfile.compact_ui), sized for a 960x540 logical viewport.
+var _compact := false
 
 
 func _ready() -> void:
@@ -36,6 +42,7 @@ func _ready() -> void:
 	player_two_is_ai = MatchSetup.player_two_is_ai
 	if player_one_index == player_two_index:
 		player_two_index = (player_one_index + 1) % MatchSetup.ROSTER.size()
+	_compact = DeviceProfile.compact_ui()
 	for path in MatchSetup.ROSTER:
 		var data := load(path) as CharacterData
 		if data != null:
@@ -112,34 +119,50 @@ func _cloud(at: Vector2, scale: float) -> void:
 	draw_circle(at + Vector2(-22 * scale, 8 * scale), 15 * scale, color)
 
 
+func _process(_delta: float) -> void:
+	# Entering or leaving full screen (e.g. the back gesture) shows or hides the button.
+	if _fullscreen_button != null:
+		_fullscreen_button.visible = DeviceProfile.can_offer_fullscreen()
+
+
 func _build() -> void:
 	var margin := MarginContainer.new()
 	margin.set_anchors_preset(Control.PRESET_FULL_RECT)
-	margin.offset_left = 28
-	margin.offset_top = 18
-	margin.offset_right = -28
-	margin.offset_bottom = -18
+	margin.offset_left = 20 if _compact else 28
+	margin.offset_top = 8 if _compact else 18
+	margin.offset_right = -margin.offset_left
+	margin.offset_bottom = -10 if _compact else -18
 	margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(margin)
+
+	# Keeps the layout landscape-shaped: on an upright screen ("Play anyway") it sits
+	# centred instead of stretching the cards down the whole screen.
+	_frame = AspectRatioContainer.new()
+	_frame.stretch_mode = AspectRatioContainer.STRETCH_FIT
+	_frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	margin.add_child(_frame)
+	_update_frame_ratio()
+	get_viewport().size_changed.connect(_update_frame_ratio)
 
 	var column := VBoxContainer.new()
 	column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	column.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	column.add_theme_constant_override("separation", 8)
+	column.add_theme_constant_override("separation", 6 if _compact else 8)
 	column.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	margin.add_child(column)
+	_frame.add_child(column)
 
 	var title := Label.new()
 	title.text = "ARC CLASH"
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	CartoonStyle.style_label(title, 46, Color.WHITE, 10)
+	CartoonStyle.style_label(title, 34 if _compact else 46, Color.WHITE, 8 if _compact else 10)
 	column.add_child(title)
 
-	var subtitle := Label.new()
-	subtitle.text = "Pick two fighters. Drag to aim once the duel starts."
-	subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	CartoonStyle.style_label(subtitle, 16, INK, 4)
-	column.add_child(subtitle)
+	if not _compact:
+		var subtitle := Label.new()
+		subtitle.text = "Pick two fighters. %s once the duel starts." % ("Drag your finger to aim" if DeviceProfile.touch else "Click and drag to aim")
+		subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		CartoonStyle.style_label(subtitle, 16, INK, 4)
+		column.add_child(subtitle)
 
 	var slots := HBoxContainer.new()
 	slots.add_theme_constant_override("separation", 16)
@@ -159,25 +182,64 @@ func _build() -> void:
 		var card := CARD_SCENE.instantiate() as FighterCard
 		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		card.size_flags_vertical = Control.SIZE_EXPAND_FILL
-		card.custom_minimum_size = Vector2(180, 300)
+		card.custom_minimum_size = Vector2(150, 190) if _compact else Vector2(180, 300)
 		row.add_child(card)
+		card.set_compact(_compact)
 		card.setup(index, _characters[index])
 		card.chosen.connect(assign_roster_index)
 		_cards.append(card)
 
 	_fight_button = Button.new()
 	_fight_button.text = "FIGHT!"
-	_fight_button.custom_minimum_size = Vector2(0, 58)
-	CartoonStyle.style_button(_fight_button, Color(0.93, 0.28, 0.24), INK, Color.WHITE, 28, 18)
+	_fight_button.custom_minimum_size = Vector2(0, 48 if _compact else 58)
+	CartoonStyle.style_button(_fight_button, Color(0.93, 0.28, 0.24), INK, Color.WHITE, 26 if _compact else 28, 18)
 	_fight_button.pressed.connect(_on_fight_pressed)
 	column.add_child(_fight_button)
+	_build_device_corner()
+
+
+## Landscape screens use their full shape; anything narrower than 16:10 is boxed to 16:10.
+func _update_frame_ratio() -> void:
+	if _frame == null:
+		return
+	var view := get_viewport_rect().size
+	_frame.ratio = maxf(view.x / maxf(view.y, 1.0), 1.6)
+
+
+## Top corners, clear of the centred title: a full-screen button on touch devices whose
+## browser supports it, or the home-screen tip on iPhone.
+func _build_device_corner() -> void:
+	_fullscreen_button = Button.new()
+	_fullscreen_button.text = "FULL SCREEN"
+	_fullscreen_button.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	_fullscreen_button.offset_left = -178.0
+	_fullscreen_button.offset_right = -10.0
+	_fullscreen_button.offset_top = 6.0
+	_fullscreen_button.offset_bottom = 52.0
+	CartoonStyle.style_button(_fullscreen_button, Color(0.95, 0.78, 0.22), INK, INK, 18, 14)
+	# Runs inside the tap's input callback, which the browser requires for full screen.
+	_fullscreen_button.pressed.connect(DeviceProfile.request_fullscreen)
+	_fullscreen_button.visible = DeviceProfile.can_offer_fullscreen()
+	add_child(_fullscreen_button)
+
+	if DeviceProfile.suggest_home_screen():
+		_home_screen_tip = Label.new()
+		_home_screen_tip.text = "Play full screen:\nShare > Add to Home Screen"
+		_home_screen_tip.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+		_home_screen_tip.offset_left = -250.0
+		_home_screen_tip.offset_right = -12.0
+		_home_screen_tip.offset_top = 8.0
+		_home_screen_tip.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		CartoonStyle.style_label(_home_screen_tip, 14, Color.WHITE, 4)
+		add_child(_home_screen_tip)
 
 
 func _make_slot(slot: int) -> Control:
 	var panel := PanelContainer.new()
 	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	panel.custom_minimum_size = Vector2(0, 108)
+	panel.custom_minimum_size = Vector2(0, 0 if _compact else 108)
 	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_slot_panels.append(panel)
 	var inner := VBoxContainer.new()
 	inner.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	inner.add_theme_constant_override("separation", 2)
@@ -186,23 +248,19 @@ func _make_slot(slot: int) -> Control:
 	var header := Button.new()
 	header.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	header.pressed.connect(set_active_slot.bind(slot))
-	inner.add_child(header)
 
 	var name_label := Label.new()
 	name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	CartoonStyle.style_label(name_label, 20, INK)
-	inner.add_child(name_label)
+	CartoonStyle.style_label(name_label, 17 if _compact else 20, INK)
 
 	var detail := Label.new()
 	detail.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	detail.custom_minimum_size = Vector2(0, 36)
 	CartoonStyle.style_label(detail, 13, Color(0.22, 0.26, 0.34))
-	inner.add_child(detail)
 
 	var toggles := HBoxContainer.new()
 	toggles.add_theme_constant_override("separation", 8)
 	toggles.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	inner.add_child(toggles)
 	var human := Button.new()
 	human.text = "Human"
 	human.custom_minimum_size = Vector2(96, 34)
@@ -211,8 +269,27 @@ func _make_slot(slot: int) -> Control:
 	cpu.text = "CPU"
 	cpu.custom_minimum_size = Vector2(96, 34)
 	cpu.pressed.connect(set_player_ai.bind(slot, true))
-	toggles.add_child(human)
-	toggles.add_child(cpu)
+
+	if _compact:
+		# One row: header, then the Human/CPU toggles as thumb-sized buttons; the long
+		# weapon description is left out.
+		header.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		human.custom_minimum_size = Vector2(84, 42)
+		cpu.custom_minimum_size = Vector2(72, 42)
+		toggles.add_child(header)
+		toggles.add_child(human)
+		toggles.add_child(cpu)
+		inner.add_child(toggles)
+		inner.add_child(name_label)
+		detail.visible = false
+		inner.add_child(detail)
+	else:
+		inner.add_child(header)
+		inner.add_child(name_label)
+		inner.add_child(detail)
+		inner.add_child(toggles)
+		toggles.add_child(human)
+		toggles.add_child(cpu)
 
 	if slot == 0:
 		_p1_button = header
@@ -261,7 +338,7 @@ func _fill_slot(slot: int, header: Button, name_label: Label, detail: Label, hum
 	var off := Color(0.9, 0.92, 0.96)
 	CartoonStyle.style_button(human, on if not ai else off, INK, Color.WHITE if not ai else INK, 14, 10)
 	CartoonStyle.style_button(cpu, on if ai else off, INK, Color.WHITE if ai else INK, 14, 10)
-	var panel := header.get_parent().get_parent() as PanelContainer
+	var panel := _slot_panels[slot] if slot < _slot_panels.size() else null
 	if panel != null:
 		panel.add_theme_stylebox_override("panel", CartoonStyle.panel(Color(0.97, 0.98, 1, 0.94), accent if picking else INK, 16, 5 if picking else 3))
 

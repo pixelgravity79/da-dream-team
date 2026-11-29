@@ -11,14 +11,20 @@ var strength: float = 0.0
 var _panel_style: StyleBoxFlat
 
 
+var _compact := false
+
+
 func _ready() -> void:
+	# Phones (DeviceProfile.compact_ui) get a narrower pill so the fighter plates fit beside it.
+	_compact = DeviceProfile.compact_ui()
+	var half_width := 180.0 if _compact else 220.0
 	set_anchors_preset(Control.PRESET_CENTER_TOP)
-	offset_left = -220.0
-	offset_right = 220.0
-	offset_top = 12.0
-	offset_bottom = 86.0
+	offset_left = -half_width
+	offset_right = half_width
+	offset_top = 10.0 if _compact else 12.0
+	offset_bottom = 74.0 if _compact else 86.0
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	custom_minimum_size = Vector2(380, 74)
+	custom_minimum_size = Vector2(half_width * 2.0, offset_bottom - offset_top)
 	_resolve_turn_manager()
 	_build()
 	if turn_manager != null and turn_manager.wind_system != null:
@@ -35,7 +41,7 @@ func _build() -> void:
 	readout.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	readout.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	readout.text = "CALM"
-	CartoonStyle.style_label(readout, 26, Color.WHITE, 6)
+	CartoonStyle.style_label(readout, 22 if _compact else 26, Color.WHITE, 6)
 	add_child(readout)
 	CartoonStyle.ignore_pointer(self)
 
@@ -47,10 +53,13 @@ func _draw() -> void:
 		return
 	var dir := 1.0 if level > 0 else -1.0
 	var count := clampi(int(ceil(float(absi(level)) / 2.0)), 1, 5)
-	var start := size.x * 0.5 + dir * 132.0
+	# Chevrons start just past the text, so they never overlap it at any pill width.
+	var text_half := readout.get_minimum_size().x * 0.5
+	var start := size.x * 0.5 + dir * (text_half + 18.0)
+	var step := 14.0 if _compact else 16.0
 	var tint := Color(1.0, 0.86, 0.45) if level > 0 else Color(0.75, 0.9, 1.0)
 	for i in count:
-		_chevron(Vector2(start + dir * float(i) * 16.0, size.y * 0.5), dir, tint)
+		_chevron(Vector2(start + dir * float(i) * step, size.y * 0.5), dir, tint)
 
 
 func _chevron(center: Vector2, dir: float, color: Color) -> void:

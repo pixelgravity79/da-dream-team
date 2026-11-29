@@ -7,6 +7,10 @@ config/description="Turn-based 2D physics projectile duel built in Godot 4."
 run/main_scene="res://scenes/main/character_select.tscn"
 config/features=PackedStringArray("4.3", "GL Compatibility")
 
+[autoload]
+
+DeviceAdapter="*res://scripts/systems/device/device_adapter.gd"
+
 [display]
 window/size/viewport_width=1280
 window/size/viewport_height=720

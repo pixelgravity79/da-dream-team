@@ -17,5 +17,6 @@ static func special_name(special_type: int) -> String:
 			return "Special"
 
 
+## "Tap anywhere for ..." on touch screens, "Click or press Space for ..." with a mouse.
 static func tap_hint(special_type: int) -> String:
-	return "Tap anywhere for %s" % special_name(special_type)
+	return "%s for %s" % [DeviceProfile.special_prompt(), special_name(special_type)]

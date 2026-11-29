@@ -31,9 +31,19 @@ func _ready() -> void:
 	position_smoothing_enabled = false
 	_resolve_nodes()
 	make_current()
+	zoom = Vector2.ONE * overview_zoom * zoom_scale()
 	if turn_manager != null:
 		turn_manager.projectile_spawned.connect(_on_projectile_spawned)
 		turn_manager.projectile_resolved.connect(_on_projectile_resolved)
+
+
+## Phones enlarge the UI through the root content scale factor (DeviceAdapter). Dividing it
+## back out of the zoom keeps the visible world the same on every device.
+func zoom_scale() -> float:
+	if not is_inside_tree():
+		return 1.0
+	var factor := get_tree().root.content_scale_factor
+	return 1.0 / factor if factor > 0.0 else 1.0
 
 
 func add_trauma(amount: float) -> void:
@@ -60,7 +70,7 @@ func _process(delta: float) -> void:
 		desired_zoom = follow_zoom
 	var weight := 1.0 - exp(-smooth * delta)
 	global_position = global_position.lerp(target, weight)
-	zoom = zoom.lerp(Vector2.ONE * desired_zoom, 1.0 - exp(-2.8 * delta))
+	zoom = zoom.lerp(Vector2.ONE * desired_zoom * zoom_scale(), 1.0 - exp(-2.8 * delta))
 	_clamp_to_bounds()
 	_update_shake(delta)
 

@@ -32,6 +32,7 @@ var _ko_time := 0.0
 func _ready() -> void:
 	add_to_group(GROUP)
 	_ignore_ui_pointer()
+	_scale_nameplate()
 	if character_data:
 		apply_character_data(character_data)
 	set_facing(facing_right)
@@ -46,6 +47,17 @@ func _ignore_ui_pointer() -> void:
 	for child in ui.get_children():
 		if child is Control:
 			(child as Control).mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+## The nameplate is in world space, where the camera cancels the phone UI scale
+## (see FollowCamera.zoom_scale). Grow it upward by the same factor to keep it readable.
+func _scale_nameplate() -> void:
+	var ui := get_node_or_null("UI") as Control
+	if ui == null or not is_inside_tree():
+		return
+	var factor := get_tree().root.content_scale_factor
+	ui.pivot_offset = Vector2(ui.size.x * 0.5, ui.size.y)
+	ui.scale = Vector2.ONE * maxf(factor, 1.0)
+
 
 func apply_character_data(data: CharacterData) -> void:
 	character_data = data
