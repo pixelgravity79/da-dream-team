@@ -110,7 +110,7 @@ func _refresh() -> void:
 	if _angle_label == null or turn_manager == null:
 		return
 	var aiming := turn_manager.state == TurnManager.State.AIMING
-	var human_flight := turn_manager.state == TurnManager.State.IN_FLIGHT and turn_manager.current_fighter != null and not turn_manager.current_fighter.is_ai_controlled
+	var human_flight := turn_manager.state == TurnManager.State.IN_FLIGHT and turn_manager.is_locally_controlled(turn_manager.current_fighter)
 	visible = aiming or human_flight
 	if not visible:
 		return
@@ -131,7 +131,7 @@ func _refresh_hint() -> void:
 		return
 	if turn_manager.state == TurnManager.State.IN_FLIGHT:
 		var fighter := turn_manager.current_fighter
-		if fighter != null and not fighter.is_ai_controlled and fighter.get_weapon() != null:
+		if turn_manager.is_locally_controlled(fighter) and fighter.get_weapon() != null:
 			_hint_label.text = WeaponLabels.tap_hint(fighter.get_weapon().special_type)
 		else:
 			_hint_label.text = ""
@@ -140,7 +140,8 @@ func _refresh_hint() -> void:
 		_hint_label.text = ""
 		return
 	if not turn_manager.is_accepting_aim():
-		_hint_label.text = "CPU is lining up a shot"
+		var remote := turn_manager.current_fighter != null and turn_manager.current_fighter.is_network_controlled
+		_hint_label.text = "The other player is aiming" if remote else "CPU is lining up a shot"
 		return
 	if drag_aim != null and drag_aim.drag_active:
 		if DragAimController.is_commit_drag(drag_aim.drag_screen, drag_aim.commit_drag_px):

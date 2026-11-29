@@ -219,11 +219,20 @@ func _on_turn_started(fighter: Fighter, turn_number: int) -> void:
 		_refresh_plates()
 		return
 	var who := fighter.character_data.display_name
-	var cpu := "  (CPU)" if fighter.is_ai_controlled else ""
-	_banner.text = "Turn %d  |  %s%s" % [turn_number, who, cpu]
+	_banner.text = "Turn %d  |  %s%s" % [turn_number, who, _who_suffix(fighter, "  (%s)")]
 	_banner_age = 0.0
 	_banner.visible = true
 	_refresh_plates()
+
+
+## "CPU" for the computer; in a two-device match, "YOU" marks this device's fighter.
+func _who_suffix(fighter: Fighter, pattern: String) -> String:
+	if fighter.is_ai_controlled:
+		return pattern % "CPU"
+	var online := _fighters.any(func(f: Fighter) -> bool: return is_instance_valid(f) and f.is_network_controlled)
+	if online and not fighter.is_network_controlled:
+		return pattern % "YOU"
+	return ""
 
 
 func _on_state_changed(_previous: int, _next: int) -> void:
@@ -269,8 +278,7 @@ func _refresh_plates() -> void:
 		if data == null:
 			continue
 		var active := turn_manager != null and turn_manager.current_fighter == fighter and turn_manager.is_match_running()
-		var suffix := "  CPU" if fighter.is_ai_controlled else ""
-		plate.name_label.text = data.display_name + suffix
+		plate.name_label.text = data.display_name + _who_suffix(fighter, "  %s")
 		plate.name_label.add_theme_color_override("font_color", Color(1, 0.86, 0.35) if active else Color.WHITE)
 		var max_hp := maxf(data.max_hp, 1.0)
 		plate.hp_label.text = "%d / %d" % [int(round(fighter.current_hp)), int(round(max_hp))]

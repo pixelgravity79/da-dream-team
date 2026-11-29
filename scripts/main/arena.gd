@@ -21,6 +21,14 @@ const TERRAIN_SEED_STRIDE := 7919
 var terrain_surface: PackedVector2Array = TerrainGenerator.flat()
 var current_terrain_seed: int = -1
 
+## Online play: the link to the other device (NetSession, or a LoopbackLink in tests),
+## which fighter this device plays (0 = PlayerOne, 1 = PlayerTwo) and the shared wind
+## seed. Set before the arena enters the tree, or staged through MatchSetup.online.
+var net_link: Object
+var net_local_slot: int = -1
+var net_rng_seed: int = 1
+var net_match: NetMatch
+
 var _player_one_facing: bool = true
 var _player_two_facing: bool = false
 
@@ -39,7 +47,14 @@ func _ready() -> void:
 		player_two_roster_index = clampi(MatchSetup.player_two_index, 0, MatchSetup.ROSTER.size() - 1)
 		player_one_is_ai = MatchSetup.player_one_is_ai
 		player_two_is_ai = MatchSetup.player_two_is_ai
+		if MatchSetup.online and Net.session().is_connected_to_peer():
+			net_link = Net.session()
+			net_local_slot = Net.session().local_slot()
+			terrain_seed = MatchSetup.terrain_seed
+			net_rng_seed = MatchSetup.rng_seed
 		MatchSetup.apply_on_start = false
+	if net_link != null:
+		_setup_online()
 	_player_one_facing = player_one.facing_right
 	_player_two_facing = player_two.facing_right
 	_prepare_fighter(player_one, player_one_roster_index, _player_one_facing, player_one_is_ai)
@@ -50,11 +65,77 @@ func _ready() -> void:
 
 
 func rematch() -> void:
+	if net_link != null:
+		# The host picks the new seeds for both devices.
+		if net_local_slot == 0:
+			_start_online_rematch()
+		else:
+			net_match.send_control({"t": "rematch_request"})
+		return
+	_restart()
+
+
+func _restart() -> void:
 	_prepare_fighter(player_one, player_one_roster_index, _player_one_facing, player_one_is_ai)
 	_prepare_fighter(player_two, player_two_roster_index, _player_two_facing, player_two_is_ai)
 	build_terrain()
 	var duel: Array[Fighter] = [player_one, player_two]
 	turn_manager.start_match(duel)
+
+
+func is_online() -> bool:
+	return net_link != null
+
+
+func _setup_online() -> void:
+	player_one_is_ai = false
+	player_two_is_ai = false
+	_seed_randomness(net_rng_seed)
+	net_match = NetMatch.new()
+	net_match.name = "NetMatch"
+	add_child(net_match)
+	net_match.setup(net_link, turn_manager)
+	net_match.control_received.connect(_on_net_control)
+	if net_link.has_signal("peer_disconnected"):
+		net_link.peer_disconnected.connect(_on_peer_left)
+
+
+## Wind (TurnManager.rng) and cosmetic randomness (beanie colours) follow the shared seed.
+func _seed_randomness(value: int) -> void:
+	turn_manager.rng.seed = value
+	seed(value)
+
+
+func _start_online_rematch() -> void:
+	var next := {"t": "rematch", "terrain": randi() % 1000000, "rng": 1 + randi() % 1000000, "epoch": net_match.epoch + 1}
+	net_match.send_control(next)
+	_apply_online_rematch(next)
+
+
+func _apply_online_rematch(msg: Dictionary) -> void:
+	terrain_seed = int(msg["terrain"])
+	net_rng_seed = int(msg["rng"])
+	_seed_randomness(net_rng_seed)
+	net_match.begin_epoch(int(msg["epoch"]))
+	_restart()
+
+
+func _on_net_control(msg: Dictionary) -> void:
+	match str(msg.get("t", "")):
+		"rematch_request":
+			if net_local_slot == 0:
+				_start_online_rematch()
+		"rematch":
+			_apply_online_rematch(msg)
+		"to_select":
+			_go_to_select()
+
+
+func _on_peer_left() -> void:
+	MatchSetup.online = false
+	turn_manager.stop_match()
+	var notice := NoticeOverlay.show_notice(self, "The other player left the game.", "BACK TO FIGHTERS")
+	notice.confirmed.connect(_go_to_select)
 
 
 ## Rolls the ground for this match, then stands both fighters on it. A layout is used
@@ -101,6 +182,12 @@ func _standing_at(surface: PackedVector2Array, fighter: Fighter) -> Vector2:
 
 
 func leave_to_select() -> void:
+	if net_link != null and net_match != null:
+		net_match.send_control({"t": "to_select"})
+	_go_to_select()
+
+
+func _go_to_select() -> void:
 	MatchSetup.player_one_index = player_one_roster_index
 	MatchSetup.player_two_index = player_two_roster_index
 	MatchSetup.player_one_is_ai = player_one_is_ai
@@ -115,6 +202,8 @@ func _prepare_fighter(fighter: Fighter, index: int, facing: bool, ai: bool) -> v
 	fighter.apply_character_data(data)
 	fighter.set_facing(facing)
 	fighter.is_ai_controlled = ai
+	var slot := 0 if fighter == player_one else 1
+	fighter.is_network_controlled = net_link != null and slot != net_local_slot
 
 
 func _on_aim_changed(fighter: Fighter, angle: float, _power: float) -> void:

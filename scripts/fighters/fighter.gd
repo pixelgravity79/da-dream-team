@@ -11,6 +11,9 @@ const GROUP := &"fighters"
 @export var facing_right: bool = true
 ## When true, TurnManager plays this fighter's turns with the AI aim solver.
 @export var is_ai_controlled: bool = false
+## When true, this fighter's moves come from the other device (online play, see NetMatch);
+## this device never takes local input for it.
+@export var is_network_controlled: bool = false
 ## Optional AI tuning; TurnManager falls back to its default difficulty preset.
 @export var ai_profile: AIProfile
 var current_hp: float = 100.0

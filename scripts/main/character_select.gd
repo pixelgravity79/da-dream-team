@@ -2,6 +2,10 @@ class_name CharacterSelect
 extends Control
 ## Four-fighter select. Player 1 and Player 2 each take a roster fighter
 ## (human or CPU), then the arena starts with that pairing.
+##
+## Online (two devices, NetSession connected) each device picks only its own slot: the
+## host is Player 1, the guest Player 2. Picks are mirrored with "pick" messages and the
+## host starts the match with a "start" message carrying the shared seeds.
 
 const CARD_SCENE := preload("res://scenes/ui/fighter_card.tscn")
 const INK := Color(0.1, 0.12, 0.16, 1)
@@ -33,6 +37,9 @@ var _fullscreen_button: Button
 var _home_screen_tip: Label
 ## Phone layout (DeviceProfile.compact_ui), sized for a 960x540 logical viewport.
 var _compact := false
+var _online := false
+var _local_slot := -1
+var _two_devices_button: Button
 
 
 func _ready() -> void:
@@ -43,16 +50,37 @@ func _ready() -> void:
 	if player_one_index == player_two_index:
 		player_two_index = (player_one_index + 1) % MatchSetup.ROSTER.size()
 	_compact = DeviceProfile.compact_ui()
+	_online = MatchSetup.online and Net.session().is_connected_to_peer()
+	MatchSetup.online = _online
+	if _online:
+		_local_slot = Net.session().local_slot()
+		_active_slot = _local_slot
+		player_one_is_ai = false
+		player_two_is_ai = false
+		Net.session().peer_disconnected.connect(_on_peer_left)
 	for path in MatchSetup.ROSTER:
 		var data := load(path) as CharacterData
 		if data != null:
 			_characters.append(data)
 	_build()
 	_refresh()
+	if _online:
+		_send_pick()
 
 
 func assign_roster_index(index: int) -> void:
 	if index < 0 or index >= _characters.size():
+		return
+	if _online:
+		# Your own slot only, and not the fighter the other player already has.
+		if index == (player_two_index if _local_slot == 0 else player_one_index):
+			return
+		if _local_slot == 0:
+			player_one_index = index
+		else:
+			player_two_index = index
+		_send_pick()
+		_refresh()
 		return
 	var picks: Array[int] = [player_one_index, player_two_index]
 	var other: int = 1 - _active_slot
@@ -66,11 +94,15 @@ func assign_roster_index(index: int) -> void:
 
 
 func set_active_slot(slot: int) -> void:
+	if _online:
+		return
 	_active_slot = clampi(slot, 0, 1)
 	_refresh()
 
 
 func set_player_ai(slot: int, ai: bool) -> void:
+	if _online:
+		return
 	if slot == 0:
 		player_one_is_ai = ai
 	else:
@@ -89,40 +121,74 @@ func commit_selection() -> void:
 
 
 func _draw() -> void:
-	if size.x < 2.0 or size.y < 2.0:
-		return
-	draw_rect(Rect2(Vector2.ZERO, size), Color(0.51, 0.8, 0.98))
-	draw_circle(Vector2(size.x * 0.86, 74), 54, Color(1, 0.95, 0.7, 0.45))
-	draw_circle(Vector2(size.x * 0.86, 74), 40, Color(1, 0.88, 0.38))
-	_cloud(Vector2(size.x * 0.16, 92), 1.0)
-	_cloud(Vector2(size.x * 0.4, 58), 0.72)
-	_cloud(Vector2(size.x * 0.62, 108), 0.84)
-	var ground_y := size.y - 72.0
-	draw_colored_polygon(PackedVector2Array([
-		Vector2(0, ground_y),
-		Vector2(size.x * 0.16, ground_y - 34),
-		Vector2(size.x * 0.34, ground_y),
-	]), Color(0.36, 0.76, 0.4))
-	draw_colored_polygon(PackedVector2Array([
-		Vector2(size.x * 0.7, ground_y),
-		Vector2(size.x * 0.84, ground_y - 26),
-		Vector2(size.x, ground_y),
-	]), Color(0.36, 0.76, 0.4))
-	draw_rect(Rect2(0, ground_y, size.x, size.y - ground_y), Color(0.28, 0.66, 0.33))
-	draw_rect(Rect2(0, ground_y, size.x, 10), Color(0.18, 0.48, 0.24))
-
-
-func _cloud(at: Vector2, scale: float) -> void:
-	var color := Color(1, 1, 1, 0.94)
-	draw_circle(at, 24 * scale, color)
-	draw_circle(at + Vector2(26 * scale, 6 * scale), 18 * scale, color)
-	draw_circle(at + Vector2(-22 * scale, 8 * scale), 15 * scale, color)
+	CartoonStyle.draw_backdrop(self, size)
 
 
 func _process(_delta: float) -> void:
 	# Entering or leaving full screen (e.g. the back gesture) shows or hides the button.
 	if _fullscreen_button != null:
 		_fullscreen_button.visible = DeviceProfile.can_offer_fullscreen()
+	if _online:
+		_read_network()
+
+
+# --- Online (two devices) -----------------------------------------------------------
+
+func is_online() -> bool:
+	return _online
+
+
+func _send_pick() -> void:
+	Net.session().send({"t": "pick", "slot": _local_slot, "index": player_one_index if _local_slot == 0 else player_two_index})
+
+
+## Takes this screen's messages in order. Anything else is left over from a finished
+## duel and dropped; "start" ends reading so the duel's messages wait for the arena.
+func _read_network() -> void:
+	while Net.session().has_message():
+		var msg: Dictionary = Net.session().take_message()
+		match str(msg.get("t", "")):
+			"pick":
+				var slot := int(msg.get("slot", -1))
+				var index := clampi(int(msg.get("index", 0)), 0, _characters.size() - 1)
+				if slot == 1 - _local_slot:
+					if slot == 0:
+						player_one_index = index
+					else:
+						player_two_index = index
+					_refresh()
+			"start":
+				_begin_online_match(msg)
+				return
+
+
+func _begin_online_match(msg: Dictionary) -> void:
+	MatchSetup.player_one_index = int(msg["p1"])
+	MatchSetup.player_two_index = int(msg["p2"])
+	MatchSetup.player_one_is_ai = false
+	MatchSetup.player_two_is_ai = false
+	MatchSetup.online = true
+	MatchSetup.terrain_seed = int(msg["terrain"])
+	MatchSetup.rng_seed = int(msg["rng"])
+	MatchSetup.apply_on_start = true
+	_online = false
+	get_tree().change_scene_to_file(MatchSetup.ARENA_SCENE)
+
+
+func _on_two_devices_pressed() -> void:
+	if _online:
+		Net.session().leave()
+		MatchSetup.online = false
+		get_tree().reload_current_scene()
+	else:
+		get_tree().change_scene_to_file(MatchSetup.LOBBY_SCENE)
+
+
+func _on_peer_left() -> void:
+	_online = false
+	MatchSetup.online = false
+	var notice := NoticeOverlay.show_notice(self, "The other player left the game.", "OK")
+	notice.confirmed.connect(get_tree().reload_current_scene)
 
 
 func _build() -> void:
@@ -160,6 +226,8 @@ func _build() -> void:
 	if not _compact:
 		var subtitle := Label.new()
 		subtitle.text = "Pick two fighters. %s once the duel starts." % ("Drag your finger to aim" if DeviceProfile.touch else "Click and drag to aim")
+		if _online:
+			subtitle.text = "Playing on two devices: pick your fighter, then the host starts the duel."
 		subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		CartoonStyle.style_label(subtitle, 16, INK, 4)
 		column.add_child(subtitle)
@@ -194,7 +262,20 @@ func _build() -> void:
 	_fight_button.custom_minimum_size = Vector2(0, 48 if _compact else 58)
 	CartoonStyle.style_button(_fight_button, Color(0.93, 0.28, 0.24), INK, Color.WHITE, 26 if _compact else 28, 18)
 	_fight_button.pressed.connect(_on_fight_pressed)
-	column.add_child(_fight_button)
+	_fight_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+
+	_two_devices_button = Button.new()
+	_two_devices_button.text = "LEAVE" if _online else "TWO DEVICES"
+	_two_devices_button.custom_minimum_size = Vector2(190 if _compact else 240, 0)
+	CartoonStyle.style_button(_two_devices_button, Color(0.22, 0.48, 0.95), INK, Color.WHITE, 18 if _compact else 20, 18)
+	_two_devices_button.pressed.connect(_on_two_devices_pressed)
+
+	var bottom := HBoxContainer.new()
+	bottom.add_theme_constant_override("separation", 10)
+	bottom.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bottom.add_child(_two_devices_button)
+	bottom.add_child(_fight_button)
+	column.add_child(bottom)
 	_build_device_corner()
 
 
@@ -318,6 +399,9 @@ func _refresh() -> void:
 	_fill_slot(1, _p2_button, _p2_name, _p2_detail, _p2_human, _p2_cpu, player_two_index, player_two_is_ai)
 	if _fight_button != null:
 		_fight_button.disabled = player_one_index == player_two_index
+		if _online and _local_slot != 0:
+			_fight_button.text = "WAITING FOR HOST TO START"
+			_fight_button.disabled = true
 
 
 func _fill_slot(slot: int, header: Button, name_label: Label, detail: Label, human: Button, cpu: Button, index: int, ai: bool) -> void:
@@ -327,7 +411,11 @@ func _fill_slot(slot: int, header: Button, name_label: Label, detail: Label, hum
 	var picking := _active_slot == slot
 	var accent := P1_COLOR if slot == 0 else P2_COLOR
 	var picking_suffix := "  |  PICKING" if picking else ""
+	if _online:
+		picking_suffix = "  |  YOU" if slot == _local_slot else "  |  OTHER DEVICE"
 	header.text = "PLAYER %d%s" % [slot + 1, picking_suffix]
+	human.visible = not _online
+	cpu.visible = not _online
 	CartoonStyle.style_button(header, accent if picking else Color(0.94, 0.95, 0.98), accent, Color.WHITE if picking else INK, 16, 12)
 	name_label.text = data.display_name
 	var weapon_line := ""
@@ -344,5 +432,13 @@ func _fill_slot(slot: int, header: Button, name_label: Label, detail: Label, hum
 
 
 func _on_fight_pressed() -> void:
+	if _online:
+		# The host starts the duel for both devices, with the shared seeds.
+		if _local_slot != 0 or player_one_index == player_two_index:
+			return
+		var msg := {"t": "start", "p1": player_one_index, "p2": player_two_index, "terrain": randi() % 1000000, "rng": 1 + randi() % 1000000}
+		Net.session().send(msg)
+		_begin_online_match(msg)
+		return
 	commit_selection()
 	get_tree().change_scene_to_file(MatchSetup.ARENA_SCENE)

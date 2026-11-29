@@ -35,6 +35,9 @@ var weapon: WeaponData
 ## a `random_color` weapon rolls a fresh hue on every launch.
 var primary_color: Color = Color.WHITE
 var accent_color: Color = Color.WHITE
+## Online lockstep: flight_time never advances past this. The watching device raises it
+## as the thrower's device reports progress, so a mid-air tap replays at the same moment.
+var time_limit: float = INF
 var shooter: Fighter
 var special: WeaponSpecial
 var velocity: Vector2 = Vector2.ZERO
@@ -214,7 +217,9 @@ func _process(delta: float) -> void:
 func _physics_process(delta: float) -> void:
 	if _resolved or weapon == null:
 		return
-	var remaining: float = delta
+	var remaining: float = minf(delta, time_limit - flight_time)
+	if remaining <= 0.0:
+		return
 	if scheduled_special_time >= 0.0 and not special_used:
 		var lead: float = scheduled_special_time - flight_time
 		if lead <= remaining:
