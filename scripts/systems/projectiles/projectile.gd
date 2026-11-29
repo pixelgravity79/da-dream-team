@@ -31,7 +31,7 @@ const MAX_QUERY_RESULTS: int = 16
 @export var spin_scale: float = 1.0
 
 var weapon: WeaponData
-## This throw's colors (art, trail, bursts). They copy the weapon's, except that
+## This throw's colors (art and bursts). They copy the weapon's, except that
 ## a `random_color` weapon rolls a fresh hue on every launch.
 var primary_color: Color = Color.WHITE
 var accent_color: Color = Color.WHITE
@@ -66,7 +66,6 @@ const MIN_HUE_STEP: float = 0.18
 static var _last_hue: float = randf()
 var _visual: WeaponArt
 var _colors_weapon: WeaponData
-@onready var _trail := get_node_or_null("Trail") as Line2D
 
 
 func _ready() -> void:
@@ -228,10 +227,6 @@ func _physics_process(delta: float) -> void:
 			if _resolved:
 				return
 	_advance(remaining)
-	if _trail != null:
-		_trail.add_point(_trail.to_local(global_position))
-		if _trail.get_point_count() > 9:
-			_trail.remove_point(0)
 
 
 ## Moves the projectile for `duration` seconds. Returns true if an impact interrupted it.
@@ -379,8 +374,3 @@ func _apply_weapon_visuals() -> void:
 		_visual.weapon = weapon
 		_visual.primary_color = primary_color
 		_visual.accent_color = accent_color
-	if _trail != null:
-		_trail.clear_points()
-		_trail.add_point(_trail.to_local(global_position))
-		_trail.width = 4.0 if is_fragment else 8.0
-		_trail.default_color = Color(accent_color, 0.62)
