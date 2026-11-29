@@ -1,4 +1,4 @@
-[gd_scene load_steps=17 format=3]
+[gd_scene load_steps=18 format=3]
 
 [ext_resource type="Script" path="res://scripts/main/arena.gd" id="1"]
 [ext_resource type="PackedScene" path="res://scenes/fighters/fighter.tscn" id="2"]
@@ -15,6 +15,7 @@
 [ext_resource type="Script" path="res://scripts/fx/arena_scenery.gd" id="12"]
 [ext_resource type="Script" path="res://scripts/fx/cloud_drift.gd" id="13"]
 [ext_resource type="Script" path="res://scripts/fx/arena_sfx.gd" id="14"]
+[ext_resource type="Script" path="res://scripts/fx/wind_streaks.gd" id="15"]
 
 [sub_resource type="Gradient" id="SkyGradient"]
 colors = PackedColorArray(0.40, 0.73, 0.89, 1, 1, 0.91, 0.73, 1)
@@ -111,6 +112,12 @@ script = ExtResource("7")
 turn_manager = NodePath("../TurnManager")
 player_one = NodePath("../PlayerOne")
 player_two = NodePath("../PlayerTwo")
+
+[node name="WindLayer" type="CanvasLayer" parent="."]
+
+[node name="WindStreaks" type="Node2D" parent="WindLayer" node_paths=PackedStringArray("wind_system")]
+script = ExtResource("15")
+wind_system = NodePath("../../TurnManager/WindSystem")
 
 [node name="HUD" type="CanvasLayer" parent="."]
 

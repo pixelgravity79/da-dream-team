@@ -150,6 +150,8 @@ func _refresh_hint() -> void:
 			_hint_label.text = "Keep dragging to set power"
 		return
 	_hint_label.text = _aim_prompt()
+	if turn_manager.wind_system != null and turn_manager.wind_system.level != 0:
+		_hint_label.text = "Dots don't include the wind: aim into it!"
 
 
 func _full_top() -> float:

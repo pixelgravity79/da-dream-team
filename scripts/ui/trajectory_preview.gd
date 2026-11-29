@@ -2,7 +2,8 @@ class_name TrajectoryPreview
 extends Node2D
 ## Dotted flight preview for the current aim.
 ##
-## Samples TurnManager.get_preview_path so the dots use the same ballistics as a real shot.
+## Samples TurnManager.get_preview_path so the dots use the same ballistics as a real shot,
+## but in calm air: the wind is left out, so players have to aim into it themselves.
 ## The aim pointer is the fighter's own weapon, held out along the aim; it sits farther
 ## from the hand at higher power. A `random_color` weapon cycles hues while aiming.
 
@@ -44,7 +45,7 @@ func refresh() -> void:
 	var aiming := turn_manager != null and turn_manager.state == TurnManager.State.AIMING and turn_manager.current_fighter != null
 	visible = aiming
 	if aiming:
-		_path = _clip_to_ground(turn_manager.get_preview_path(_duration(), 1.0 / 18.0))
+		_path = _clip_to_ground(turn_manager.get_preview_path(_duration(), 1.0 / 18.0, false))
 		_update_marker()
 		queue_redraw()
 
@@ -102,7 +103,12 @@ func _update_marker() -> void:
 func point_count() -> int:
 	if turn_manager == null or turn_manager.current_fighter == null:
 		return 0
-	return turn_manager.get_preview_path(_duration(), 1.0 / 18.0).size()
+	return turn_manager.get_preview_path(_duration(), 1.0 / 18.0, false).size()
+
+
+## The dots drawn this frame (world positions), after clipping at the ground.
+func get_dots() -> PackedVector2Array:
+	return _path
 
 
 func _draw() -> void:
@@ -131,7 +137,7 @@ func _duration() -> float:
 	var fighter := turn_manager.current_fighter
 	var weapon := fighter.get_weapon()
 	var velocity := Ballistics.launch_velocity(turn_manager.aim_angle, turn_manager.aim_power, weapon)
-	var acceleration := Ballistics.get_weapon_acceleration(weapon, turn_manager.get_wind())
+	var acceleration := Ballistics.get_weapon_acceleration(weapon, 0.0)
 	var apex := Ballistics.get_apex_time(velocity, acceleration)
 	if apex <= 0.0:
 		return 0.75

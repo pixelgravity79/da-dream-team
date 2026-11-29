@@ -180,3 +180,10 @@ Before this pass, a fighter who went first could knock the other out in two thro
 
 - Every fighter now deals about 20 damage per turn and needs about 6.4 of its own turns to win.
 - `ShockwaveBounceSpecial` now only splashes fighters in its own physics world. The report runs several arenas at once, and they were splashing each other. In the real game there is only one arena, so players never saw this.
+
+## Wind that matters (Claude Code)
+
+- The wind always pushed throws: at level 10 (160 px/s²) a typical throw lands about 220 px off. But the aim dots included the wind, so following them cancelled it out and players never felt it.
+- The dots now show the calm-air path: `TurnManager.get_preview_path(..., include_wind = false)` from `TrajectoryPreview`. Players have to aim into the wind themselves. While it's windy, the aim hint says "Dots don't include the wind: aim into it!".
+- `WindStreaks` (`WindLayer` CanvasLayer in the arena) blows white streaks across the screen. There are none when calm, and more and faster ones as the wind strengthens. It uses its own RNG, so cosmetic randomness stays in sync online.
+- The CPU already solves for the wind, with misjudgement at lower difficulties, so its play and the balance report are unchanged.
