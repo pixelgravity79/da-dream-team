@@ -312,7 +312,12 @@ func _check_hud_and_aim() -> void:
 	var windy := _turn_manager.get_preview_path(3.0, 1.0 / 18.0, true)
 	# The final dot may be the ground-contact point; compare the last regular sample.
 	var last := mini(dots.size() - 1, calm.size()) - 1
-	_check(last > 4 and dots[last].distance_to(calm[last]) < 0.5 and dots[last].distance_to(windy[last]) > 30.0, "the aim dots ignore the wind (strong wind moves the real path %.0f px)" % dots[last].distance_to(windy[last]))
+	_check(last > 4 and dots[last].distance_to(calm[last]) < 0.5 and dots[last].distance_to(windy[last]) > 5.0, "the aim dots ignore the wind (strong wind moves the real path %.0f px by the last dot)" % dots[last].distance_to(windy[last]))
+	# Only the rising part of the arc is shown: the last dot is still climbing.
+	var top := dots[0]
+	for dot in dots:
+		top = dot if dot.y < top.y else top
+	_check(dots[dots.size() - 1] == top, "the dots stop before the top of the arc, so the landing stays hidden")
 	# ...but the wind still blows the drawn dots around, more at the far end.
 	preview.set("_time", 0.0)
 	var blown_a := preview.get_drawn_dots()
