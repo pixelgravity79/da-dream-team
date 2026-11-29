@@ -141,6 +141,7 @@ The game opens on `scenes/main/character_select.tscn`. That screen stages a `Mat
   - After that the two browsers talk directly over one negotiated, reliable, ordered data channel, and the signalling socket is closed.
   - Messages are Dictionaries sent with `var_to_bytes`, so floats arrive exactly. They wait in an inbox: the select screen takes `pick`/`start`, and the arena's `NetMatch` takes the duel messages.
   - `?signal=ws://host:port` points the game at another PeerJS server (used to test with a local copy).
+  - The public server only relays handshake messages in the official PeerJS client's shape, and drops the sender otherwise. OFFER and ANSWER use `{sdp: {type, sdp}, type: "data", connectionId, ...}`; OFFER also needs `label`, `reliable`, `serialization` and `browser`. CANDIDATE uses `{candidate: {candidate, sdpMid, sdpMLineIndex}, type: "data", connectionId}`. A local `peer` server does not check this, so test against 0.peerjs.com too.
 - **Sync (`scripts/net/net_match.gd`).** Both devices simulate the whole match from the same seeds, so only the player on turn sends moves:
   - `aim` (live, about 15/s), `fire`, and `tap` at the thrower's exact `flight_time`, which the receiver replays with `schedule_special`.
   - `clock`, the thrower's flight progress. The replay's projectiles are capped by `Projectile.time_limit`, so they never run ahead.
@@ -150,4 +151,4 @@ The game opens on `scenes/main/character_select.tscn`. That screen stages a `Mat
   - A dropped connection shows "The other player left the game." That takes about 7 s when a tab is closed abruptly, and is immediate with LEAVE, which sends `bye`.
 - **Tests.**
   - `tests/net_test.gd` runs a host arena and a guest arena in separate SubViewports, so each has its own physics world, joined by `LoopbackLink` with 8 frames of delay. Over four turns with mid-air specials, both devices must log identical wind, specials, impacts (to 4 decimals) and hits, with no HP corrections. Then a guest-requested rematch must give both the same new hills and wind.
-  - The real flow (lobby, WebRTC, select, two turns, leaving) was checked in two Chromium browsers (desktop host and Pixel 7 guest) against a local copy of the PeerJS server software. The cloud test environment can't open WebSockets to 0.peerjs.com.
+  - The real flow (lobby, WebRTC, select, two turns, leaving) was checked in two Chromium browsers (desktop host and Pixel 7 guest), both against a local copy of the PeerJS server software and through the public 0.peerjs.com.

@@ -18,6 +18,10 @@ signal peer_disconnected
 enum Role { NONE, HOST, GUEST }
 enum Status { IDLE, REGISTERING, WAITING, CONNECTING, CONNECTED, FAILED }
 
+## Handshake messages use the official PeerJS client's shape, which the public server
+## checks before relaying (it drops the sender otherwise):
+##   OFFER/ANSWER  {sdp: {type, sdp}, type: "data", connectionId, ...}
+##   CANDIDATE     {candidate: {candidate, sdpMid, sdpMLineIndex}, type: "data", connectionId}
 ## The public PeerJS signalling server. A page URL like `?signal=ws://localhost:9000`
 ## points the game at another PeerJS server instead (used to test with a local copy).
 const DEFAULT_SIGNAL_SERVER := "wss://0.peerjs.com:443"
@@ -45,6 +49,8 @@ var _rtc: WebRTCPeerConnection
 var _channel: WebRTCDataChannel
 var _remote_described := false
 var _pending_candidates: Array[Dictionary] = []
+## PeerJS connection id for this handshake: made by the guest, echoed by the host.
+var _connection_id := ""
 var _heartbeat := 0.0
 var _connect_time := 0.0
 var _inbox: Array[Dictionary] = []
@@ -137,6 +143,7 @@ func _teardown() -> void:
 	_channel = null
 	_rtc = null
 	_peer_id = ""
+	_connection_id = ""
 	_remote_described = false
 	_pending_candidates.clear()
 	_inbox.clear()
@@ -240,15 +247,16 @@ func _on_signal(msg: Dictionary) -> void:
 		"OFFER":
 			if role == Role.HOST and _rtc == null:
 				_peer_id = src
+				_connection_id = str(payload.get("connectionId", "dc_" + _random_token(10)))
 				_set_status(Status.CONNECTING, "Connecting...")
 				_connect_time = 0.0
 				if _make_rtc():
-					_rtc.set_remote_description("offer", str(payload.get("sdp", "")))
+					_rtc.set_remote_description("offer", _sdp_of(payload))
 					_remote_described = true
 					_flush_candidates()
 		"ANSWER":
 			if role == Role.GUEST and _rtc != null and src == _peer_id:
-				_rtc.set_remote_description("answer", str(payload.get("sdp", "")))
+				_rtc.set_remote_description("answer", _sdp_of(payload))
 				_remote_described = true
 				_flush_candidates()
 		"CANDIDATE":
@@ -260,6 +268,7 @@ func _on_signal(msg: Dictionary) -> void:
 func _start_guest_connection() -> void:
 	_set_status(Status.CONNECTING, "Connecting to game %s..." % code)
 	_connect_time = 0.0
+	_connection_id = "dc_" + _random_token(10)
 	if _make_rtc():
 		_rtc.create_offer()
 
@@ -281,18 +290,36 @@ func _make_rtc() -> bool:
 
 func _on_session_description(type: String, sdp: String) -> void:
 	_rtc.set_local_description(type, sdp)
-	_signal_send(type.to_upper(), {"type": type, "sdp": sdp})
+	var payload := {"sdp": {"type": type, "sdp": sdp}, "type": "data", "connectionId": _connection_id}
+	if type == "offer":
+		payload.merge({"label": _connection_id, "reliable": true, "serialization": "binary", "browser": "godot"})
+	_signal_send(type.to_upper(), payload)
 
 
 func _on_ice_candidate(media: String, index: int, candidate: String) -> void:
-	_signal_send("CANDIDATE", {"media": media, "index": index, "name": candidate})
+	_signal_send("CANDIDATE", {
+		"candidate": {"candidate": candidate, "sdpMid": media, "sdpMLineIndex": index},
+		"type": "data",
+		"connectionId": _connection_id,
+	})
+
+
+## The SDP text of an OFFER/ANSWER payload (official nested shape, or a plain string).
+static func _sdp_of(payload: Dictionary) -> String:
+	var sdp: Variant = payload.get("sdp", "")
+	if sdp is Dictionary:
+		return str((sdp as Dictionary).get("sdp", ""))
+	return str(sdp)
 
 
 func _flush_candidates() -> void:
 	if _rtc == null or not _remote_described:
 		return
-	for candidate: Dictionary in _pending_candidates:
-		_rtc.add_ice_candidate(str(candidate.get("media", "")), int(candidate.get("index", 0)), str(candidate.get("name", "")))
+	for payload: Dictionary in _pending_candidates:
+		var candidate: Variant = payload.get("candidate", {})
+		if candidate is Dictionary:
+			var c := candidate as Dictionary
+			_rtc.add_ice_candidate(str(c.get("sdpMid", "")), int(c.get("sdpMLineIndex", 0)), str(c.get("candidate", "")))
 	_pending_candidates.clear()
 
 
