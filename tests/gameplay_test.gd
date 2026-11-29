@@ -313,11 +313,22 @@ func _check_hud_and_aim() -> void:
 	# The final dot may be the ground-contact point; compare the last regular sample.
 	var last := mini(dots.size() - 1, calm.size()) - 1
 	_check(last > 4 and dots[last].distance_to(calm[last]) < 0.5 and dots[last].distance_to(windy[last]) > 30.0, "the aim dots ignore the wind (strong wind moves the real path %.0f px)" % dots[last].distance_to(windy[last]))
+	# ...but the wind still blows the drawn dots around, more at the far end.
+	preview.set("_time", 0.0)
+	var blown_a := preview.get_drawn_dots()
+	preview.set("_time", 0.35)
+	var blown_b := preview.get_drawn_dots()
+	var far := blown_a.size() - 2
+	_check(far > 4 and blown_a[far].distance_to(dots[far]) > 10.0 and blown_a[far].distance_to(blown_b[far]) > 2.0, "strong wind blows the dots around (far dot moved %.0f px)" % blown_a[far].distance_to(dots[far]))
+	_check(blown_a[1].distance_to(dots[1]) < blown_a[far].distance_to(dots[far]), "dots near the thrower move less than far ones")
 	var hint := _arena.get_node("HUD/AimHud").get("_hint_label") as Label
 	_arena.get_node("HUD/AimHud").call("_refresh_hint")
 	_check(hint.text.contains("wind"), "the aim hint warns that the dots leave out the wind")
 	var streaks := _arena.get_node("WindLayer/WindStreaks") as WindStreaks
 	_check(streaks != null and streaks.wind_system == _turn_manager.wind_system, "wind streaks follow the arena's wind")
+	_turn_manager.wind_system.set_level(0)
+	preview.refresh()
+	_check(preview.get_drawn_dots() == preview.get_dots(), "in calm air the dots hold still")
 	_turn_manager.wind_system.set_level(wind_level)
 	var name_label := _arena.get_node("PlayerOne/UI/NameLabel") as Label
 	_check(name_label.mouse_filter == Control.MOUSE_FILTER_IGNORE, "fighter nameplates ignore the pointer")
