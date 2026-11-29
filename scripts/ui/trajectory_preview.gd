@@ -14,6 +14,11 @@ const MARKER_REACH := 72.0
 const MARKER_SCALE := 1.2
 ## Hue cycles per second for random-color weapons ("slot machine" shimmer).
 const HUE_CYCLE_SPEED := 0.6
+## In wind the dots flutter: blown downwind and bobbing, rippling along the path. The
+## furthest dot moves up to this many px at full wind. Drawing only; the shot is unchanged.
+const WIND_FLUTTER_PX := 48.0
+## How fast the flutter ripples (radians per second).
+const FLUTTER_SPEED := 5.0
 
 @export var turn_manager: TurnManager
 
@@ -111,6 +116,29 @@ func get_dots() -> PackedVector2Array:
 	return _path
 
 
+## Where each dot is drawn right now: the calm-air path plus the wind's flutter.
+func get_drawn_dots() -> PackedVector2Array:
+	var drawn := _path.duplicate()
+	var count := point_count()
+	for i in drawn.size():
+		drawn[i] += dot_offset(i, count)
+	return drawn
+
+
+## The wind's push on dot `index` of `count`: downwind by up to WIND_FLUTTER_PX (more
+## for stronger wind and for dots further along), pulsing, with a small up-down bob.
+func dot_offset(index: int, count: int) -> Vector2:
+	var wind := turn_manager.wind_system if turn_manager != null else null
+	if wind == null or wind.level == 0:
+		return Vector2.ZERO
+	var fraction := absf(float(wind.level)) / float(maxi(wind.levels, 1))
+	var along := pow(float(index) / float(maxi(count - 1, 1)), 1.2)
+	var reach := WIND_FLUTTER_PX * fraction * along
+	var push := 0.55 + 0.45 * sin(_time * FLUTTER_SPEED - float(index) * 0.6)
+	var bob := 0.25 * sin(_time * FLUTTER_SPEED * 1.7 + float(index) * 1.1)
+	return Vector2(signf(wind.strength) * reach * push, reach * bob)
+
+
 func _draw() -> void:
 	if turn_manager == null or turn_manager.current_fighter == null:
 		return
@@ -128,7 +156,7 @@ func _draw() -> void:
 	for i in range(1, _path.size()):
 		var fade := 1.0 - float(i) / float(maxi(count - 1, 1))
 		var radius := lerpf(7.0, 3.2, float(i) / float(maxi(count - 1, 1)))
-		var point := to_local(_path[i])
+		var point := to_local(_path[i] + dot_offset(i, count))
 		draw_circle(point, radius + 2.2, Color(0.05, 0.07, 0.1, 0.72 * fade))
 		draw_circle(point, radius, Color(fill, 0.95 * fade))
 
