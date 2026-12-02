@@ -26,8 +26,8 @@ signal special_activated(fighter: Fighter, projectile: Projectile, special_type:
 signal shockwave_triggered(center: Vector2, radius: float)
 signal fighter_hit(target: Fighter, attacker: Fighter, damage: float, zone: String)
 signal fighter_defeated(fighter: Fighter)
-## Once a shot is over, each fighter it hit is shoved to `to_x` (see Knockback);
-## `falls` means they go over a cliff edge there.
+## Once a shot is over, each fighter it hit is thrown (see Knockback) and comes to rest
+## at `to_x`; `falls` means they went into the chasm instead.
 signal fighter_knocked_back(fighter: Fighter, to_x: float, falls: bool)
 ## A fighter went over a cliff edge. They come back on their spot and lose
 ## Knockback.FALL_DAMAGE (reported through fighter_hit, attacker null, zone "fall").
@@ -91,7 +91,8 @@ var _last_aim: Dictionary = {}
 ## Online lockstep limit for projectiles of a network-controlled shot (see set_network_flight_limit).
 var _network_time_limit: float = INF
 var _default_ai_profile: AIProfile
-## This shot's knockback so far: Fighter -> {"push": px, "away": direction of the blow}.
+## This shot's blows so far: Fighter -> {"impulse": Σ damage × blow direction,
+## "damage": total, "spin": rad/s}.
 var _pushes: Dictionary = {}
 
 
@@ -408,32 +409,35 @@ func _update_flight() -> void:
 		_enter_resolving()
 
 
-## The shot is over: shove every fighter it hit (all at once, from where they stood).
+## The shot is over: throw every fighter it hit (all worked out from where everyone
+## stood, so the order does not matter).
 func _enter_resolving() -> void:
 	_change_state(State.RESOLVING)
+	var wind := Knockback.WIND_ACCEL * (wind_system.get_normalized() if wind_system != null else 0.0)
 	var plans: Array[Array] = []
 	for target: Fighter in _pushes:
 		if not is_instance_valid(target):
 			continue
 		var entry: Dictionary = _pushes[target]
-		var push: float = entry["push"]
-		if target.is_defeated():
-			push = Knockback.knockout_push(push, entry["away"])
+		var impulse: Vector2 = entry["impulse"]
+		var knockout := target.is_defeated()
+		var velocity := Knockback.launch_velocity(impulse, entry["damage"])
 		var others: Array[float] = []
 		for other: Fighter in fighters:
 			if other != target and is_instance_valid(other):
 				others.append(other.position.x)
 		var limit := Knockback.limits(target.home_position.x, target.position.x, others)
-		plans.append([target, Knockback.plan(terrain_surface, target.position.x, push, limit.x, limit.y)])
+		if knockout:
+			velocity = Knockback.knockout_velocity(velocity, signf(impulse.x))
+			limit = Vector2(maxf(limit.x, target.position.x - Knockback.KO_MAX_DISTANCE), minf(limit.y, target.position.x + Knockback.KO_MAX_DISTANCE))
+		var flight := Knockback.simulate(terrain_surface, target.position, velocity, wind, limit.x, limit.y)
+		plans.append([target, flight, entry["spin"], knockout])
 	_pushes.clear()
 	for item: Array in plans:
 		var target: Fighter = item[0]
-		var plan: Dictionary = item[1]
-		if target.is_defeated():
-			target.launch_knockout(plan["x"], plan["falls"], terrain_surface)
-		else:
-			target.knock_back(plan["x"], plan["falls"], terrain_surface)
-		fighter_knocked_back.emit(target, plan["x"], plan["falls"])
+		var flight: Dictionary = item[1]
+		target.start_knockback(flight, item[2], item[3], terrain_surface)
+		fighter_knocked_back.emit(target, flight["x"], flight["falls"])
 
 
 ## True when no fighter is still tumbling, falling or coming back.
@@ -582,22 +586,24 @@ func _on_projectile_fighter_hit(projectile: Projectile, target: Fighter, zone: S
 	fighter_hit.emit(target, projectile.shooter, damage, zone)
 
 
-## Adds this hit's shove: away from the blow, plus the wind (see Knockback).
+## Adds this hit's blow: its direction is the throw's own travel (or, for splash, away
+## from the burst), weighted by the damage. See Knockback.launch_velocity.
 func _record_push(projectile: Projectile, target: Fighter, zone: String, damage: float) -> void:
 	if not is_instance_valid(target) or damage <= 0.0:
 		return
-	var away := 0.0
+	var blow := projectile.velocity
 	if zone == DamageCalculator.ZONE_SPLASH:
-		away = signf(target.global_position.x - projectile.global_position.x)
-	else:
-		away = signf(projectile.velocity.x)
-	if away == 0.0 and is_instance_valid(projectile.shooter) and projectile.shooter != target:
-		away = signf(target.global_position.x - projectile.shooter.global_position.x)
-	if away == 0.0:
-		away = -1.0 if target.facing_right else 1.0
-	var wind := wind_system.get_normalized() if wind_system != null else 0.0
-	var entry: Dictionary = _pushes.get(target, {"push": 0.0, "away": away})
-	entry["push"] = float(entry["push"]) + Knockback.push_for_hit(damage, away, wind)
+		blow = target.get_hit_zone_global_position(DamageCalculator.ZONE_TORSO) - projectile.global_position
+	if blow.length() < 0.001 and is_instance_valid(projectile.shooter) and projectile.shooter != target:
+		blow = Vector2(target.global_position.x - projectile.shooter.global_position.x, 0.0)
+	if blow.length() < 0.001:
+		blow = Vector2(-1.0 if target.facing_right else 1.0, 0.0)
+	var direction := blow.normalized()
+	var entry: Dictionary = _pushes.get(target, {"impulse": Vector2.ZERO, "damage": 0.0, "spin": 0.0})
+	entry["impulse"] = (entry["impulse"] as Vector2) + direction * damage
+	entry["damage"] = float(entry["damage"]) + damage
+	var side := signf(direction.x) if direction.x != 0.0 else (-1.0 if target.facing_right else 1.0)
+	entry["spin"] = clampf(float(entry["spin"]) + Knockback.spin_for(zone, damage, side), -Knockback.MAX_SPIN, Knockback.MAX_SPIN)
 	_pushes[target] = entry
 
 

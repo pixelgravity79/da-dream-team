@@ -1,8 +1,8 @@
 extends Node
 ## Arena sound effects, synthesized at startup (no audio files): a whoosh when a weapon
 ## is thrown, a zap for specials, a thump for body hits, a higher "bonk" for headshots,
-## a dull thud when a throw lands on the ground, a short fanfare when a match ends, and a
-## falling whistle when someone is knocked off a cliff.
+## a dull thud when a throw lands on the ground or a knocked-back fighter hits the dirt, a
+## short fanfare when a match ends, and a falling whistle when someone is knocked off a cliff.
 
 enum Cue { THROW, SPECIAL, HIT, HEAD, GROUND, WIN, FALL }
 const RATE := 22050
@@ -32,6 +32,7 @@ func _ready() -> void:
 	turn_manager.projectile_impacted.connect(_on_impact)
 	turn_manager.match_over.connect(_on_match_over)
 	turn_manager.fighter_fell.connect(_on_fell)
+	turn_manager.match_started.connect(_on_match_started)
 
 
 func _on_throw(_fighter: Fighter, _shot: Projectile) -> void:
@@ -49,6 +50,7 @@ func _on_hit(_target: Fighter, _attacker: Fighter, damage: float, zone: String) 
 
 func _on_impact(_shot: Projectile, hit: ProjectileHit) -> void:
 	if hit != null and hit.is_terrain_hit():
+		voices[Cue.GROUND].volume_db = -10.0
 		voices[Cue.GROUND].play()
 
 
@@ -58,6 +60,19 @@ func _on_match_over(_winner: Fighter) -> void:
 
 func _on_fell(_fighter: Fighter) -> void:
 	voices[Cue.FALL].play()
+
+
+func _on_match_started(roster: Array) -> void:
+	for fighter: Fighter in roster:
+		if not fighter.landed.is_connected(_on_landed):
+			fighter.landed.connect(_on_landed)
+
+
+## A body hitting the ground: louder the harder they came down.
+func _on_landed(_fighter: Fighter, speed: float) -> void:
+	var voice := voices[Cue.GROUND]
+	voice.volume_db = lerpf(-18.0, -6.0, clampf(speed / 900.0, 0.0, 1.0))
+	voice.play()
 
 
 ## One cue as 16-bit mono PCM.

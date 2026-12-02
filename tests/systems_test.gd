@@ -223,32 +223,59 @@ func _test_specials() -> void:
 
 
 func _test_knockback() -> void:
-	# The blow alone pushes away from it; the wind pushes harder, along with it.
-	_check_near(Knockback.push_for_hit(26.0, 1.0, 0.0), 26.0 * Knockback.HIT_PUSH, "a hit with no wind pushes the target away from the blow")
-	_check(Knockback.push_for_hit(26.0, 1.0, 0.6) > Knockback.push_for_hit(26.0, 1.0, 0.0), "wind blowing the same way pushes them farther")
-	_check(Knockback.push_for_hit(26.0, 1.0, -1.0) < 0.0, "a strong wind the other way tumbles them back toward the blow")
-	_check(Knockback.push_for_hit(39.0, 1.0, 0.0) > Knockback.push_for_hit(26.0, 1.0, 0.0), "harder hits push farther")
-	_check(Knockback.push_for_hit(0.0, 1.0, 1.0) == 0.0, "no damage, no push")
-	_check(Knockback.knockout_push(-30.0, -1.0) <= -Knockback.KO_MIN_LAUNCH and Knockback.knockout_push(0.0, 1.0) >= Knockback.KO_MIN_LAUNCH, "a knockout launches them far, the same way")
-	_check(Knockback.knockout_push(500.0, 1.0) == Knockback.KO_MAX_LAUNCH, "but never so far the winner screen loses them")
+	# The launch: along the blow, popping up; steep blows from above pop less.
+	var flat := Knockback.launch_velocity(Vector2(26.0, 0.0), 26.0)
+	_check_near(flat.x, 26.0 * Knockback.HIT_SPEED, "a hit launches the target along the blow")
+	_check(flat.y < 0.0, "and pops them up off their feet")
+	var steep := Knockback.launch_velocity(Vector2(0.45, 0.89) * 26.0, 26.0)
+	_check(steep.y > flat.y and steep.x < flat.x, "a lob coming down steeply drives them low and pushes less sideways")
+	var hard := Knockback.launch_velocity(Vector2(40.0, 0.0), 40.0)
+	_check(hard.x > flat.x and hard.y < flat.y, "harder hits throw them faster and higher")
+	_check(Knockback.launch_velocity(Vector2.ZERO, 0.0) == Vector2.ZERO, "no damage, no throw")
+	_check(Knockback.spin_for("head", 30.0, 1.0) > Knockback.spin_for("torso", 30.0, 1.0) and Knockback.spin_for("torso", 30.0, 1.0) > 0.0, "head hits snap the body round hardest, the way the blow went")
+	_check(Knockback.spin_for("limb", 30.0, 1.0) < 0.0, "leg hits sweep the feet out, turning the body the other way")
+	var ko := Knockback.knockout_velocity(flat, 1.0)
+	_check(ko.x >= Knockback.KO_MIN_SPEED and ko.y < flat.y and Knockback.knockout_velocity(Vector2(0.0, -200.0), -1.0).x < 0.0, "a knockout launches them faster and higher, the same way")
 
 	var ground := TerrainGenerator.generate(42, FIGHTER_X.x, FIGHTER_X.y)
-	var home := FIGHTER_X.x
-	var limit := Knockback.limits(home, home, [FIGHTER_X.y] as Array[float])
-	var back := Knockback.plan(ground, home, -60.0, limit.x, limit.y)
-	_check(not back["falls"] and is_equal_approx(back["x"], home - 60.0), "pushed back up their cliff, they stop where the push ends")
-	var over := Knockback.plan(ground, home, 400.0, limit.x, limit.y)
-	var edge: float = over["x"]
-	var below := TerrainGenerator.surface_y(ground, edge + Knockback.PROBE_STEP) - TerrainGenerator.surface_y(ground, home)
-	_check(over["falls"] and edge > home + 40.0 and below > Knockback.FALL_DROP, "pushed toward the chasm, they go over the cliff edge (at x %.0f)" % edge)
-	var short := Knockback.plan(ground, home, edge - home - 20.0, limit.x, limit.y)
-	_check(not short["falls"], "a push that stops before the edge keeps them on the cliff")
-	var far := Knockback.plan(ground, home, -1000.0, limit.x, limit.y)
-	_check(is_equal_approx(far["x"], home - Knockback.MAX_FROM_HOME), "they can't be pushed more than %d px from their spot" % Knockback.MAX_FROM_HOME)
-	var flat := TerrainGenerator.flat()
+	var home := Vector2(FIGHTER_X.y, TerrainGenerator.surface_y(ground, FIGHTER_X.y))
+	var limit := Knockback.limits(home.x, home.x, [FIGHTER_X.x] as Array[float])
+	var calm := Knockback.simulate(ground, home, flat, 0.0, limit.x, limit.y)
+	var path: PackedVector2Array = calm["path"]
+	var rest := path[path.size() - 1]
+	_check(calm == Knockback.simulate(ground, home, flat, 0.0, limit.x, limit.y), "the same blow always takes exactly the same path (online play relies on it)")
+	_check(not calm["falls"] and rest.x > home.x and is_equal_approx(rest.y, TerrainGenerator.surface_y(ground, rest.x)), "knocked back, they come to rest farther back, on the ground (%+.0f px)" % (rest.x - home.x))
+	var highest := INF
+	for point in path:
+		highest = minf(highest, point.y)
+	_check(highest < home.y - 10.0 and (calm["landings"] as Array).size() >= 1 and (calm["grounded"] as PackedByteArray)[path.size() - 1] == 1, "they fly up (%.0f px), land, and skid to a stop" % (home.y - highest))
+	var along := Knockback.simulate(ground, home, flat, Knockback.WIND_ACCEL, limit.x, limit.y)
+	var against := Knockback.simulate(ground, home, flat, -0.5 * Knockback.WIND_ACCEL, limit.x, limit.y)
+	_check(along["x"] > calm["x"] + 20.0, "wind behind the blow carries them farther (%+.0f px)" % (along["x"] - home.x))
+	_check(against["x"] < home.x, "a strong wind against the blow blows them back the other way, toward the chasm (%s)" % ("over the edge" if against["falls"] else "%+.0f px" % (against["x"] - home.x)))
+	var big := Knockback.simulate(ground, home, ko, 0.0, limit.x, limit.y)
+	var bounced := false
+	for touchdown: Dictionary in big["landings"]:
+		bounced = bounced or touchdown["speed"] > Knockback.BOUNCE_SPEED
+	_check(bounced and (big["landings"] as Array).size() >= 2, "a hard landing bounces before they settle")
+	var far := Knockback.simulate(ground, home, Vector2(4000.0, -300.0), 0.0, limit.x, limit.y)
+	_check(far["x"] <= home.x + Knockback.MAX_FROM_HOME + 0.01, "they can't be thrown more than %d px from their spot" % Knockback.MAX_FROM_HOME)
+
+	# The left fighter, thrown toward the chasm.
+	var left := Vector2(FIGHTER_X.x, TerrainGenerator.surface_y(ground, FIGHTER_X.x))
+	var left_limit := Knockback.limits(left.x, left.x, [FIGHTER_X.y] as Array[float])
+	var over := Knockback.simulate(ground, left, Vector2(420.0, -250.0), 0.0, left_limit.x, left_limit.y)
+	var over_path: PackedVector2Array = over["path"]
+	_check(over["falls"] and int(over["fall_index"]) > 0 and over_path[over_path.size() - 1].y > left.y + 600.0, "thrown toward the chasm, they fly off the edge and drop deep into it")
+	var gentle := Knockback.simulate(ground, left, Vector2(60.0, -200.0), 0.0, left_limit.x, left_limit.y)
+	_check(not gentle["falls"], "a small knock toward the edge leaves them on the cliff")
+	var slide := Knockback.simulate(ground, left, Vector2(700.0, 0.0), 0.0, left_limit.x, left_limit.y)
+	_check(slide["falls"], "skidding fast enough, they slide right off the edge")
+
+	var level := TerrainGenerator.flat()
 	var crowd := Knockback.limits(400.0, 400.0, [800.0] as Array[float])
-	var toward := Knockback.plan(flat, 400.0, 300.0, crowd.x, crowd.y)
-	_check(not toward["falls"] and is_equal_approx(toward["x"], 800.0 - Knockback.MIN_SEPARATION), "on level ground they are never pushed into each other")
+	var toward := Knockback.simulate(level, Vector2(400.0, TerrainGenerator.BASE_Y), Vector2(900.0, -300.0), 0.0, crowd.x, crowd.y)
+	_check(not toward["falls"] and toward["x"] <= 800.0 - Knockback.MIN_SEPARATION + 0.01, "on level ground they are never thrown into each other")
 
 
 func _test_terrain() -> void:
