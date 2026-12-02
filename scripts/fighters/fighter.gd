@@ -7,24 +7,36 @@ signal defeated(fighter: Fighter)
 signal fell_off(fighter: Fighter)
 ## Back on their starting spot after a fall (TurnManager then takes the fall damage).
 signal returned(fighter: Fighter)
+## Touched down during a knockback, or landed back on their spot after a fall.
+## `speed` is how fast they were coming down (px/s).
+signal landed(fighter: Fighter, speed: float)
 
 ## Every fighter joins this group (splash damage and lookups use it).
 const GROUP := &"fighters"
 
-## Knockback movement (see Knockback for where a hit sends a fighter).
-enum Motion { NONE, TUMBLE, FALL, RETURN, LAUNCH }
-## Tumbling speed along the ground (px/s), and the shortest push that rolls them over.
-const TUMBLE_SPEED := 380.0
-const ROLL_DISTANCE := 50.0
-## The drop into the chasm, and the drop from the sky back onto their spot (s, px).
-const FALL_TIME := 1.0
-const FALL_GRAVITY := 2000.0
+## Knockback playback: Knockback.simulate works out the path, the fighter shows it.
+enum Motion { NONE, KNOCKBACK, GET_UP, RETURN }
+## Lying flat, the middle of the body sits this high off the ground (px).
+const LYING_HEIGHT := 18.0
+## Touching down tipped over further than this (rad), they land lying down; otherwise
+## they land on their feet, squashing with the impact.
+const LIE_ANGLE := 1.0
+## Getting back up after lying down, or steadying after a skid on their feet (s).
+const GET_UP_TIME := 0.5
+const STEADY_TIME := 0.2
+## Spin fades in the air (per second); each touchdown keeps this share of it.
+const SPIN_DRAG := 0.6
+const TOUCHDOWN_SPIN_KEEP := 0.45
+## A fall fades out between these depths below the edge (px).
+const FALL_FADE_START := 220.0
+const FALL_FADE_END := 620.0
+## The drop from the sky back onto their spot after a fall (s, px).
 const RETURN_TIME := 0.6
 const RETURN_HEIGHT := 560.0
-## A knockout's flight (s, px).
-const LAUNCH_TIME := 0.95
-const LAUNCH_HEIGHT := 130.0
-## Where the knockout pose ends up (see _process).
+## Skidding faster than this (px/s) kicks up dust every SKID_DUST_INTERVAL s.
+const SKID_DUST_SPEED := 90.0
+const SKID_DUST_INTERVAL := 0.07
+## Where the ordinary knockout pose ends up (see _process).
 const KO_OFFSET := 18.0
 
 @export var character_data: CharacterData
@@ -51,15 +63,27 @@ var _recoil_time := 0.0
 var _ko_time := 0.0
 var _motion := Motion.NONE
 var _motion_time := 0.0
-var _motion_duration := 1.0
-var _motion_from := 0.0
-var _motion_to := 0.0
-var _motion_falls := false
-var _motion_roll := false
-## +1 when pushed right, -1 when pushed left.
-var _motion_spin := 1.0
-var _fall_start_rotation := 0.0
-## The ground being walked on (empty: keep the current height).
+## The knockback being played back (see Knockback.simulate) and its touchdowns by step.
+var _flight: Dictionary = {}
+var _touchdowns: Dictionary = {}
+var _last_step := -1
+var _knockout := false
+## Body angle (rad, + = clockwise) and spin (rad/s) while being thrown about.
+var _angle := 0.0
+var _spin := 0.0
+var _angle_target := 0.0
+var _lying := false
+var _get_up_from := 0.0
+var _get_up_time := 0.0
+## Where the knockback started, and where the fighter's spot stays while the picture
+## falls into the chasm (at the edge, at cliff-top height).
+var _flight_start := Vector2.ZERO
+var _fall_anchor := Vector2.ZERO
+var _skid_timer := 0.0
+## 0..1 landing squash, easing back out.
+var _squash := 0.0
+## A knockout that ended lying down from a launch keeps that pose.
+var _ko_keeps_pose := false
 var _surface := PackedVector2Array()
 
 @onready var visuals: FighterArt = $Visuals
@@ -113,6 +137,9 @@ func apply_character_data(data: CharacterData) -> void:
 	_ko_time = 0.0
 	_idle_phase = fposmod(position.x, TAU)
 	_motion = Motion.NONE
+	_squash = 0.0
+	_lying = false
+	_ko_keeps_pose = false
 	_reset_visuals()
 	visuals.arm_angle = _aim_pose
 	name_label.text = data.display_name
@@ -165,29 +192,42 @@ func is_defeated() -> bool:
 func place_at_home(surface: PackedVector2Array) -> void:
 	_surface = surface
 	_motion = Motion.NONE
+	_squash = 0.0
+	_ko_keeps_pose = false
 	_set_ground_x(spawn_x)
 	home_position = position
 	_reset_visuals()
 
 
-## Tumbles along the ground to `to_x` and stays there. With `falls`, `to_x` is a cliff
-## edge: they go over it (fell_off), drop into the chasm, and land back on their spot
-## from the sky (returned).
-func knock_back(to_x: float, falls: bool, surface: PackedVector2Array) -> void:
+## Plays back a knockback from Knockback.simulate: flying, bouncing and skidding along
+## flight["path"] while the body turns with `spin` (rad/s). Lying down at the end, they
+## get back up; a `knockout` stays down. Over an edge (flight["falls"]) the picture drops
+## into the chasm (fell_off) and, unless knocked out, they land back on their spot from
+## the sky (returned).
+func start_knockback(flight: Dictionary, spin: float, knockout: bool, surface: PackedVector2Array) -> void:
 	_surface = surface
-	var distance := absf(to_x - position.x)
-	_begin_motion(Motion.TUMBLE, clampf(0.22 + distance / TUMBLE_SPEED, 0.3, 0.75), to_x, falls)
-	_motion_roll = distance >= ROLL_DISTANCE or falls
+	_flight = flight
+	_flight_start = position
+	_knockout = knockout
+	_touchdowns.clear()
+	for touchdown: Dictionary in flight["landings"]:
+		_touchdowns[int(touchdown["index"])] = float(touchdown["speed"])
+	_last_step = -1
+	_angle = 0.0
+	_spin = spin
+	_angle_target = 0.0
+	_lying = false
+	_squash = 0.0
+	_skid_timer = 0.0
+	_ko_keeps_pose = false
+	_recoil_time = 0.0
+	_ko_time = 0.0
+	_motion = Motion.KNOCKBACK
+	_motion_time = 0.0
 
 
-## A knockout: flies in an arc to `to_x` and lands lying down, or goes over the edge
-## into the chasm when `falls` (and does not come back).
-func launch_knockout(to_x: float, falls: bool, surface: PackedVector2Array) -> void:
-	_surface = surface
-	_begin_motion(Motion.LAUNCH, LAUNCH_TIME, to_x, falls)
-
-
-## False while tumbling, falling or coming back (TurnManager waits for this).
+## False while being thrown about, getting up, falling or coming back (TurnManager
+## waits for this).
 func is_settled() -> bool:
 	return _motion == Motion.NONE
 
@@ -196,85 +236,147 @@ func get_motion() -> Motion:
 	return _motion
 
 
-func _begin_motion(kind: Motion, duration: float, to_x: float, falls: bool) -> void:
-	_motion = kind
-	_motion_time = 0.0
-	_motion_duration = duration
-	_motion_from = position.x
-	_motion_to = to_x
-	_motion_falls = falls
-	if absf(to_x - position.x) > 0.5:
-		_motion_spin = signf(to_x - position.x)
-	else:
-		_motion_spin = -1.0 if facing_right else 1.0
-	_recoil_time = 0.0
-	_ko_time = 0.0
+## True while lying on the ground during a knockback (or knocked out lying down).
+func is_lying() -> bool:
+	return _lying
 
 
 func _update_motion(delta: float) -> void:
 	_motion_time += delta
-	var t := clampf(_motion_time / _motion_duration, 0.0, 1.0)
 	match _motion:
-		Motion.TUMBLE:
-			_set_ground_x(lerpf(_motion_from, _motion_to, 1.0 - pow(1.0 - t, 2.0)))
-			var hop := sin(PI * t) * minf(26.0, absf(_motion_to - _motion_from) * 0.3 + 6.0)
-			var turn := _motion_spin * TAU * smoothstep(0.0, 1.0, t) if _motion_roll else _motion_spin * 0.35 * sin(PI * t)
-			_pose_about_torso(turn, Vector2(0.0, -hop))
+		Motion.KNOCKBACK:
+			_play_flight(delta)
+		Motion.GET_UP:
+			var t := clampf(_motion_time / _get_up_time, 0.0, 1.0)
+			_angle = lerpf(_get_up_from, 0.0, smoothstep(0.0, 1.0, t))
+			_squash = move_toward(_squash, 0.0, delta * 4.0)
+			_pose_body(_angle, Vector2(0.0, -sin(PI * t) * (8.0 if _lying else 0.0)))
 			if t >= 1.0:
-				_set_ground_x(_motion_to)
-				if _motion_falls:
-					_begin_fall()
-				else:
-					_finish_motion()
-		Motion.LAUNCH:
-			_set_ground_x(lerpf(_motion_from, _motion_to, t))
-			var facing := 1.0 if facing_right else -1.0
-			var lying := -facing * PI * 0.5
-			var turn := lerpf(0.0, lying + _motion_spin * TAU, t)
-			var arc := 4.0 * LAUNCH_HEIGHT * t * (1.0 - t)
-			# Spin about the middle in the air, settle onto the knockout pose on landing.
-			var torso := Vector2(0.0, torso_hitbox.position.y)
-			var airborne := torso - torso.rotated(turn)
-			visuals.rotation = turn
-			visuals.position = airborne.lerp(Vector2(-facing * KO_OFFSET, 0.0), t) + Vector2(0.0, -arc)
-			if t >= 1.0:
-				_set_ground_x(_motion_to)
-				if _motion_falls:
-					_begin_fall()
-				else:
-					_ko_time = 1.0
-					_motion = Motion.NONE
-		Motion.FALL:
-			var seconds := _motion_time
-			visuals.rotation = _fall_start_rotation + _motion_spin * TAU * 0.9 * t
-			visuals.position = Vector2(_motion_spin * 110.0 * seconds, 0.5 * FALL_GRAVITY * seconds * seconds)
-			visuals.modulate.a = 1.0 - smoothstep(0.55, 1.0, t)
-			if t >= 1.0:
-				if is_defeated():
-					# A knockout over the edge stays gone.
-					_motion = Motion.NONE
-					_ko_time = 1.0
-				else:
-					_set_ground_x(spawn_x)
-					_reset_visuals()
-					# The nameplate comes back when they land, not while they drop in.
-					_set_nameplate_visible(false)
-					_begin_motion(Motion.RETURN, RETURN_TIME, spawn_x, false)
+				_lying = false
+				_finish_motion()
 		Motion.RETURN:
-			visuals.rotation = 0.0
-			visuals.position = Vector2(0.0, -RETURN_HEIGHT * (1.0 - t * t))
+			var t := clampf(_motion_time / RETURN_TIME, 0.0, 1.0)
+			_pose_body(0.0, Vector2(0.0, -RETURN_HEIGHT * (1.0 - t * t)))
 			if t >= 1.0:
 				_finish_motion()
+				_touch_down(RETURN_HEIGHT * 2.0 / RETURN_TIME, false)
 				returned.emit(self)
 
 
-func _begin_fall() -> void:
-	_fall_start_rotation = visuals.rotation
-	_motion = Motion.FALL
+func _play_flight(delta: float) -> void:
+	var path: PackedVector2Array = _flight["path"]
+	var grounded: PackedByteArray = _flight["grounded"]
+	var fall_step: int = _flight["fall_index"]
+	var last := path.size() - 1
+	var steps := _motion_time / Knockback.DT
+	var step := mini(int(steps), last)
+	var point := path[step]
+	if step < last:
+		point = point.lerp(path[step + 1], steps - float(step))
+	# Touchdowns and the drop over the edge, for every step passed since the last frame.
+	for k in range(_last_step + 1, step + 1):
+		if _touchdowns.has(k):
+			_touch_down(_touchdowns[k], true)
+		if k == fall_step:
+			_fall_anchor = Vector2(position.x, minf(position.y, _flight_start.y))
+			_set_nameplate_visible(false)
+			fell_off.emit(self)
+	_last_step = step
+	var speed_x := 0.0
+	if step < last:
+		speed_x = (path[step + 1].x - path[step].x) / Knockback.DT
+	if grounded[step] == 1:
+		# On the ground: lying flat, or on their feet leaning into the skid.
+		var target := _angle_target if _lying else clampf(speed_x / 700.0, -0.35, 0.35)
+		_angle = lerpf(_angle, target, 1.0 - exp(-14.0 * delta))
+		_skid(delta, absf(speed_x))
+	else:
+		_spin *= exp(-SPIN_DRAG * delta)
+		_angle += _spin * delta
+	_squash = move_toward(_squash, 0.0, delta * 4.0)
+	# The fighter's spot follows the body, except over the chasm: there it stays at
+	# cliff-top height (and, once they are falling, at the edge) so the camera stays up,
+	# and only the picture drops, fading into the mist.
+	var spot := point
+	if _surface.size() >= 2 and TerrainGenerator.surface_y(_surface, point.x) > _flight_start.y + Knockback.FALL_DROP:
+		spot.y = minf(point.y, _flight_start.y)
+	if fall_step >= 0 and step >= fall_step:
+		spot = _fall_anchor
+		visuals.modulate.a = 1.0 - smoothstep(FALL_FADE_START, FALL_FADE_END, point.y - _fall_anchor.y)
+	position = spot
+	_pose_body(_angle, point - spot)
+	if steps >= float(last):
+		_end_flight()
+
+
+func _end_flight() -> void:
+	if _flight["falls"]:
+		if _knockout:
+			# Knocked out over the edge: gone for good.
+			visuals.modulate.a = 0.0
+			_ko_keeps_pose = true
+			_motion = Motion.NONE
+			return
+		_set_ground_x(spawn_x)
+		_reset_visuals()
+		# The nameplate comes back when they land, not while they drop in.
+		_set_nameplate_visible(false)
+		_lying = false
+		_motion = Motion.RETURN
+		_motion_time = 0.0
+		return
+	var path: PackedVector2Array = _flight["path"]
+	position = path[path.size() - 1]
+	if _knockout:
+		_motion = Motion.NONE
+		if _lying:
+			_angle = _angle_target
+			_pose_body(_angle, Vector2.ZERO)
+			_ko_keeps_pose = true
+		else:
+			# Still on their feet: the ordinary knockout fall-over plays from here.
+			_reset_visuals()
+		return
+	_get_up_from = _angle
+	_get_up_time = GET_UP_TIME if _lying else STEADY_TIME
+	_motion = Motion.GET_UP
 	_motion_time = 0.0
-	_motion_duration = FALL_TIME
-	_set_nameplate_visible(false)
-	fell_off.emit(self)
+
+
+## A touchdown at `speed` (px/s, downward): lying down if they came in tipped over (when
+## `can_lie`), otherwise a squash on their feet. Dust either way.
+func _touch_down(speed: float, can_lie: bool) -> void:
+	var tipped := wrapf(_angle, -PI, PI)
+	_angle = tipped
+	_lying = can_lie and absf(tipped) > LIE_ANGLE
+	if _lying:
+		_angle_target = signf(tipped) * PI * 0.5
+	else:
+		_angle_target = 0.0
+		_squash = clampf(speed / 700.0, 0.25, 1.0)
+	_spin *= TOUCHDOWN_SPIN_KEEP
+	_spawn_dust(clampf(speed / 500.0, 0.6, 1.6))
+	landed.emit(self, speed)
+
+
+func _skid(delta: float, speed: float) -> void:
+	if speed < SKID_DUST_SPEED:
+		return
+	_skid_timer -= delta
+	if _skid_timer <= 0.0:
+		_skid_timer = SKID_DUST_INTERVAL
+		_spawn_dust(clampf(speed / 400.0, 0.35, 0.8))
+
+
+func _spawn_dust(intensity: float) -> void:
+	var parent := get_parent()
+	if parent == null:
+		return
+	var puff := DustPuff.new()
+	puff.z_index = 6
+	puff.launch(Vector2.UP, intensity)
+	parent.add_child(puff)
+	puff.global_position = global_position
 
 
 func _finish_motion() -> void:
@@ -282,11 +384,19 @@ func _finish_motion() -> void:
 	_reset_visuals()
 
 
-## Rotates the art by `turn` about the middle of the body (not the feet), plus `offset`.
-func _pose_about_torso(turn: float, offset: Vector2) -> void:
-	var torso := Vector2(0.0, torso_hitbox.position.y)
-	visuals.rotation = turn
-	visuals.position = torso - torso.rotated(turn) + offset
+## Tilts the art by `angle` about the middle of the body, letting that middle sink
+## toward LYING_HEIGHT as the body tips over, then adds `offset` and the landing squash.
+func _pose_body(angle: float, offset: Vector2) -> void:
+	var middle := Vector2(0.0, torso_hitbox.position.y)
+	var height := lerpf(-middle.y, LYING_HEIGHT, absf(sin(angle)))
+	visuals.rotation = angle
+	visuals.position = Vector2(0.0, -height) - middle.rotated(angle) + offset
+	_apply_squash()
+
+
+func _apply_squash() -> void:
+	var facing := 1.0 if facing_right else -1.0
+	visuals.scale = Vector2(facing * (1.0 + 0.1 * _squash), 1.0 - 0.18 * _squash)
 
 
 ## Moves to `x`, standing on the ground there.
@@ -301,6 +411,7 @@ func _reset_visuals() -> void:
 	visuals.position = Vector2.ZERO
 	visuals.rotation = 0.0
 	visuals.modulate = Color.WHITE
+	_apply_squash()
 	_set_nameplate_visible(true)
 
 
@@ -356,6 +467,8 @@ func _process(delta: float) -> void:
 		return
 	var facing := 1.0 if facing_right else -1.0
 	if is_defeated():
+		if _ko_keeps_pose:
+			return
 		_ko_time = minf(1.0, _ko_time + delta / 0.55)
 		var fall := smoothstep(0.0, 1.0, _ko_time)
 		visuals.rotation = -facing * fall * PI * 0.5
@@ -364,6 +477,9 @@ func _process(delta: float) -> void:
 	_idle_phase = fmod(_idle_phase + 2.8 * delta, TAU)
 	_recoil_time = maxf(0.0, _recoil_time - delta)
 	_throw_time = maxf(0.0, _throw_time - delta)
+	if _squash > 0.0:
+		_squash = move_toward(_squash, 0.0, delta * 4.0)
+		_apply_squash()
 	var recoil := sin(PI * _recoil_time / 0.24)
 	var release := sin(PI * _throw_time / 0.34)
 	visuals.arm_angle = _aim_pose + release * 0.85

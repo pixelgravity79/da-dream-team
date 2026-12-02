@@ -27,6 +27,13 @@ var _kb_falls: int = 0
 var _kb_fell_popup: bool = false
 var _kb_fall_hits: Array[String] = []
 var _kb_settled_at_match_over: bool = false
+## What the fighter being thrown did on screen: highest point off the ground, deepest
+## drop of the picture, how far the fighter's own spot sank, and touchdowns.
+var _kb_watch: Fighter
+var _kb_peak: float = 0.0
+var _kb_drop: float = 0.0
+var _kb_spot_sank: float = 0.0
+var _kb_touchdowns: int = 0
 
 
 func _initialize() -> void:
@@ -369,23 +376,35 @@ func _start_knockback_arena() -> void:
 		if zone == DamageCalculator.ZONE_FALL:
 			_kb_fall_hits.append("%s %d %s" % [target.name, roundi(damage), "nobody" if attacker == null else attacker.name]))
 	_kb_turns.match_over.connect(func(_w: Fighter) -> void: _kb_settled_at_match_over = _kb_turns.fighters_settled())
+	for path in ["PlayerOne", "PlayerTwo"]:
+		(_kb_arena.get_node(path) as Fighter).landed.connect(func(f: Fighter, _speed: float) -> void:
+			if f == _kb_watch:
+				_kb_touchdowns += 1)
 
 
-## A hit as TurnManager sees one: `damage` to the torso from a throw moving along
-## `travel_x`, with the wind at `wind_level`. The shot is then over (RESOLVING).
+## A hit as TurnManager sees one: `damage` to the torso from a throw coming down along
+## (`travel_x`, 300), with the wind at `wind_level`. The shot is then over (RESOLVING).
+## _kb_expect is the same throw worked out with Knockback directly.
 func _kb_hit(attacker: Fighter, target: Fighter, damage: float, travel_x: float, wind_level: int) -> void:
 	_kb_turns.wind_system.set_level(wind_level)
 	var shot := (load("res://scenes/projectiles/projectile.tscn") as PackedScene).instantiate() as Projectile
-	shot.velocity = Vector2(travel_x, -40.0)
+	shot.velocity = Vector2(travel_x, 300.0)
 	shot.shooter = attacker
 	var dealt := target.apply_damage(damage, DamageCalculator.ZONE_TORSO)
-	var away := signf(travel_x)
-	var push := Knockback.push_for_hit(dealt, away, _kb_turns.wind_system.get_normalized())
-	if target.is_defeated():
-		push = Knockback.knockout_push(push, away)
+	var direction := shot.velocity.normalized()
+	var velocity := Knockback.launch_velocity(direction * dealt, dealt)
 	var limit := Knockback.limits(target.home_position.x, target.position.x, [attacker.position.x] as Array[float])
-	_kb_expect = Knockback.plan(_kb_turns.terrain_surface, target.position.x, push, limit.x, limit.y)
-	_kb_expect["from"] = target.position.x
+	if target.is_defeated():
+		velocity = Knockback.knockout_velocity(velocity, signf(direction.x))
+		limit = Vector2(maxf(limit.x, target.position.x - Knockback.KO_MAX_DISTANCE), minf(limit.y, target.position.x + Knockback.KO_MAX_DISTANCE))
+	var wind := Knockback.WIND_ACCEL * _kb_turns.wind_system.get_normalized()
+	_kb_expect = Knockback.simulate(_kb_turns.terrain_surface, target.position, velocity, wind, limit.x, limit.y)
+	_kb_expect["from"] = target.position
+	_kb_watch = target
+	_kb_peak = 0.0
+	_kb_drop = 0.0
+	_kb_spot_sank = 0.0
+	_kb_touchdowns = 0
 	_kb_turns._on_projectile_fighter_hit(shot, target, DamageCalculator.ZONE_TORSO, dealt)
 	shot.free()
 	_kb_turns._enter_resolving()
@@ -397,36 +416,44 @@ func _knockback_step() -> bool:
 	var two := _kb_arena.get_node("PlayerTwo") as Fighter
 	var surface: PackedVector2Array = _kb_turns.terrain_surface
 	var aiming := _kb_turns.is_accepting_aim()
+	if _kb_watch != null and not _kb_watch.is_settled():
+		var feet := _kb_watch.position
+		_kb_peak = maxf(_kb_peak, TerrainGenerator.surface_y(surface, feet.x) - feet.y)
+		_kb_drop = maxf(_kb_drop, _kb_watch.visuals.position.y)
+		_kb_spot_sank = maxf(_kb_spot_sank, feet.y - (_kb_expect["from"] as Vector2).y)
 	match _kb_step:
 		0:
 			if not aiming:
 				return false
 			# Turn 1: Player One hits Player Two in calm air.
 			_kb_hit(one, two, 26.0, 500.0, 0)
-			_check(two.get_motion() == Fighter.Motion.TUMBLE and not _kb_turns.fighters_settled(), "a hit sends the target tumbling once the shot is over")
+			_check(two.get_motion() == Fighter.Motion.KNOCKBACK and not _kb_turns.fighters_settled(), "a hit throws the target once the shot is over")
 		1:
 			if not aiming:
 				return false
-			_check_near(two.position.x, _kb_expect["from"] + 26.0 * Knockback.HIT_PUSH, "with no wind, the hit pushed them straight back, away from the blow", 0.01)
-			_check(is_equal_approx(two.position.y, TerrainGenerator.surface_y(surface, two.position.x)) and two.is_settled(), "they stay where they stopped, standing on the ground, when the next turn starts")
+			_check(two.position == (_kb_expect["path"] as PackedVector2Array)[-1] and two.position.x > _kb_expect["from"].x + 5.0, "with no wind, the hit knocked them back, away from the blow, exactly along the simulated path (%+.0f px)" % (two.position.x - _kb_expect["from"].x))
+			_check(_kb_peak > 5.0 and _kb_touchdowns >= 1, "they flew up off the ground (%.0f px) and came down again (%d touchdowns)" % [_kb_peak, _kb_touchdowns])
+			_check(is_equal_approx(two.position.y, TerrainGenerator.surface_y(surface, two.position.x)) and two.is_settled() and is_equal_approx(two.visuals.rotation, 0.0), "they got back up and stay where they stopped when the next turn starts")
 			var cam := _kb_arena.get_node("Camera2D") as FollowCamera
 			var shown := cam.get_viewport_rect().size.x / (cam.overview_fit_zoom() * cam.zoom_scale())
 			_check(shown >= absf(one.position.x - two.position.x) + cam.frame_margin - 0.01, "the camera zooms out to keep both fighters in view as they get pushed apart")
 			# Turn 2: Player Two hits Player One while a full wind blows toward One's chasm.
-			_kb_hit(two, one, 20.0, -500.0, 10)
+			_kb_hit(two, one, 12.0, -500.0, 10)
 		2:
 			if not aiming:
 				return false
-			_check(not _kb_expect["falls"] and one.position.x > _kb_expect["from"] + 1.0, "a strong wind toward the chasm tumbled them toward their cliff edge, against the blow")
-			_check_near(one.position.x, _kb_expect["x"], "they stop exactly where the knockback plan says", 0.01)
+			_check(not _kb_expect["falls"] and one.position.x > _kb_expect["from"].x + 5.0, "a strong wind toward the chasm blew them toward their cliff edge, against the blow (%+.0f px)" % (one.position.x - _kb_expect["from"].x))
+			_check_near(one.position.x, _kb_expect["x"], "they stop exactly where the simulation says", 0.0001)
 			# Turn 3: the same again, harder: over the edge they go.
 			_kb_hit(two, one, 40.0, -500.0, 10)
 			_kb_expect["hp"] = one.current_hp
-			_check(_kb_expect["falls"], "a hard enough push in that wind carries them past the edge")
+			_check(_kb_expect["falls"], "a harder hit in that wind carries them past the edge")
 		3:
 			if not aiming:
 				return false
 			_check(_kb_falls == 1 and _kb_fell_popup, "falling off shows FELL OFF! (and plays the falling whistle)")
+			_check(_kb_drop > 300.0 and _kb_spot_sank < 40.0, "only the picture drops into the chasm (%.0f px), so the camera stays up" % _kb_drop)
+			_check(_kb_touchdowns >= 1, "they land back on their spot from the sky")
 			_check(is_equal_approx(one.position.x, one.spawn_x) and is_equal_approx(one.position.y, TerrainGenerator.surface_y(surface, one.spawn_x)), "after the fall they come back on their starting spot")
 			_check_near(one.current_hp, _kb_expect["hp"] - Knockback.FALL_DAMAGE, "coming back costs %d HP" % int(Knockback.FALL_DAMAGE), 0.01)
 			_check(_kb_fall_hits == ["PlayerOne 20 nobody"], "the fall shows up as a 20 HP hit from nobody (%s)" % [_kb_fall_hits])
@@ -434,19 +461,20 @@ func _knockback_step() -> bool:
 			_check(_kb_waited_for_motion, "the next turn never started while someone was still tumbling or falling")
 			# Turn 4: a knockout in calm air launches them back.
 			_kb_hit(two, one, one.current_hp + 10.0, -500.0, 0)
-			_check(one.is_defeated() and one.get_motion() == Fighter.Motion.LAUNCH, "a knockout launches the loser")
+			_check(one.is_defeated() and one.get_motion() == Fighter.Motion.KNOCKBACK, "a knockout launches the loser")
 		4:
 			if _kb_turns.state != TurnManager.State.MATCH_OVER:
 				return false
 			_check(_kb_settled_at_match_over and not _kb_expect["falls"], "the match ends only after the launched fighter lands")
-			_check(_kb_expect["from"] - one.position.x >= Knockback.KO_MIN_LAUNCH - 0.01, "the knockout sent them flying back %.0f px" % (_kb_expect["from"] - one.position.x))
+			var flown: float = _kb_expect["from"].x - one.position.x
+			_check(flown >= 100.0 and flown <= Knockback.KO_MAX_DISTANCE + 0.01 and _kb_peak > 30.0, "the knockout sent them flying back %.0f px, %.0f px high" % [flown, _kb_peak])
 		5:
-			_check(is_equal_approx(absf(one.visuals.rotation), PI * 0.5), "they land lying down")
+			_check(one.is_lying() and is_equal_approx(absf(one.visuals.rotation), PI * 0.5), "they end up lying flat and stay down")
 			_kb_arena.call("rematch")
 		6:
 			var home := true
 			for fighter: Fighter in [one, two]:
-				home = home and is_equal_approx(fighter.position.x, fighter.spawn_x) and fighter.is_settled() and is_equal_approx(fighter.visuals.modulate.a, 1.0)
+				home = home and is_equal_approx(fighter.position.x, fighter.spawn_x) and fighter.is_settled() and is_equal_approx(fighter.visuals.modulate.a, 1.0) and is_equal_approx(fighter.visuals.rotation, 0.0) and is_equal_approx(absf(fighter.visuals.scale.x), 1.0) and not fighter.is_lying()
 			_check(home and not one.is_defeated(), "a rematch puts both fighters back on their own spots")
 			_kb_arena.queue_free()
 			return true
