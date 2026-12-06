@@ -5,7 +5,7 @@
 [sub_resource type="Resource" id="W"]
 script = ExtResource("2")
 weapon_name = "Mini Clone"
-base_damage = 28.0
+base_damage = 26.0
 gravity_scale = 0.95
 launch_speed_multiplier = 1.05
 spin_speed = 9.0
