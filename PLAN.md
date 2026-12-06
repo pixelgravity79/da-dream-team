@@ -323,3 +323,18 @@ The select screen is laid out like a fighting-game face-off:
   - **Hosting:** a slanted orange panel with the code in four digit tiles. The tiles shimmer until the code arrives, then pop in. A spinner shows next to the status.
   - **Joining:** a slanted blue panel with the four digit tiles (the next one glows and blinks) and a chunky keypad whose keys press down.
   - Sounds come from `UiSfx`, and BACK / CANCEL sit bottom-left.
+
+## Special damage, maps and bot difficulty
+
+- **Specials hit harder.** `WeaponSpecial.activate()` multiplies the throw's `damage_multiplier` by `get_damage_bonus()` before the special runs, so split bolts and shockwave splash inherit the bonus.
+  - Vertical Drop and Dash Boost (the Scientist): ×1.5.
+  - Triple Split and Shockwave Bounce: ×1.3 (the default).
+  - A "POWER +N%" callout appears where the special fires.
+- **Maps (`scripts/fx/map_theme.gd`).** Five looks: Sunny Peaks, Desert Sunset, Frozen Peaks, Moonlit Night and Lava Land.
+  - Each one is a palette for the sky gradient, clouds, peaks, tree line, cliffs and chasm haze, plus a tree style (pine, cactus, snowy pine, dead tree).
+  - Each one also has a sky extra (`scripts/fx/sky_decor.gd`): a setting sun, stars and moon, falling snow, or rising embers.
+  - Only the picture changes; terrain, wind and physics are identical.
+  - `Arena.apply_map_theme()` repaints the scene. Its `map_theme` export, or `MatchSetup.map_theme`, picks the look.
+- **Select screen.** It has a MAP button (cycles the maps, then Random) and a BOTS button (Easy / Normal / Hard). Both are saved on the device in `GameSettings`.
+  - `commit_selection()` resolves Random and stages `MatchSetup.map_theme` and `MatchSetup.ai_difficulty`. The arena calls `TurnManager.set_ai_difficulty()`.
+  - Online, the host's map choice goes in the `start` message, and the guest's MAP button reads "HOST PICKS". BOTS is hidden online.

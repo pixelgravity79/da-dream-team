@@ -37,6 +37,8 @@ var _online := false
 var _local_slot := -1
 var _two_devices_button: Button
 var _blood_button: Button
+var _map_button: Button
+var _bots_button: Button
 
 
 func _ready() -> void:
@@ -118,6 +120,50 @@ func set_player_ai(slot: int, ai: bool) -> void:
 	_refresh()
 
 
+## The next map: each theme in turn, then Random. Online only the host picks.
+func cycle_map() -> void:
+	if _online and _local_slot != 0:
+		return
+	var choice := GameSettings.map_choice()
+	choice = MapTheme.RANDOM if choice == MapTheme.count() - 1 else (0 if choice == MapTheme.RANDOM else choice + 1)
+	GameSettings.set_map_choice(choice)
+	_play(UiSfx.Cue.SWITCH)
+	_refresh_options()
+
+
+## Easy, Normal, Hard, then back to Easy.
+func cycle_difficulty() -> void:
+	GameSettings.set_ai_difficulty((GameSettings.ai_difficulty() + 1) % 3)
+	_play(UiSfx.Cue.SWITCH)
+	_refresh_options()
+
+
+func _refresh_options() -> void:
+	if _map_button == null:
+		return
+	var choice := GameSettings.map_choice()
+	_map_button.text = "MAP: %s" % MapTheme.display_name(choice).to_upper()
+	var map_color := Color(0.55, 0.36, 0.85)
+	if choice != MapTheme.RANDOM:
+		var palette := MapTheme.palette(choice)
+		map_color = (palette["sky_top"] as Color).lerp(palette["top"], 0.35)
+	var guest := _online and _local_slot != 0
+	if guest:
+		_map_button.text = "MAP: HOST PICKS"
+	_map_button.disabled = guest
+	CartoonStyle.style_button(_map_button, map_color, INK, Color.WHITE, 15 if _compact else 17, 18)
+	_map_button.add_theme_color_override("font_outline_color", INK)
+	_map_button.add_theme_constant_override("outline_size", 5)
+	var difficulty := GameSettings.ai_difficulty()
+	_bots_button.text = "BOTS: %s" % ["EASY", "NORMAL", "HARD"][difficulty]
+	var bot_colors := [Color(0.3, 0.75, 0.4), Color(0.95, 0.72, 0.2), Color(0.85, 0.25, 0.3)]
+	CartoonStyle.style_button(_bots_button, bot_colors[difficulty], INK, Color.WHITE, 15 if _compact else 17, 18)
+	_bots_button.add_theme_color_override("font_outline_color", INK)
+	_bots_button.add_theme_constant_override("outline_size", 5)
+	# Bots only play offline.
+	_bots_button.visible = not _online
+
+
 func commit_selection() -> void:
 	if player_one_index == player_two_index:
 		player_two_index = (player_one_index + 1) % MatchSetup.ROSTER.size()
@@ -125,6 +171,8 @@ func commit_selection() -> void:
 	MatchSetup.player_two_index = player_two_index
 	MatchSetup.player_one_is_ai = player_one_is_ai
 	MatchSetup.player_two_is_ai = player_two_is_ai
+	MatchSetup.map_theme = MapTheme.resolve(GameSettings.map_choice())
+	MatchSetup.ai_difficulty = GameSettings.ai_difficulty() as AIProfile.Difficulty
 	MatchSetup.apply_on_start = true
 
 
@@ -186,6 +234,7 @@ func _begin_online_match(msg: Dictionary) -> void:
 	MatchSetup.online = true
 	MatchSetup.terrain_seed = int(msg["terrain"])
 	MatchSetup.rng_seed = int(msg["rng"])
+	MatchSetup.map_theme = clampi(int(msg.get("map", 0)), 0, MapTheme.count() - 1)
 	MatchSetup.apply_on_start = true
 	_online = false
 	_start_splash(_go_to_arena)
@@ -316,15 +365,24 @@ func _build() -> void:
 
 	_two_devices_button = Button.new()
 	_two_devices_button.text = "LEAVE" if _online else "TWO DEVICES"
-	_two_devices_button.custom_minimum_size = Vector2(190 if _compact else 240, 0)
+	_two_devices_button.custom_minimum_size = Vector2(170 if _compact else 220, 0)
 	CartoonStyle.style_button(_two_devices_button, Color(0.22, 0.48, 0.95), INK, Color.WHITE, 18 if _compact else 20, 18)
 	_two_devices_button.pressed.connect(_on_two_devices_pressed)
 
 	var bottom := HBoxContainer.new()
 	bottom.add_theme_constant_override("separation", 10)
 	bottom.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_map_button = Button.new()
+	_map_button.custom_minimum_size = Vector2(210 if _compact else 260, 0)
+	_map_button.pressed.connect(cycle_map)
+	_bots_button = Button.new()
+	_bots_button.custom_minimum_size = Vector2(150 if _compact else 190, 0)
+	_bots_button.pressed.connect(cycle_difficulty)
 	bottom.add_child(_two_devices_button)
+	bottom.add_child(_map_button)
+	bottom.add_child(_bots_button)
 	bottom.add_child(_fight_button)
+	_refresh_options()
 	column.add_child(bottom)
 	_build_device_corner()
 	_build_settings_corner()
@@ -459,7 +517,7 @@ func _on_fight_pressed() -> void:
 		# The host starts the duel for both devices, with the shared seeds.
 		if _local_slot != 0 or player_one_index == player_two_index or _starting:
 			return
-		var msg := {"t": "start", "p1": player_one_index, "p2": player_two_index, "terrain": randi() % 1000000, "rng": 1 + randi() % 1000000}
+		var msg := {"t": "start", "p1": player_one_index, "p2": player_two_index, "terrain": randi() % 1000000, "rng": 1 + randi() % 1000000, "map": MapTheme.resolve(GameSettings.map_choice())}
 		Net.session().send(msg)
 		_begin_online_match(msg)
 		return

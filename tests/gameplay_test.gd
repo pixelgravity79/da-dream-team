@@ -662,6 +662,21 @@ func _check_select_screen() -> void:
 			ratings_ok = ratings_ok and value >= 1.0 and value <= 5.0
 		profiles[str(rating)] = true
 	_check(ratings_ok and profiles.size() == cards.size(), "each fighter has its own health / power / range ratings (1-5)")
+	var saved_map := GameSettings.map_choice()
+	var saved_bots := GameSettings.ai_difficulty()
+	GameSettings.set_map_choice(MapTheme.Id.NIGHT)
+	GameSettings.set_ai_difficulty(0)
+	select.cycle_map()
+	select.cycle_difficulty()
+	select.commit_selection()
+	_check(GameSettings.map_choice() == MapTheme.Id.VOLCANO and MatchSetup.map_theme == MapTheme.Id.VOLCANO, "MAP cycles to the next map and the match uses it")
+	_check(GameSettings.ai_difficulty() == 1 and MatchSetup.ai_difficulty == AIProfile.Difficulty.NORMAL, "BOTS cycles Easy -> Normal")
+	select.cycle_map()
+	select.commit_selection()
+	_check(GameSettings.map_choice() == MapTheme.RANDOM and MatchSetup.map_theme >= 0 and MatchSetup.map_theme < MapTheme.count(), "after the last map comes Random, which picks a real map")
+	GameSettings.set_map_choice(saved_map)
+	GameSettings.set_ai_difficulty(saved_bots)
+	MatchSetup.apply_on_start = false
 	select.call("_on_fight_pressed")
 	_check(_count_type(select, SelectSplash) == 1, "FIGHT! plays the face-off splash before the duel")
 	select.call("_on_fight_pressed")
@@ -692,6 +707,8 @@ func _check_setup_reaches_arena() -> void:
 	MatchSetup.player_two_index = 2
 	MatchSetup.player_one_is_ai = false
 	MatchSetup.player_two_is_ai = true
+	MatchSetup.map_theme = MapTheme.Id.DESERT
+	MatchSetup.ai_difficulty = AIProfile.Difficulty.HARD
 	MatchSetup.apply_on_start = true
 	var scene: PackedScene = load(MatchSetup.ARENA_SCENE)
 	var arena := scene.instantiate()
@@ -702,6 +719,11 @@ func _check_setup_reaches_arena() -> void:
 	_check(second.character_data.display_name == "Beanie Expert", "the arena loads player two's selected fighter")
 	_check(not first.is_ai_controlled and second.is_ai_controlled, "human and CPU flags survive the scene change")
 	_check(not MatchSetup.apply_on_start, "the arena consumes the pending setup")
+	_check(int(arena.get("map_theme")) == MapTheme.Id.DESERT, "the arena loads the picked map")
+	_check((arena.get_node("TurnManager") as TurnManager).default_ai_difficulty == AIProfile.Difficulty.HARD, "CPU fighters use the picked difficulty")
+	var sky := arena.get_node("SkyLayer/Sky") as TextureRect
+	_check((sky.texture as GradientTexture2D).gradient.colors[0] == MapTheme.palette(MapTheme.Id.DESERT)["sky_top"], "the sky takes the map's colours")
+	_check((arena.get_node("Ground/TerrainArt").get("palette") as Dictionary)["rock"] == MapTheme.palette(MapTheme.Id.DESERT)["rock"], "the cliffs take the map's colours")
 	arena.queue_free()
 
 
