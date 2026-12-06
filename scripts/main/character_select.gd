@@ -9,8 +9,8 @@ extends Control
 
 const CARD_SCENE := preload("res://scenes/ui/fighter_card.tscn")
 const INK := Color(0.1, 0.12, 0.16, 1)
-const P1_COLOR := Color(0.95, 0.42, 0.16, 1)
-const P2_COLOR := Color(0.22, 0.48, 0.95, 1)
+const P1_COLOR := FighterShowcase.P1_COLOR
+const P2_COLOR := FighterShowcase.P2_COLOR
 
 var player_one_index: int = 0
 var player_two_index: int = 1
@@ -20,19 +20,15 @@ var player_two_is_ai: bool = true
 var _active_slot: int = 0
 var _characters: Array[CharacterData] = []
 var _cards: Array[FighterCard] = []
-var _p1_name: Label
-var _p2_name: Label
-var _p1_detail: Label
-var _p2_detail: Label
-var _p1_button: Button
-var _p2_button: Button
-var _p1_human: Button
-var _p1_cpu: Button
-var _p2_human: Button
-var _p2_cpu: Button
 var _fight_button: Button
 var _frame: AspectRatioContainer
-var _slot_panels: Array[PanelContainer] = []
+var _showcases: Array[FighterShowcase] = []
+var _vs: VsBadge
+var _sfx: UiSfx
+## The card under the pointer (for the hover tick), and whether the splash is playing.
+var _hovered := -1
+var _starting := false
+var _time := 0.0
 var _fullscreen_button: Button
 var _home_screen_tip: Label
 ## Phone layout (DeviceProfile.compact_ui), sized for a 960x540 logical viewport.
@@ -81,6 +77,7 @@ func assign_roster_index(index: int) -> void:
 		else:
 			player_two_index = index
 		_send_pick()
+		_on_picked()
 		_refresh()
 		return
 	var picks: Array[int] = [player_one_index, player_two_index]
@@ -91,12 +88,21 @@ func assign_roster_index(index: int) -> void:
 	player_one_index = picks[0]
 	player_two_index = picks[1]
 	_active_slot = other
+	_on_picked()
 	_refresh()
+
+
+func _on_picked() -> void:
+	_play(UiSfx.Cue.PICK)
+	if _vs != null:
+		_vs.kick()
 
 
 func set_active_slot(slot: int) -> void:
 	if _online:
 		return
+	if slot != _active_slot:
+		_play(UiSfx.Cue.SWITCH)
 	_active_slot = clampi(slot, 0, 1)
 	_refresh()
 
@@ -108,6 +114,7 @@ func set_player_ai(slot: int, ai: bool) -> void:
 		player_one_is_ai = ai
 	else:
 		player_two_is_ai = ai
+	_play(UiSfx.Cue.SWITCH)
 	_refresh()
 
 
@@ -121,11 +128,55 @@ func commit_selection() -> void:
 	MatchSetup.apply_on_start = true
 
 
+## Player 1's orange half and Player 2's blue half split by a white slash, with speed
+## lines rushing toward the middle.
 func _draw() -> void:
-	CartoonStyle.draw_backdrop(self, size)
+	var view := size
+	if view.x < 2.0 or view.y < 2.0:
+		return
+	var mid := view.x * 0.5
+	var lean := view.y * 0.12
+	var p1_top := P1_COLOR.lightened(0.18)
+	var p1_bottom := P1_COLOR.darkened(0.35)
+	var p2_top := P2_COLOR.lightened(0.18)
+	var p2_bottom := P2_COLOR.darkened(0.4)
+	draw_polygon(PackedVector2Array([
+		Vector2(0, 0), Vector2(mid + lean, 0), Vector2(mid - lean, view.y), Vector2(0, view.y),
+	]), PackedColorArray([p1_top, p1_top, p1_bottom, p1_bottom]))
+	draw_polygon(PackedVector2Array([
+		Vector2(mid + lean, 0), Vector2(view.x, 0), Vector2(view.x, view.y), Vector2(mid - lean, view.y),
+	]), PackedColorArray([p2_top, p2_top, p2_bottom, p2_bottom]))
+	# Big soft rings behind each side.
+	for ring in 5:
+		var radius := view.y * (0.25 + 0.17 * ring)
+		draw_arc(Vector2(view.x * 0.22, view.y * 0.48), radius, 0, TAU, 64, Color(1, 1, 1, 0.05), 18.0)
+		draw_arc(Vector2(view.x * 0.78, view.y * 0.48), radius, 0, TAU, 64, Color(1, 1, 1, 0.05), 18.0)
+	# Speed lines rushing in from each edge.
+	for i in 16:
+		var y := view.y * (0.04 + 0.06 * i)
+		var length := 80.0 + 60.0 * float((i * 7) % 5)
+		var run := fmod(_time * (160.0 + 23.0 * (i % 4)) + i * 211.0, mid + length)
+		var color := Color(1, 1, 1, 0.1)
+		draw_line(Vector2(run - length, y), Vector2(run, y), color, 3.0)
+		draw_line(Vector2(view.x - run + length, y + 14.0), Vector2(view.x - run, y + 14.0), color, 3.0)
+	# The slash down the middle, starting under the title.
+	var top := view.y * 0.14
+	var at_top := lerpf(mid + lean, mid - lean, top / view.y)
+	draw_colored_polygon(PackedVector2Array([
+		Vector2(at_top - 9, top), Vector2(at_top + 9, top), Vector2(mid - lean + 9, view.y), Vector2(mid - lean - 9, view.y),
+	]), Color(INK, 0.85))
+	draw_colored_polygon(PackedVector2Array([
+		Vector2(at_top - 4, top), Vector2(at_top + 4, top), Vector2(mid - lean + 4, view.y), Vector2(mid - lean - 4, view.y),
+	]), Color(1, 1, 1, 0.9))
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
+	_time += delta
+	queue_redraw()
+	# FIGHT! beats like a heart while it can be pressed.
+	if _fight_button != null:
+		var beat := 0.0 if _fight_button.disabled else pow(maxf(0.0, sin(_time * 3.2)), 10.0)
+		_fight_button.scale = Vector2.ONE * (1.0 + 0.035 * beat)
 	# Entering or leaving full screen (e.g. the back gesture) shows or hides the button.
 	if _fullscreen_button != null:
 		_fullscreen_button.visible = DeviceProfile.can_offer_fullscreen()
@@ -157,6 +208,8 @@ func _read_network() -> void:
 						player_one_index = index
 					else:
 						player_two_index = index
+					if _vs != null:
+						_vs.kick()
 					_refresh()
 			"start":
 				_begin_online_match(msg)
@@ -173,6 +226,10 @@ func _begin_online_match(msg: Dictionary) -> void:
 	MatchSetup.rng_seed = int(msg["rng"])
 	MatchSetup.apply_on_start = true
 	_online = false
+	_start_splash(_go_to_arena)
+
+
+func _go_to_arena() -> void:
 	get_tree().change_scene_to_file(MatchSetup.ARENA_SCENE)
 
 
@@ -186,6 +243,9 @@ func _on_two_devices_pressed() -> void:
 
 
 func _on_peer_left() -> void:
+	if _starting:
+		# The duel is starting; the arena tells them if the other player is gone.
+		return
 	_online = false
 	MatchSetup.online = false
 	var notice := NoticeOverlay.show_notice(self, "The other player left the game.", "OK")
@@ -193,12 +253,14 @@ func _on_peer_left() -> void:
 
 
 func _build() -> void:
+	_sfx = UiSfx.new()
+	add_child(_sfx)
 	var margin := MarginContainer.new()
 	margin.set_anchors_preset(Control.PRESET_FULL_RECT)
-	margin.offset_left = 20 if _compact else 28
-	margin.offset_top = 8 if _compact else 18
+	margin.offset_left = 16 if _compact else 28
+	margin.offset_top = 6 if _compact else 12
 	margin.offset_right = -margin.offset_left
-	margin.offset_bottom = -10 if _compact else -18
+	margin.offset_bottom = -8 if _compact else -16
 	margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(margin)
 
@@ -214,56 +276,85 @@ func _build() -> void:
 	var column := VBoxContainer.new()
 	column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	column.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	column.add_theme_constant_override("separation", 6 if _compact else 8)
+	column.add_theme_constant_override("separation", 6 if _compact else 10)
 	column.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_frame.add_child(column)
 
+	# Title, with a ribbon under it.
+	var heading := VBoxContainer.new()
+	heading.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	heading.add_theme_constant_override("separation", -6)
+	column.add_child(heading)
 	var title := Label.new()
 	title.text = "ARC CLASH"
 	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	CartoonStyle.style_label(title, 34 if _compact else 46, Color.WHITE, 8 if _compact else 10)
-	column.add_child(title)
+	CartoonStyle.style_label(title, 30 if _compact else 44, Color.WHITE, 9 if _compact else 12)
+	heading.add_child(title)
+	var ribbon_row := CenterContainer.new()
+	ribbon_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	heading.add_child(ribbon_row)
+	var ribbon := PanelContainer.new()
+	ribbon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var ribbon_box := StyleBoxFlat.new()
+	ribbon_box.bg_color = INK
+	ribbon_box.set_corner_radius_all(6)
+	ribbon_box.skew = Vector2(-0.3, 0)
+	ribbon_box.content_margin_left = 18
+	ribbon_box.content_margin_right = 18
+	ribbon.add_theme_stylebox_override("panel", ribbon_box)
+	var ribbon_text := Label.new()
+	ribbon_text.text = "PICK YOUR FIGHTER" if _online else "CHOOSE YOUR FIGHTERS"
+	if _online:
+		ribbon_text.text += "  -  THE HOST STARTS THE DUEL"
+	CartoonStyle.style_label(ribbon_text, 12 if _compact else 15, Color(1.0, 0.86, 0.2))
+	ribbon.add_child(ribbon_text)
+	ribbon_row.add_child(ribbon)
 
-	if not _compact:
-		var subtitle := Label.new()
-		subtitle.text = "Pick two fighters. %s once the duel starts." % ("Drag your finger to aim" if DeviceProfile.touch else "Click and drag to aim")
-		if _online:
-			subtitle.text = "Playing on two devices: pick your fighter, then the host starts the duel."
-		subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		CartoonStyle.style_label(subtitle, 16, INK, 4)
-		column.add_child(subtitle)
+	# The face-off: Player 1, VS, Player 2.
+	var faceoff := HBoxContainer.new()
+	faceoff.add_theme_constant_override("separation", 0)
+	faceoff.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	faceoff.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	column.add_child(faceoff)
+	for slot in 2:
+		var showcase := FighterShowcase.new(slot, _compact)
+		showcase.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		showcase.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		showcase.slot_pressed.connect(set_active_slot)
+		showcase.ai_pressed.connect(set_player_ai)
+		_showcases.append(showcase)
+		if slot == 1:
+			_vs = VsBadge.new()
+			_vs.custom_minimum_size = Vector2(84 if _compact else 112, 0)
+			faceoff.add_child(_vs)
+		faceoff.add_child(showcase)
 
-	var slots := HBoxContainer.new()
-	slots.add_theme_constant_override("separation", 16)
-	slots.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	slots.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	column.add_child(slots)
-	slots.add_child(_make_slot(0))
-	slots.add_child(_make_slot(1))
-
+	# The roster.
 	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 12)
+	row.add_theme_constant_override("separation", 10 if _compact else 14)
 	row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	row.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	column.add_child(row)
 	for index in _characters.size():
 		var card := CARD_SCENE.instantiate() as FighterCard
 		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		card.size_flags_vertical = Control.SIZE_EXPAND_FILL
-		card.custom_minimum_size = Vector2(150, 190) if _compact else Vector2(180, 300)
+		card.custom_minimum_size = Vector2(120, 112) if _compact else Vector2(150, 150)
 		row.add_child(card)
 		card.set_compact(_compact)
 		card.setup(index, _characters[index])
 		card.chosen.connect(assign_roster_index)
+		card.hovered.connect(_on_card_hovered)
 		_cards.append(card)
 
 	_fight_button = Button.new()
 	_fight_button.text = "FIGHT!"
-	_fight_button.custom_minimum_size = Vector2(0, 48 if _compact else 58)
-	CartoonStyle.style_button(_fight_button, Color(0.93, 0.28, 0.24), INK, Color.WHITE, 26 if _compact else 28, 18)
+	_fight_button.custom_minimum_size = Vector2(0, 48 if _compact else 60)
+	CartoonStyle.style_button(_fight_button, Color(0.93, 0.24, 0.2), INK, Color.WHITE, 28 if _compact else 32, 18)
+	_fight_button.add_theme_color_override("font_outline_color", INK)
+	_fight_button.add_theme_constant_override("outline_size", 8)
 	_fight_button.pressed.connect(_on_fight_pressed)
 	_fight_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_fight_button.resized.connect(func() -> void: _fight_button.pivot_offset = _fight_button.size * 0.5)
 
 	_two_devices_button = Button.new()
 	_two_devices_button.text = "LEAVE" if _online else "TWO DEVICES"
@@ -279,6 +370,9 @@ func _build() -> void:
 	column.add_child(bottom)
 	_build_device_corner()
 	_build_settings_corner()
+	# Fade in.
+	modulate = Color(1, 1, 1, 0)
+	create_tween().tween_property(self, "modulate", Color.WHITE, 0.3)
 
 
 ## Top-left: the blood switch, saved on this device (GameSettings).
@@ -341,79 +435,10 @@ func _build_device_corner() -> void:
 		add_child(_home_screen_tip)
 
 
-func _make_slot(slot: int) -> Control:
-	var panel := PanelContainer.new()
-	panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	panel.custom_minimum_size = Vector2(0, 0 if _compact else 108)
-	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_slot_panels.append(panel)
-	var inner := VBoxContainer.new()
-	inner.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	inner.add_theme_constant_override("separation", 2)
-	panel.add_child(inner)
-
-	var header := Button.new()
-	header.alignment = HORIZONTAL_ALIGNMENT_LEFT
-	header.pressed.connect(set_active_slot.bind(slot))
-
-	var name_label := Label.new()
-	name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	CartoonStyle.style_label(name_label, 17 if _compact else 20, INK)
-
-	var detail := Label.new()
-	detail.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	detail.custom_minimum_size = Vector2(0, 36)
-	CartoonStyle.style_label(detail, 13, Color(0.22, 0.26, 0.34))
-
-	var toggles := HBoxContainer.new()
-	toggles.add_theme_constant_override("separation", 8)
-	toggles.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var human := Button.new()
-	human.text = "Human"
-	human.custom_minimum_size = Vector2(96, 34)
-	human.pressed.connect(set_player_ai.bind(slot, false))
-	var cpu := Button.new()
-	cpu.text = "CPU"
-	cpu.custom_minimum_size = Vector2(96, 34)
-	cpu.pressed.connect(set_player_ai.bind(slot, true))
-
-	if _compact:
-		# One row: header, then the Human/CPU toggles as thumb-sized buttons; the long
-		# weapon description is left out.
-		header.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		human.custom_minimum_size = Vector2(84, 42)
-		cpu.custom_minimum_size = Vector2(72, 42)
-		toggles.add_child(header)
-		toggles.add_child(human)
-		toggles.add_child(cpu)
-		inner.add_child(toggles)
-		inner.add_child(name_label)
-		detail.visible = false
-		inner.add_child(detail)
-	else:
-		inner.add_child(header)
-		inner.add_child(name_label)
-		inner.add_child(detail)
-		inner.add_child(toggles)
-		toggles.add_child(human)
-		toggles.add_child(cpu)
-
-	if slot == 0:
-		_p1_button = header
-		_p1_name = name_label
-		_p1_detail = detail
-		_p1_human = human
-		_p1_cpu = cpu
-	else:
-		_p2_button = header
-		_p2_name = name_label
-		_p2_detail = detail
-		_p2_human = human
-		_p2_cpu = cpu
-	return panel
-
-
 func _refresh() -> void:
+	var taken := -1
+	if _online:
+		taken = player_two_index if _local_slot == 0 else player_one_index
 	for card in _cards:
 		var slot := -1
 		if card.roster_index == player_one_index:
@@ -421,8 +446,20 @@ func _refresh() -> void:
 		elif card.roster_index == player_two_index:
 			slot = 1
 		card.set_slot(slot)
-	_fill_slot(0, _p1_button, _p1_name, _p1_detail, _p1_human, _p1_cpu, player_one_index, player_one_is_ai)
-	_fill_slot(1, _p2_button, _p2_name, _p2_detail, _p2_human, _p2_cpu, player_two_index, player_two_is_ai)
+		card.set_cursor_slot(_local_slot if _online else _active_slot)
+		card.set_locked(card.roster_index == taken)
+	var picks: Array[int] = [player_one_index, player_two_index]
+	var ais: Array[bool] = [player_one_is_ai, player_two_is_ai]
+	for slot in _showcases.size():
+		var showcase := _showcases[slot]
+		var index := picks[slot]
+		if index < 0 or index >= _characters.size():
+			continue
+		showcase.show_character(_characters[index], showcase.is_node_ready())
+		var tag := "PICKING" if _active_slot == slot else ("CPU" if ais[slot] else "")
+		if _online:
+			tag = "YOU" if slot == _local_slot else "OTHER DEVICE"
+		showcase.set_state(_active_slot == slot or _online, tag, ais[slot], not _online)
 	if _fight_button != null:
 		_fight_button.disabled = player_one_index == player_two_index
 		if _online and _local_slot != 0:
@@ -430,41 +467,45 @@ func _refresh() -> void:
 			_fight_button.disabled = true
 
 
-func _fill_slot(slot: int, header: Button, name_label: Label, detail: Label, human: Button, cpu: Button, index: int, ai: bool) -> void:
-	if header == null or index < 0 or index >= _characters.size():
-		return
-	var data := _characters[index]
-	var picking := _active_slot == slot
-	var accent := P1_COLOR if slot == 0 else P2_COLOR
-	var picking_suffix := "  |  PICKING" if picking else ""
-	if _online:
-		picking_suffix = "  |  YOU" if slot == _local_slot else "  |  OTHER DEVICE"
-	header.text = "PLAYER %d%s" % [slot + 1, picking_suffix]
-	human.visible = not _online
-	cpu.visible = not _online
-	CartoonStyle.style_button(header, accent if picking else Color(0.94, 0.95, 0.98), accent, Color.WHITE if picking else INK, 16, 12)
-	name_label.text = data.display_name
-	var weapon_line := ""
-	if data.weapon != null:
-		weapon_line = "%s  |  %s\n%s" % [data.weapon.weapon_name, WeaponLabels.special_name(data.weapon.special_type), data.weapon.description]
-	detail.text = weapon_line
-	var on := Color(0.18, 0.2, 0.28)
-	var off := Color(0.9, 0.92, 0.96)
-	CartoonStyle.style_button(human, on if not ai else off, INK, Color.WHITE if not ai else INK, 14, 10)
-	CartoonStyle.style_button(cpu, on if ai else off, INK, Color.WHITE if ai else INK, 14, 10)
-	var panel := _slot_panels[slot] if slot < _slot_panels.size() else null
-	if panel != null:
-		panel.add_theme_stylebox_override("panel", CartoonStyle.panel(Color(0.97, 0.98, 1, 0.94), accent if picking else INK, 16, 5 if picking else 3))
+func _on_card_hovered(index: int) -> void:
+	if index != _hovered:
+		_hovered = index
+		_play(UiSfx.Cue.HOVER)
+
+
+func _play(cue: UiSfx.Cue) -> void:
+	if _sfx != null:
+		_sfx.play(cue)
+
+
+## Showcases for tests and screenshots.
+func get_showcase(slot: int) -> FighterShowcase:
+	return _showcases[slot] if slot >= 0 and slot < _showcases.size() else null
+
+
+## The face-off splash, then `then`. True if it started (not already starting).
+func _start_splash(then: Callable) -> bool:
+	if _starting:
+		return false
+	_starting = true
+	_play(UiSfx.Cue.FIGHT)
+	var splash := SelectSplash.new()
+	add_child(splash)
+	splash.play(MatchSetup.load_character(MatchSetup.player_one_index), MatchSetup.load_character(MatchSetup.player_two_index))
+	splash.finished.connect(then)
+	return true
 
 
 func _on_fight_pressed() -> void:
 	if _online:
 		# The host starts the duel for both devices, with the shared seeds.
-		if _local_slot != 0 or player_one_index == player_two_index:
+		if _local_slot != 0 or player_one_index == player_two_index or _starting:
 			return
 		var msg := {"t": "start", "p1": player_one_index, "p2": player_two_index, "terrain": randi() % 1000000, "rng": 1 + randi() % 1000000}
 		Net.session().send(msg)
 		_begin_online_match(msg)
 		return
+	if _starting:
+		return
 	commit_selection()
-	get_tree().change_scene_to_file(MatchSetup.ARENA_SCENE)
+	_start_splash(_go_to_arena)

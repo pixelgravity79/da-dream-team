@@ -1,120 +1,240 @@
 class_name FighterCard
 extends Button
-## One roster card on the character select screen.
+## One roster tile on the character select screen: the fighter from the chest up on a
+## striped panel in their colour, their name on a ribbon, and a P1 / P2 badge once
+## picked. Lifts when hovered, pops when picked; the hover badge shows which player the
+## next pick goes to.
 
 signal chosen(index: int)
+## The pointer (or keyboard focus) moved onto this card.
+signal hovered(index: int)
 
-const P1_BORDER := Color(0.95, 0.42, 0.16, 1)
-const P2_BORDER := Color(0.22, 0.48, 0.95, 1)
-const IDLE_BORDER := Color(0.12, 0.14, 0.2, 1)
+const P1_BORDER := Color(0.98, 0.45, 0.14, 1)
+const P2_BORDER := Color(0.22, 0.52, 1.0, 1)
+const INK := Color(0.08, 0.1, 0.16, 1)
+## Art units shown from the top of the head down (the whole fighter is ~150 tall).
+const CROP_HEIGHT := 118.0
+const RADIUS := 16
+## Room kept above the card for it to lift into when hovered (px).
+const MAX_LIFT := 8.0
 
 var roster_index: int = -1
 var character: CharacterData
 
 var _slot: int = -1
+## Which player a click would pick for (shown as a ghost badge while hovered); -1: none.
+var _cursor_slot: int = -1
 var _compact := false
-
-@onready var stripe: ColorRect = $Margin/Column/Stripe
-@onready var portrait: FighterPortrait = $Margin/Column/Portrait
-@onready var name_label: Label = $Margin/Column/NameLabel
-@onready var tagline_label: Label = $Margin/Column/TaglineLabel
-@onready var weapon_label: Label = $Margin/Column/WeaponLabel
-@onready var special_label: Label = $Margin/Column/SpecialLabel
-@onready var hp_label: Label = $Margin/Column/HpLabel
+var _art: FighterArt
+var _overlay: Control
+var _lift := 0.0
+var _pop := 0.0
+var _time := 0.0
+var _locked := false
 
 
 func _ready() -> void:
 	text = ""
-	clip_text = true
+	clip_contents = true
+	focus_mode = Control.FOCUS_ALL
+	for style in ["normal", "hover", "pressed", "focus", "disabled", "hover_pressed"]:
+		add_theme_stylebox_override(style, StyleBoxEmpty.new())
+	_art = FighterArt.new()
+	add_child(_art)
+	_overlay = Control.new()
+	_overlay.name = "Overlay"
+	_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_overlay.draw.connect(_draw_overlay)
+	add_child(_overlay)
 	pressed.connect(_on_pressed)
+	mouse_entered.connect(_on_hover)
+	focus_entered.connect(_on_hover)
+	resized.connect(_layout_art)
 	if character != null:
-		_apply_text()
-		portrait.character = character
-		portrait.queue_redraw()
-		stripe.color = character.accent_color
-	CartoonStyle.style_label(name_label, 20, Color(0.12, 0.14, 0.2))
-	CartoonStyle.style_label(tagline_label, 13, Color(0.32, 0.36, 0.44))
-	CartoonStyle.style_label(weapon_label, 15, Color(0.12, 0.32, 0.52))
-	CartoonStyle.style_label(special_label, 14, Color(0.62, 0.22, 0.18))
-	CartoonStyle.style_label(hp_label, 13, Color(0.22, 0.38, 0.28))
-	_apply_compact()
-	_restyle()
+		_art.character = character
+	_layout_art()
 
 
-## Phone layout: shorter portrait, no tagline, slightly smaller type.
+## Phone layout: a shorter ribbon and smaller name.
 func set_compact(compact: bool) -> void:
 	_compact = compact
-	if is_node_ready():
-		_apply_compact()
-
-
-func _apply_compact() -> void:
-	if not _compact:
-		return
-	portrait.custom_minimum_size = Vector2(0, 84)
-	tagline_label.visible = false
-	CartoonStyle.style_label(name_label, 17, Color(0.12, 0.14, 0.2))
-	CartoonStyle.style_label(weapon_label, 14, Color(0.12, 0.32, 0.52))
-	CartoonStyle.style_label(special_label, 13, Color(0.62, 0.22, 0.18))
-	CartoonStyle.style_label(hp_label, 12, Color(0.22, 0.38, 0.28))
+	_layout_art()
 
 
 func setup(index: int, data: CharacterData) -> void:
 	roster_index = index
 	character = data
-	if not is_node_ready():
-		return
-	_apply_text()
-	portrait.character = data
-	portrait.queue_redraw()
-	if data != null:
-		stripe.color = data.accent_color
-	_restyle()
+	if _art != null:
+		_art.character = data
+	_layout_art()
+	queue_redraw()
 
 
 func set_slot(slot: int) -> void:
+	if slot != _slot and slot >= 0:
+		_pop = 1.0
 	_slot = slot
-	if is_node_ready():
-		_apply_text()
-		_restyle()
+	_redraw_all()
 
 
-func _apply_text() -> void:
+func get_slot() -> int:
+	return _slot
+
+
+func set_cursor_slot(slot: int) -> void:
+	_cursor_slot = slot
+	_redraw_all()
+
+
+## Online: the other player has this fighter, so it cannot be picked here.
+func set_locked(locked: bool) -> void:
+	_locked = locked
+	_redraw_all()
+
+
+func _process(delta: float) -> void:
+	_time += delta
+	var target := 0.0
+	if is_hovered() or has_focus():
+		target = MAX_LIFT
+	elif _slot >= 0:
+		target = 3.0
+	var changed := absf(_lift - target) > 0.05 or _pop > 0.0 or _slot >= 0
+	_lift = move_toward(_lift, target, delta * 60.0)
+	_pop = maxf(0.0, _pop - delta * 3.0)
+	if changed:
+		_layout_art()
+		_redraw_all()
+
+
+## The card as drawn: it rests MAX_LIFT below the top and rises into that room.
+func _card_rect() -> Rect2:
+	return Rect2(0, MAX_LIFT - _lift, size.x, size.y - MAX_LIFT)
+
+
+func _ribbon_height() -> float:
+	return 26.0 if _compact else 32.0
+
+
+func _layout_art() -> void:
+	if _art == null:
+		return
+	var art_height := size.y - MAX_LIFT - _ribbon_height() * 0.4
+	var fit := maxf(art_height / CROP_HEIGHT, 0.1)
+	var bounce := 1.0 + 0.12 * sin(_pop * PI) * _pop
+	_art.scale = Vector2.ONE * fit * bounce
+	# The top of the head (y about -150) sits just under the card's top edge.
+	_art.position = Vector2(size.x * 0.5, _card_rect().position.y + 10.0 + 150.0 * fit * bounce)
+	_art.arm_angle = 0.25 + 0.5 * _pop
+	_art.modulate = Color(1, 1, 1, 0.45) if _locked else Color.WHITE
+
+
+func _redraw_all() -> void:
+	queue_redraw()
+	if _overlay != null:
+		_overlay.queue_redraw()
+
+
+## Behind the fighter: the striped panel in the fighter's colour and a glow.
+func _draw() -> void:
 	if character == null:
 		return
-	var prefix := ""
-	if _slot == 0:
-		prefix = "P1 | "
-	elif _slot == 1:
-		prefix = "P2 | "
-	name_label.text = prefix + character.display_name
-	tagline_label.text = character.tagline
-	if character.weapon != null:
-		weapon_label.text = character.weapon.weapon_name
-		special_label.text = WeaponLabels.special_name(character.weapon.special_type)
+	var rect := _card_rect()
+	var base := character.accent_color
+	var back := StyleBoxFlat.new()
+	back.bg_color = base.darkened(0.35)
+	back.set_corner_radius_all(RADIUS)
+	draw_style_box(back, rect)
+	# Diagonal stripes.
+	var stripe := Color(base.lightened(0.2), 0.28)
+	var step := 26.0
+	var x := -size.y
+	while x < size.x:
+		draw_colored_polygon(PackedVector2Array([
+			Vector2(x, rect.end.y), Vector2(x + 12.0, rect.end.y),
+			Vector2(x + 12.0 + size.y, rect.position.y), Vector2(x + size.y, rect.position.y),
+		]), stripe)
+		x += step
+	# A soft glow behind the head.
+	var glow_center := Vector2(size.x * 0.5, rect.position.y + rect.size.y * 0.42)
+	for ring in 4:
+		draw_circle(glow_center, size.x * (0.46 - ring * 0.08), Color(base.lightened(0.5), 0.12))
+
+
+## Over the fighter: the name ribbon, the border and the badges.
+func _draw_overlay() -> void:
+	if character == null:
+		return
+	var o := _overlay
+	var rect := _card_rect()
+	var ribbon_h := _ribbon_height()
+	var font := get_theme_default_font()
+	var ribbon := Rect2(rect.position.x, rect.end.y - ribbon_h, rect.size.x, ribbon_h)
+	var ribbon_box := StyleBoxFlat.new()
+	ribbon_box.bg_color = Color(INK, 0.88)
+	ribbon_box.corner_radius_bottom_left = RADIUS
+	ribbon_box.corner_radius_bottom_right = RADIUS
+	o.draw_style_box(ribbon_box, ribbon)
+	o.draw_rect(Rect2(ribbon.position, Vector2(ribbon.size.x, 3)), character.accent_color)
+	var name_size := 15 if _compact else 18
+	var name_text := character.display_name.to_upper()
+	var name_width := font.get_string_size(name_text, HORIZONTAL_ALIGNMENT_LEFT, -1, name_size).x
+	if name_width > ribbon.size.x - 12.0:
+		name_size = int(floor(name_size * (ribbon.size.x - 12.0) / name_width))
+		name_width = font.get_string_size(name_text, HORIZONTAL_ALIGNMENT_LEFT, -1, name_size).x
+	var baseline := ribbon.position.y + ribbon_h * 0.5 + name_size * 0.36 + 1.0
+	o.draw_string(font, Vector2(ribbon.get_center().x - name_width * 0.5, baseline), name_text, HORIZONTAL_ALIGNMENT_LEFT, -1, name_size, Color.WHITE)
+
+	# Border: the picking player's colour, pulsing; ink otherwise.
+	var border := StyleBoxFlat.new()
+	border.draw_center = false
+	border.set_corner_radius_all(RADIUS)
+	if _slot >= 0:
+		var color := P1_BORDER if _slot == 0 else P2_BORDER
+		var glow := 0.5 + 0.5 * sin(_time * 5.0)
+		border.border_color = color.lightened(0.25 * glow)
+		border.set_border_width_all(6)
+	elif is_hovered() or has_focus():
+		border.border_color = Color.WHITE
+		border.set_border_width_all(4)
 	else:
-		weapon_label.text = ""
-		special_label.text = ""
-	hp_label.text = "HP %d" % int(round(character.max_hp))
+		border.border_color = INK
+		border.set_border_width_all(4)
+	o.draw_style_box(border, rect)
+
+	if _slot >= 0:
+		_draw_badge(o, font, rect, _slot, 1.0 + 0.35 * sin(_pop * PI))
+	elif _cursor_slot >= 0 and not _locked and (is_hovered() or has_focus()):
+		_draw_badge(o, font, rect, _cursor_slot, 1.0, 0.55)
+	if _locked:
+		o.draw_style_box(_dim_box(), rect)
 
 
-func _restyle() -> void:
-	var border := IDLE_BORDER
-	var width := 4
-	if _slot == 0:
-		border = P1_BORDER
-		width = 7
-	elif _slot == 1:
-		border = P2_BORDER
-		width = 7
-	var bg := Color(0.97, 0.98, 1.0)
-	var normal := CartoonStyle.panel(bg, border, 18, width)
-	var hover := CartoonStyle.panel(bg.lightened(0.04), border, 18, width)
-	var pressed_box := CartoonStyle.panel(Color(0.93, 0.95, 0.98), border, 18, width)
-	add_theme_stylebox_override("normal", normal)
-	add_theme_stylebox_override("hover", hover)
-	add_theme_stylebox_override("pressed", pressed_box)
-	add_theme_stylebox_override("focus", CartoonStyle.panel(bg, border.lightened(0.15), 18, width + 1))
+func _draw_badge(o: Control, font: Font, rect: Rect2, slot: int, grow: float, alpha: float = 1.0) -> void:
+	var radius := (15.0 if _compact else 18.0) * grow
+	var center := rect.position + Vector2(radius + 6.0, radius + 6.0)
+	if slot == 1:
+		center.x = rect.end.x - radius - 6.0
+	var color := P1_BORDER if slot == 0 else P2_BORDER
+	o.draw_circle(center, radius + 3.0, Color(INK, alpha))
+	o.draw_circle(center, radius, Color(color, alpha))
+	var label := "P%d" % (slot + 1)
+	var label_size := int(radius * 0.9)
+	var width := font.get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, label_size).x
+	o.draw_string(font, center + Vector2(-width * 0.5, label_size * 0.36), label, HORIZONTAL_ALIGNMENT_LEFT, -1, label_size, Color(1, 1, 1, alpha))
+
+
+func _dim_box() -> StyleBoxFlat:
+	var box := StyleBoxFlat.new()
+	box.bg_color = Color(INK, 0.35)
+	box.set_corner_radius_all(RADIUS)
+	return box
+
+
+func _on_hover() -> void:
+	if roster_index >= 0:
+		hovered.emit(roster_index)
 
 
 func _on_pressed() -> void:

@@ -635,6 +635,23 @@ func _check_select_screen() -> void:
 	_check(MatchSetup.apply_on_start, "committing the select stages the next match")
 	_check(MatchSetup.player_one_index == 1 and MatchSetup.player_one_is_ai, "player one is stored as CPU Electric Master")
 	_check(MatchSetup.player_two_index == 0 and not MatchSetup.player_two_is_ai, "player two is stored as human Scientist")
+	var left := select.get_showcase(0)
+	var right := select.get_showcase(1)
+	_check(left != null and left.character != null and left.character.display_name == "Electric Master", "player one's showcase shows their pick")
+	_check(right != null and right.character != null and right.character.display_name == "Scientist", "player two's showcase shows their pick")
+	_check(cards[1].get_slot() == 0 and cards[0].get_slot() == 1 and cards[2].get_slot() == -1, "the roster cards carry the P1 / P2 badges")
+	var ratings_ok := true
+	var profiles := {}
+	for card in cards:
+		var rating := FighterStats.ratings(card.character)
+		for value in rating:
+			ratings_ok = ratings_ok and value >= 1.0 and value <= 5.0
+		profiles[str(rating)] = true
+	_check(ratings_ok and profiles.size() == cards.size(), "each fighter has its own health / power / range ratings (1-5)")
+	select.call("_on_fight_pressed")
+	_check(_count_type(select, SelectSplash) == 1, "FIGHT! plays the face-off splash before the duel")
+	select.call("_on_fight_pressed")
+	_check(_count_type(select, SelectSplash) == 1, "pressing FIGHT! again during the splash does nothing")
 	select.queue_free()
 
 
