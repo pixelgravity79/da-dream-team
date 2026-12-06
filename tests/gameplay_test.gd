@@ -163,10 +163,10 @@ func _test_hit_effects() -> void:
 
 	var sfx: Variant = load("res://scripts/fx/arena_sfx.gd")
 	var sounds_ok := true
-	for cue in 7:
+	for cue in 8:
 		var stream: AudioStreamWAV = sfx.synthesize(cue)
 		sounds_ok = sounds_ok and stream.data.size() > 2000
-	_check(sounds_ok, "all seven arena sounds synthesize (throw, special, hit, headshot, ground, fanfare, falling whistle)")
+	_check(sounds_ok, "all eight arena sounds synthesize (throw, special, hit, headshot, ground, fanfare, falling whistle, quack)")
 
 
 func _test_device_profiles() -> void:
@@ -214,10 +214,10 @@ func _check_phone_layout() -> void:
 	_check(view.size.is_equal_approx(Vector2(960, 540)), "the phone viewport is 960x540 logical px (got %s)" % view.size)
 	var cards: Array[FighterCard] = []
 	_collect_cards(_phone_select, cards)
-	var cards_fit := cards.size() == 4
+	var cards_fit := cards.size() == MatchSetup.ROSTER.size()
 	for card in cards:
 		cards_fit = cards_fit and view.encloses(card.get_global_rect())
-	_check(cards_fit, "all four phone cards are fully on screen")
+	_check(cards_fit, "all five phone cards are fully on screen")
 	var fight := _find_button(_phone_select, "FIGHT!")
 	_check(fight != null and view.encloses(fight.get_global_rect()), "FIGHT! is on screen on a phone")
 	var no_overlap := fight != null
@@ -317,8 +317,8 @@ func _test_aim_math() -> void:
 
 
 func _test_roster_resources() -> void:
-	_check(MatchSetup.ROSTER.size() == 4, "the roster has four fighters")
-	var expected := ["Scientist", "Electric Master", "Beanie Expert", "Beanie Master"]
+	_check(MatchSetup.ROSTER.size() == 5, "the roster has five fighters (four starters and Hat Expert)")
+	var expected := ["Scientist", "Electric Master", "Beanie Expert", "Beanie Master", "Hat Expert"]
 	for index in expected.size():
 		var data := MatchSetup.load_character(index)
 		var ok: bool = data != null and data.display_name == expected[index] and data.weapon != null
@@ -660,13 +660,13 @@ func _check_select_screen() -> void:
 	root.add_child(select)
 	var cards: Array[FighterCard] = []
 	_collect_cards(select, cards)
-	_check(cards.size() == 4, "character select shows four fighters")
-	var expected := ["Scientist", "Electric Master", "Beanie Expert", "Beanie Master"]
+	_check(cards.size() == 5, "character select shows five fighters")
+	var expected := ["Scientist", "Electric Master", "Beanie Expert", "Beanie Master", "Hat Expert"]
 	var names_match := cards.size() == expected.size()
 	for index in mini(cards.size(), expected.size()):
 		if cards[index].character == null or cards[index].character.display_name != expected[index]:
 			names_match = false
-	_check(names_match, "the cards are Scientist, Electric Master, Beanie Expert and Beanie Master")
+	_check(names_match, "the cards are Scientist, Electric Master, Beanie Expert, Beanie Master and Hat Expert")
 	select.assign_roster_index(1)
 	_check(select.player_one_index == 1 and select.player_two_index == 0, "picking the other slot's fighter swaps them")
 	select.set_player_ai(0, true)
@@ -719,6 +719,7 @@ func _check_select_screen() -> void:
 	_check(lobby.shown_code() == "482", "DEL removes the last digit")
 	lobby.queue_free()
 	_check_random_and_achievements()
+	_check_hat_expert()
 	var bar := HealthBar.new()
 	root.add_child(bar)
 	bar.max_value = 100.0
@@ -876,4 +877,54 @@ func _check_random_and_achievements() -> void:
 	stats_select.queue_free()
 	Achievements.reset()
 	PlayerStats.reset()
+
+
+func _check_hat_expert() -> void:
+	Achievements.reset()
+	var hat := MatchSetup.load_character(MatchSetup.HAT_EXPERT)
+	_check(hat.weapon.weapon_name == "Rubber Duck" and SpecialFactory.create(hat.weapon) is HatTrickSpecial, "Hat Expert throws a Rubber Duck with the Hat Trick special")
+	var hop := HatTrickSpecial.hop_velocity(Vector2(500, 300), 1.0)
+	_check(hop.y < -500.0 and is_equal_approx(hop.x, 400.0), "the Hat Trick hops the duck back up and keeps most of its forward speed")
+	var ai := AIController.new()
+	ai.rng = RandomNumberGenerator.new()
+	var target := (load("res://scenes/fighters/fighter.tscn") as PackedScene).instantiate() as Fighter
+	root.add_child(target)
+	target.global_position = Vector2(900, 580)
+	var plan: AimSolution = ai.call("_plan_hat_trick", Vector2(200, 500), target, hat.weapon, 0.0, AimSolver.Arc.AUTO)
+	_check(plan != null and plan.has_special_tap() and plan.strategy == &"hat_trick", "CPU Hat Experts plan a Hat Trick onto the head")
+	target.queue_free()
+	_check(not MatchSetup.is_unlocked(MatchSetup.HAT_EXPERT) and MatchSetup.is_unlocked(3), "Hat Expert starts locked; the starters do not")
+	var select := (load(MatchSetup.SELECT_SCENE) as PackedScene).instantiate() as CharacterSelect
+	root.add_child(select)
+	select.set_active_slot(0)
+	select.assign_roster_index(MatchSetup.HAT_EXPERT)
+	var random_ok := true
+	for i in 15:
+		select.pick_random(false)
+		random_ok = random_ok and select.player_one_index != MatchSetup.HAT_EXPERT and select.player_two_index != MatchSetup.HAT_EXPERT
+	_check(select.player_one_index != MatchSetup.HAT_EXPERT and random_ok, "a locked Hat Expert cannot be picked, not even by RANDOM")
+	var cards: Array[FighterCard] = []
+	_collect_cards(select, cards)
+	_check(not cards[MatchSetup.HAT_EXPERT].unlocked and cards[0].unlocked, "his card shows as locked")
+	select.queue_free()
+	var tracker := AchievementTracker.new()
+	root.add_child(tracker)
+	# Lambdas cannot assign outer locals, so the result goes in an array.
+	var unlocked_fighter := [false]
+	tracker.unlocked.connect(func(_e: Dictionary) -> void: unlocked_fighter[0] = Achievements.all_unlocked())
+	for entry in Achievements.LIST:
+		if entry["id"] != "veteran":
+			Achievements.unlock(entry["id"])
+	tracker.call("_unlock", "veteran")
+	var queued: Array = tracker.get("_queue")
+	_check(unlocked_fighter[0] and MatchSetup.is_unlocked(MatchSetup.HAT_EXPERT), "earning every achievement unlocks Hat Expert")
+	_check(queued.any(func(e: Dictionary) -> bool: return e.get("header", "") == "NEW FIGHTER UNLOCKED"), "and announces him")
+	tracker.queue_free()
+	var after := (load(MatchSetup.SELECT_SCENE) as PackedScene).instantiate() as CharacterSelect
+	root.add_child(after)
+	after.set_active_slot(0)
+	after.assign_roster_index(MatchSetup.HAT_EXPERT)
+	_check(after.player_one_index == MatchSetup.HAT_EXPERT, "once unlocked he can be picked")
+	after.queue_free()
+	Achievements.reset()
 

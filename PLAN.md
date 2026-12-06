@@ -409,3 +409,17 @@ The return now ends in a cartoon splat (`Fighter._play_return`, `splat_scale`, `
 - **Splash.** Shockwave falloff still measures to the hitbox centres (unchanged, to keep splash balance).
 - **Balance.** With accurate heads the Scientist's headshot rate rose and she won 60%, so her damage went from 28 to 26.
   - 576 CPU matches after the change: Scientist 54%, Electric Master 50%, Beanie Master 49%, Beanie Expert 47%; whoever goes first wins 54%.
+
+## Hat Expert (unlockable fighter)
+
+- **Fighter.** `resources/roster/hat_expert.tres` is roster index 4 (`MatchSetup.HAT_EXPERT`), after the four starters (`MatchSetup.STARTERS`).
+  - His face (`resources/faces/hat_expert.png`) comes from the user's selfie, un-mirrored so the cap's lettering reads correctly, and cropped to the 256×320 oval.
+  - Costume: a dark zip hoodie (`FighterArt` "hat_expert").
+  - 140 HP. Weapon: Rubber Duck, 30 damage, drawn as a duck in a blue suit, red tie and red cap (`WeaponArt._draw_duck`).
+- **Special: Hat Trick (`HatTrickSpecial`, `SpecialType.HAT_TRICK`).** The tap makes the duck hop back up (`hop_velocity`: keeps 80% of its forward speed, rises at 560 px/s × special_power) for a second arc, and plays a synthesized quack (`ArenaSfx.Cue.QUACK`). It gets the usual ×1.3 special damage bonus.
+  - The CPU (`AIController._plan_hat_trick`) aims short of the target and searches tap times for a hop that reaches the head with a clear path.
+- **Unlock.** `MatchSetup.is_unlocked(index)` is true for the starters, and for Hat Expert once `Achievements.all_unlocked()`.
+  - While locked, his card is a dark silhouette with a padlock and a "LOCKED" ribbon. Tapping it explains how to unlock him. `assign_roster_index` and RANDOM skip him, and the stats tab hides him.
+  - The tracker queues a "NEW FIGHTER UNLOCKED – Hat Expert" toast with the last achievement.
+  - Master of All counts only the four starters.
+- **Balance.** 480 CPU matches across all five fighters: Hat Expert 46% at 30 damage / 140 HP (24 damage / 130 HP gave 24%). The starters keep the four-fighter balance measured above.

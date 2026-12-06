@@ -89,6 +89,8 @@ func _draw() -> void:
 			_draw_snowflake(body, trim)
 		WeaponData.SpecialType.VERTICAL_DROP:
 			_draw_beanie(body, trim)
+		WeaponData.SpecialType.HAT_TRICK:
+			_draw_duck(body, trim)
 
 
 ## Six-armed snowflake (Beanie Expert). Ink pass first so arms never overlap outlines.
@@ -129,3 +131,41 @@ func _draw_beanie(body: Color, trim: Color) -> void:
 		draw_line(Vector2(x, 5), Vector2(x, 10), body.darkened(0.15), 1.6, true)
 	draw_circle(Vector2(0, -16), 5.2, INK, true, -1, true)
 	draw_circle(Vector2(0, -16), 3.7, Color.WHITE, true, -1, true)
+
+
+## A rubber duck in a little blue suit and red tie, wearing a red cap (Hat Expert).
+func _draw_duck(body: Color, trim: Color) -> void:
+	var suit := Color("#2f4f9a")
+	var tie := Color("#d8312b")
+	# A tail flick behind, then the body: a round tub.
+	_outlined(PackedVector2Array([Vector2(-12, 2), Vector2(-20, -5), Vector2(-15, 6)]), body)
+	var tub := PackedVector2Array()
+	for i in 24:
+		var a := TAU * float(i) / 24.0
+		tub.append(Vector2(-2.0 + cos(a) * 14.0, 6.0 + sin(a) * 9.5))
+	_outlined(tub, body)
+	# The suit over the lower body, the shirt and tie in the middle.
+	var jacket := PackedVector2Array()
+	for i in 13:
+		var a := PI * float(i) / 12.0
+		jacket.append(Vector2(-2.0 + cos(a) * 13.0, 7.0 + sin(a) * 8.0))
+	draw_colored_polygon(jacket, suit)
+	draw_colored_polygon(PackedVector2Array([Vector2(1, 2), Vector2(6, 2), Vector2(4.5, 13), Vector2(2.5, 13)]), Color.WHITE)
+	draw_colored_polygon(PackedVector2Array([Vector2(3, 3), Vector2(4.6, 3), Vector2(5.2, 11), Vector2(3.8, 13), Vector2(2.6, 11)]), tie)
+	# Head, eye and beak.
+	draw_circle(Vector2(6, -7), 9.0, INK, true, -1, true)
+	draw_circle(Vector2(6, -7), 7.6, body, true, -1, true)
+	draw_circle(Vector2(8, -9), 2.3, Color.WHITE, true, -1, true)
+	draw_circle(Vector2(8.6, -9), 1.2, INK, true, -1, true)
+	_outlined(PackedVector2Array([Vector2(12, -7), Vector2(20, -6), Vector2(19, -3), Vector2(12, -3)]), trim)
+	# A red cap with a brim pointing forward.
+	_outlined(PackedVector2Array([Vector2(-1, -12), Vector2(1, -17), Vector2(6, -19), Vector2(11, -17), Vector2(13, -12)]), tie)
+	_outlined(PackedVector2Array([Vector2(9, -13), Vector2(19, -12.5), Vector2(18, -10.5), Vector2(9, -11)]), tie.darkened(0.15))
+
+
+func _outlined(points: PackedVector2Array, fill: Color) -> void:
+	draw_colored_polygon(points, fill)
+	var ring := points.duplicate()
+	ring.append(points[0])
+	draw_polyline(ring, INK, 2.0, true)
+

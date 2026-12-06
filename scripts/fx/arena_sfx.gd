@@ -2,12 +2,13 @@ extends Node
 ## Arena sound effects, synthesized at startup (no audio files): a whoosh when a weapon
 ## is thrown, a zap for specials, a thump for body hits, a higher "bonk" for headshots,
 ## a dull thud when a throw lands on the ground or a knocked-back fighter hits the dirt, a
-## short fanfare when a match ends, and a falling whistle when someone is knocked off a cliff.
+## short fanfare when a match ends, a falling whistle when someone is knocked off a cliff,
+## and a quack for Hat Expert's Hat Trick.
 
-enum Cue { THROW, SPECIAL, HIT, HEAD, GROUND, WIN, FALL }
+enum Cue { THROW, SPECIAL, HIT, HEAD, GROUND, WIN, FALL, QUACK }
 const RATE := 22050
 ## Seconds per cue, in Cue order.
-const DURATIONS := [0.18, 0.27, 0.16, 0.22, 0.2, 0.9, 0.8]
+const DURATIONS := [0.18, 0.27, 0.16, 0.22, 0.2, 0.9, 0.8, 0.24]
 ## Fanfare notes (Hz) and when each starts (fraction of the cue).
 const WIN_NOTES := [523.25, 659.25, 783.99, 1046.5]
 const WIN_STARTS := [0.0, 0.14, 0.28, 0.42]
@@ -39,8 +40,8 @@ func _on_throw(_fighter: Fighter, _shot: Projectile) -> void:
 	voices[Cue.THROW].play()
 
 
-func _on_special(_fighter: Fighter, _shot: Projectile, _type: int) -> void:
-	voices[Cue.SPECIAL].play()
+func _on_special(_fighter: Fighter, _shot: Projectile, type: int) -> void:
+	voices[Cue.QUACK if type == WeaponData.SpecialType.HAT_TRICK else Cue.SPECIAL].play()
 
 
 func _on_hit(_target: Fighter, _attacker: Fighter, damage: float, zone: String) -> void:
@@ -115,6 +116,13 @@ static func synthesize(cue: Cue) -> AudioStreamWAV:
 				# A cartoon slide whistle, dropping in pitch with a little wobble.
 				phase += TAU * (lerpf(1300.0, 260.0, pow(t, 0.8)) + 18.0 * sin(TAU * 7.0 * t * duration)) / RATE
 				sample_value = 0.5 * sin(phase) * minf(1.0, t * 30.0) * (1.0 - smoothstep(0.75, 1.0, t))
+			Cue.QUACK:
+				# A nasal "quack": a buzzy tone sliding down, with a quick wobble.
+				var pitch := lerpf(520.0, 330.0, t) * (1.0 + 0.06 * sin(TAU * 30.0 * t * duration))
+				phase += TAU * pitch / RATE
+				var buzz := 2.0 * (phase / TAU - floorf(phase / TAU + 0.5))
+				filtered = lerpf(filtered, buzz, 0.35)
+				sample_value = 0.7 * filtered * minf(1.0, t * 25.0) * pow(1.0 - t, 1.5)
 			Cue.WIN:
 				for n in WIN_NOTES.size():
 					var start: float = WIN_STARTS[n]

@@ -98,7 +98,51 @@ func _plan_special(origin: Vector2, target: Fighter, weapon: WeaponData, wind: f
 			return _plan_split(origin, target, weapon, wind, arc)
 		WeaponData.SpecialType.SHOCKWAVE_BOUNCE:
 			return _plan_bounce(origin, target, weapon, wind, arc)
+		WeaponData.SpecialType.HAT_TRICK:
+			return _plan_hat_trick(origin, target, weapon, wind, arc)
 	return null
+
+
+## Hat Trick: aim short of the target, then tap so the duck's hop carries it onto the
+## head. Tries a few short aim points and tap times; each candidate's whole path (the
+## arc up to the tap, then the hop) must stay clear of the ground.
+func _plan_hat_trick(origin: Vector2, target: Fighter, weapon: WeaponData, wind: float, arc: AimSolver.Arc) -> AimSolution:
+	var head: Vector2 = target.get_hit_zone_global_position(ZONE_HEAD)
+	var side: float = 1.0 if head.x >= origin.x else -1.0
+	var acceleration: Vector2 = Ballistics.get_weapon_acceleration(weapon, wind)
+	for short in [220.0, 160.0, 280.0]:
+		for lift in [-40.0, 30.0, -110.0]:
+			var aim := head + Vector2(-side * short, lift)
+			var plan: AimSolution = solver.solve(origin, aim, weapon, wind, arc)
+			if not plan.reachable or not plan.clear_path:
+				continue
+			var tap := plan.flight_time * 0.55
+			while tap <= plan.flight_time:
+				var at: Vector2 = Ballistics.position_at(origin, plan.velocity, acceleration, tap)
+				var hop: Vector2 = HatTrickSpecial.hop_velocity(Ballistics.velocity_at(plan.velocity, acceleration, tap), weapon.special_power)
+				if _hop_reaches(at, hop, acceleration, head):
+					plan.tap_time = tap
+					plan.zone = ZONE_HEAD
+					plan.strategy = &"hat_trick"
+					return plan
+				tap += 0.05
+	return null
+
+
+## True if a duck hopping from `from` with `velocity` passes within a head's reach of
+## `head` before anything blocks it.
+func _hop_reaches(from: Vector2, velocity: Vector2, acceleration: Vector2, head: Vector2) -> bool:
+	var pos := from
+	var vel := velocity
+	for _step in 150:
+		var next := Ballistics.position_at(pos, vel, acceleration, TIME_SAMPLE_STEP)
+		if next.distance_to(head) <= 22.0:
+			return not solver.is_segment_blocked(pos, next)
+		if solver.is_segment_blocked(pos, next):
+			return false
+		vel = Ballistics.velocity_at(vel, acceleration, TIME_SAMPLE_STEP)
+		pos = next
+	return false
 
 
 func _plan_vertical_drop(origin: Vector2, target: Fighter, weapon: WeaponData, wind: float, arc: AimSolver.Arc) -> AimSolution:

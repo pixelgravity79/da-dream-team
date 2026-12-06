@@ -31,6 +31,8 @@ var _lift := 0.0
 var _pop := 0.0
 var _time := 0.0
 var _locked := false
+## False for a fighter this device has not unlocked yet: a dark silhouette with a padlock.
+var unlocked := true
 
 
 func _ready() -> void:
@@ -87,6 +89,13 @@ func set_cursor_slot(slot: int) -> void:
 	_redraw_all()
 
 
+## Shows the fighter, or (not yet unlocked) a silhouette with a padlock.
+func set_unlocked(value: bool) -> void:
+	unlocked = value
+	_layout_art()
+	_redraw_all()
+
+
 ## Online: the other player has this fighter, so it cannot be picked here.
 func set_locked(locked: bool) -> void:
 	_locked = locked
@@ -128,6 +137,8 @@ func _layout_art() -> void:
 	_art.position = Vector2(size.x * 0.5, _card_rect().position.y + 10.0 + 150.0 * fit * bounce)
 	_art.arm_angle = 0.25 + 0.5 * _pop
 	_art.modulate = Color(1, 1, 1, 0.45) if _locked else Color.WHITE
+	if not unlocked:
+		_art.modulate = Color(0.05, 0.06, 0.1, 0.92)
 
 
 func _redraw_all() -> void:
@@ -178,7 +189,7 @@ func _draw_overlay() -> void:
 	o.draw_style_box(ribbon_box, ribbon)
 	o.draw_rect(Rect2(ribbon.position, Vector2(ribbon.size.x, 3)), character.accent_color)
 	var name_size := 15 if _compact else 18
-	var name_text := character.display_name.to_upper()
+	var name_text := character.display_name.to_upper() if unlocked else "LOCKED"
 	var name_width := font.get_string_size(name_text, HORIZONTAL_ALIGNMENT_LEFT, -1, name_size).x
 	if name_width > ribbon.size.x - 12.0:
 		name_size = int(floor(name_size * (ribbon.size.x - 12.0) / name_width))
@@ -209,6 +220,23 @@ func _draw_overlay() -> void:
 		_draw_badge(o, font, rect, _cursor_slot, 1.0, 0.55)
 	if _locked:
 		o.draw_style_box(_dim_box(), rect)
+	if not unlocked:
+		_draw_padlock(o, rect.position + Vector2(rect.size.x * 0.5, (rect.size.y - ribbon_h) * 0.55), 0.9 if _compact else 1.1)
+
+
+func _draw_padlock(o: Control, center: Vector2, size_scale: float) -> void:
+	var s := size_scale
+	o.draw_arc(center + Vector2(0, -8) * s, 11.0 * s, PI, TAU, 16, INK, 9.0 * s, true)
+	o.draw_arc(center + Vector2(0, -8) * s, 11.0 * s, PI, TAU, 16, Color(0.8, 0.83, 0.9), 4.5 * s, true)
+	var body := Rect2(center + Vector2(-17, -9) * s, Vector2(34, 28) * s)
+	var box := StyleBoxFlat.new()
+	box.bg_color = Color(1.0, 0.8, 0.22)
+	box.border_color = INK
+	box.set_border_width_all(int(3 * s))
+	box.set_corner_radius_all(int(6 * s))
+	o.draw_style_box(box, body)
+	o.draw_circle(body.get_center() + Vector2(0, -2) * s, 4.0 * s, INK, true, -1, true)
+	o.draw_line(body.get_center() + Vector2(0, -1) * s, body.get_center() + Vector2(0, 7) * s, INK, 3.0 * s, true)
 
 
 func _draw_badge(o: Control, font: Font, rect: Rect2, slot: int, grow: float, alpha: float = 1.0) -> void:
