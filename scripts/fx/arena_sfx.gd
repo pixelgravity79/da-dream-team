@@ -13,6 +13,7 @@ extends Node
 ##   Beanie Master (beanie)   a short falling whistle for the drop, a soft woolly thump
 ##   Hat Expert (duck)        a quack for the Hat Trick and on every hit, a rubber squeak
 ##                            off the ground
+## Getting hit sounds like the weapon that hit you (hit_cue_for), over a softer thump.
 ##
 ## Wind: a looping gust that gets louder and higher as the wind gets stronger, silent in
 ## calm air, with a slow swell so it never sounds like a steady hiss.
@@ -127,40 +128,56 @@ func _on_special(_fighter: Fighter, _shot: Projectile, type: int) -> void:
 			_play(Cue.SPECIAL)
 
 
-func _on_hit(_target: Fighter, _attacker: Fighter, damage: float, zone: String) -> void:
+## What a weapon sounds like when it hits someone (-1: no sound of its own).
+static func hit_cue_for(special_type: int) -> int:
+	match special_type:
+		WeaponData.SpecialType.DASH_BOOST:
+			return Cue.BOING
+		WeaponData.SpecialType.TRIPLE_SPLIT:
+			return Cue.ZAP
+		WeaponData.SpecialType.SHOCKWAVE_BOUNCE:
+			return Cue.ICE_SHATTER
+		WeaponData.SpecialType.VERTICAL_DROP:
+			return Cue.SOFT_THUMP
+		WeaponData.SpecialType.HAT_TRICK:
+			return Cue.QUACK
+	return -1
+
+
+## Getting hit sounds like what hit you: the attacker's weapon leads (ice shattering,
+## a quack, a zap...), with a softer body thump (or headshot bonk) underneath. Every kind
+## of hit counts: direct hits, split bolts and shockwave splash.
+func _on_hit(_target: Fighter, attacker: Fighter, damage: float, zone: String) -> void:
 	if damage <= 0.0 or zone == DamageCalculator.ZONE_FALL:
 		return
-	_play(Cue.HEAD if zone == DamageCalculator.ZONE_HEAD else Cue.HIT)
-
-
-## The weapon's own sound where it lands (on top of the hit thump for fighter hits).
-func _on_impact(shot: Projectile, hit: ProjectileHit) -> void:
-	if hit == null:
+	var head := zone == DamageCalculator.ZONE_HEAD
+	var weapon := attacker.get_weapon() if is_instance_valid(attacker) else null
+	var cue := hit_cue_for(weapon.special_type) if weapon != null else -1
+	if cue < 0:
+		_play(Cue.HEAD if head else Cue.HIT)
 		return
-	var on_fighter := hit.is_fighter_hit()
+	_play(cue, 3.0 if head else 1.5)
+	_play(Cue.HEAD if head else Cue.HIT, -7.0)
+
+
+## The weapon's own sound where it lands on the ground (fighter hits are voiced in
+## _on_hit, by the attacker's weapon).
+func _on_impact(shot: Projectile, hit: ProjectileHit) -> void:
+	if hit == null or hit.is_fighter_hit():
+		return
 	match _weapon_type(shot):
 		WeaponData.SpecialType.SHOCKWAVE_BOUNCE:
 			# Louder when the armed flake bursts into its shockwave.
 			var burst := shot.special != null and shot.special.activated
-			_play(Cue.ICE_SHATTER, (3.0 if burst else 0.0) + (0.0 if on_fighter else -3.0))
+			_play(Cue.ICE_SHATTER, 0.0 if burst else -3.0)
 			return
 		WeaponData.SpecialType.HAT_TRICK:
-			if on_fighter:
-				_play(Cue.QUACK)
-			else:
-				_play(Cue.SQUEAK)
-				_play(Cue.GROUND, -6.0)
+			_play(Cue.SQUEAK)
+			_play(Cue.GROUND, -6.0)
 			return
 		WeaponData.SpecialType.TRIPLE_SPLIT:
-			_play(Cue.ZAP, 0.0 if on_fighter else -5.0)
-		WeaponData.SpecialType.DASH_BOOST:
-			if on_fighter:
-				_play(Cue.BOING)
-		WeaponData.SpecialType.VERTICAL_DROP:
-			if on_fighter:
-				_play(Cue.SOFT_THUMP)
-	if not on_fighter:
-		_play(Cue.GROUND)
+			_play(Cue.ZAP, -5.0)
+	_play(Cue.GROUND)
 
 
 func _on_match_over(_winner: Fighter) -> void:
