@@ -10,6 +10,51 @@ const STEEL := Color("#aebfd1")
 const PHOTO_HEAD_CENTER := Vector2(0, -112)
 const PHOTO_HEAD_SIZE := Vector2(54, 68)
 const PHOTO_OUTLINE_SEGMENTS := 48
+## The body's outline before rounding (shared with the hitbox, so hits match the picture).
+const TORSO_POINTS: Array[Vector2] = [
+	Vector2(-14, -92), Vector2(12, -92), Vector2(21, -82), Vector2(20, -56),
+	Vector2(18, -33), Vector2(-19, -33), Vector2(-22, -56), Vector2(-24, -76),
+]
+## Legs and shoes as one outline (hitbox only; the top tucks under the body).
+const LEGS_POINTS: Array[Vector2] = [
+	Vector2(-18, -40), Vector2(17, -40), Vector2(17.5, -11), Vector2(24, -5),
+	Vector2(23, 1), Vector2(-22, 1), Vector2(-21, -6), Vector2(-18, -11),
+]
+
+
+## Hitbox outlines in art space (facing right, feet at the origin), traced from what is
+## drawn: the photo head's oval, the rounded body, the legs and shoes.
+static func head_outline() -> PackedVector2Array:
+	var half := PHOTO_HEAD_SIZE * 0.5
+	var points := PackedVector2Array()
+	for i in 28:
+		var t := TAU * float(i) / 28.0
+		points.append(PHOTO_HEAD_CENTER + Vector2(cos(t) * half.x, sin(t) * half.y))
+	return points
+
+
+static func body_outline() -> PackedVector2Array:
+	return rounded(PackedVector2Array(TORSO_POINTS), 2)
+
+
+## The throwing arm (sleeve and hand) at `angle`, from the shoulder: a capsule.
+static func arm_outline(angle: float) -> PackedVector2Array:
+	var points := PackedVector2Array()
+	var radius := 7.0
+	var hand := Vector2(23, 2)
+	var along := hand.angle()
+	for i in 9:
+		points.append(hand + Vector2.from_angle(along - PI * 0.5 + PI * i / 8.0) * radius)
+	for i in 9:
+		points.append(Vector2.from_angle(along + PI * 0.5 + PI * i / 8.0) * radius)
+	var shoulder := Vector2(6, -78)
+	for i in points.size():
+		points[i] = shoulder + points[i].rotated(angle)
+	return points
+
+
+static func legs_outline() -> PackedVector2Array:
+	return rounded(PackedVector2Array(LEGS_POINTS), 1)
 
 var character: CharacterData:
 	set(value):
@@ -112,19 +157,7 @@ func _draw() -> void:
 		)
 		draw_line(Vector2(foot - 5, -8), Vector2(foot + 3, -8), Color(1, 1, 1, 0.3), 2.0, true)
 	# The body: a rounded bean, wider at the shoulders, shaded so it reads as round.
-	var torso := _patch(
-		[
-			Vector2(-14, -92),
-			Vector2(12, -92),
-			Vector2(21, -82),
-			Vector2(20, -56),
-			Vector2(18, -33),
-			Vector2(-19, -33),
-			Vector2(-22, -56),
-			Vector2(-24, -76)
-		],
-		body
-	)
+	var torso := _patch(PackedVector2Array(TORSO_POINTS), body)
 	_shade(torso, -15.0, 11.0, body.lightened(0.12), body.darkened(0.14))
 	# The outline again over the shading.
 	var ring := torso.duplicate()

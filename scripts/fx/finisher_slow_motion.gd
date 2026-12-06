@@ -131,24 +131,10 @@ func finishing_blow_coming() -> bool:
 	return false
 
 
-## The hit zone a ball of `radius` at `point` would touch on `fighter` ("" for none).
-## The head is checked first, as the projectile's own hit test prefers it.
+## The hit zone a ball of `radius` at `point` would touch on `fighter` ("" for none),
+## using the same outlines the projectile's own hit test uses.
 static func zone_at(fighter: Fighter, point: Vector2, radius: float) -> String:
-	for zone in [DamageCalculator.ZONE_HEAD, DamageCalculator.ZONE_TORSO, DamageCalculator.ZONE_LIMB]:
-		var box: Area2D = fighter.head_hitbox if zone == DamageCalculator.ZONE_HEAD else (fighter.torso_hitbox if zone == DamageCalculator.ZONE_TORSO else fighter.limb_hitbox)
-		var shape_node := box.get_child(0) as CollisionShape2D
-		if shape_node == null or shape_node.shape == null:
-			continue
-		var local := shape_node.global_transform.affine_inverse() * point
-		if shape_node.shape is CircleShape2D:
-			if local.length() <= (shape_node.shape as CircleShape2D).radius + radius:
-				return zone
-		elif shape_node.shape is RectangleShape2D:
-			var half := (shape_node.shape as RectangleShape2D).size * 0.5
-			var nearest := local.clamp(-half, half)
-			if nearest.distance_to(local) <= radius:
-				return zone
-	return ""
+	return fighter.zone_at(point, radius)
 
 
 ## Darkened screen edges while the game is slowed.

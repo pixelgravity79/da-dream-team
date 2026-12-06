@@ -395,3 +395,17 @@ The return now ends in a cartoon splat (`Fighter._play_return`, `splat_scale`, `
 3. The pancake quivers for about half a second under three circling dizzy stars.
 4. They pop back up tall with a 22 px hop, then wobble back to normal (1.15 s for the whole splat).
 
+
+## Traced hitboxes
+
+- **Outlines from the art.** The head, body and legs hitboxes used to be a circle and two rectangles. Each is now a `CollisionPolygon2D` traced from `FighterArt`, mirrored with facing:
+  - `head_outline()` is the 54×68 photo oval;
+  - `body_outline()` is the rounded body (`TORSO_POINTS`, shared with the drawing);
+  - `legs_outline()` covers both legs and the shoes.
+
+  The head hitbox centre moved to (0, -112).
+- **The arm.** An `ArmHitbox` (zone "limb") is created in code and rebuilt when the arm moves more than 0.04 rad (`FighterArt.arm_outline`).
+- **Choosing the zone.** `Fighter.zone_at(point, radius)` picks the outline the ball actually touches (0 inside, else the distance to the nearest edge). Where outlines overlap, the earlier one wins: head, then body, then legs, then arm. `Projectile._classify` uses it, so the hit centre no longer decides the zone, and `FinisherSlowMotion.zone_at` defers to it.
+- **Splash.** Shockwave falloff still measures to the hitbox centres (unchanged, to keep splash balance).
+- **Balance.** With accurate heads the Scientist's headshot rate rose and she won 60%, so her damage went from 28 to 26.
+  - 576 CPU matches after the change: Scientist 54%, Electric Master 50%, Beanie Master 49%, Beanie Expert 47%; whoever goes first wins 54%.
