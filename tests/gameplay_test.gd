@@ -579,6 +579,11 @@ func _check_hud_and_aim() -> void:
 	_check(_pointer_ignored(_arena.get_node("HUD/AimHud")), "the aim HUD ignores the pointer")
 	_check(_pointer_ignored(_arena.get_node("HUD/WindIndicator")), "the wind HUD ignores the pointer")
 	_check(_pointer_ignored(_arena.get_node("HUD/BattleHud")), "the battle HUD ignores the pointer")
+	var slow := _arena.get_node("FinisherSlowMotion") as FinisherSlowMotion
+	var target_fighter := _arena.get_node("PlayerTwo") as Fighter
+	_check(slow != null and not slow.is_active() and is_equal_approx(Engine.time_scale, 1.0), "the game runs at full speed until a finishing blow")
+	_check(FinisherSlowMotion.zone_at(target_fighter, target_fighter.head_hitbox.global_position, 10.0) == "head", "the slow-motion look-ahead knows a throw at the head hits the head")
+	_check(FinisherSlowMotion.zone_at(target_fighter, target_fighter.global_position + Vector2(0, -400), 10.0) == "", "and that a throw far overhead misses")
 	var result := _arena.find_child("ResultLayer", true, false) as Control
 	_check(result != null and not result.visible, "the match-over overlay starts hidden")
 	_check(result.mouse_filter == Control.MOUSE_FILTER_STOP, "the match-over overlay can receive clicks once it is shown")

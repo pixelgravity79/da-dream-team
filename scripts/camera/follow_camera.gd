@@ -28,6 +28,8 @@ extends Camera2D
 var trauma: float = 0.0
 
 var _follow_shot: bool = false
+## Extra zoom on top of the usual (FinisherSlowMotion leans in during a finishing blow).
+var zoom_boost: float = 0.0
 ## The winner, once the match is over: the camera closes in on them.
 var _spotlight: Fighter
 ## Zoom on the winner, relative to overview_zoom.
@@ -87,7 +89,7 @@ func _process(delta: float) -> void:
 		desired_zoom = overview_zoom * winner_zoom
 	var weight := 1.0 - exp(-smooth * delta)
 	global_position = global_position.lerp(target, weight)
-	zoom = zoom.lerp(Vector2.ONE * desired_zoom * zoom_scale(), 1.0 - exp(-2.8 * delta))
+	zoom = zoom.lerp(Vector2.ONE * desired_zoom * (1.0 + zoom_boost) * zoom_scale(), 1.0 - exp(-2.8 * delta))
 	_clamp_to_bounds()
 	_update_shake(delta)
 
