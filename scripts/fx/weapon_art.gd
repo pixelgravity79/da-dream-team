@@ -133,34 +133,69 @@ func _draw_beanie(body: Color, trim: Color) -> void:
 	draw_circle(Vector2(0, -16), 3.7, Color.WHITE, true, -1, true)
 
 
-## A rubber duck in a little blue suit and red tie, wearing a red cap (Hat Expert).
-func _draw_duck(body: Color, trim: Color) -> void:
-	var suit := Color("#2f4f9a")
-	var tie := Color("#d8312b")
-	# A tail flick behind, then the body: a round tub.
-	_outlined(PackedVector2Array([Vector2(-12, 2), Vector2(-20, -5), Vector2(-15, 6)]), body)
-	var tub := PackedVector2Array()
-	for i in 24:
-		var a := TAU * float(i) / 24.0
-		tub.append(Vector2(-2.0 + cos(a) * 14.0, 6.0 + sin(a) * 9.5))
-	_outlined(tub, body)
-	# The suit over the lower body, the shirt and tie in the middle.
-	var jacket := PackedVector2Array()
-	for i in 13:
-		var a := PI * float(i) / 12.0
-		jacket.append(Vector2(-2.0 + cos(a) * 13.0, 7.0 + sin(a) * 8.0))
-	draw_colored_polygon(jacket, suit)
-	draw_colored_polygon(PackedVector2Array([Vector2(1, 2), Vector2(6, 2), Vector2(4.5, 13), Vector2(2.5, 13)]), Color.WHITE)
-	draw_colored_polygon(PackedVector2Array([Vector2(3, 3), Vector2(4.6, 3), Vector2(5.2, 11), Vector2(3.8, 13), Vector2(2.6, 11)]), tie)
-	# Head, eye and beak.
-	draw_circle(Vector2(6, -7), 9.0, INK, true, -1, true)
-	draw_circle(Vector2(6, -7), 7.6, body, true, -1, true)
-	draw_circle(Vector2(8, -9), 2.3, Color.WHITE, true, -1, true)
-	draw_circle(Vector2(8.6, -9), 1.2, INK, true, -1, true)
-	_outlined(PackedVector2Array([Vector2(12, -7), Vector2(20, -6), Vector2(19, -3), Vector2(12, -3)]), trim)
-	# A red cap with a brim pointing forward.
-	_outlined(PackedVector2Array([Vector2(-1, -12), Vector2(1, -17), Vector2(6, -19), Vector2(11, -17), Vector2(13, -12)]), tie)
-	_outlined(PackedVector2Array([Vector2(9, -13), Vector2(19, -12.5), Vector2(18, -10.5), Vector2(9, -11)]), tie.darkened(0.15))
+## Hat Expert's rubber duck: one smooth body with an upturned tail, a wing, a big shiny
+## eye and a two-part beak, shaded and glossy, wearing a little red cap and a red tie.
+## Centred on the origin and about as big as the other weapons.
+const DUCK_OUTLINE: Array[Vector2] = [
+	Vector2(-20, -8), Vector2(-15, 1), Vector2(-12, 9), Vector2(-4, 13), Vector2(8, 12),
+	Vector2(15, 6), Vector2(15, 0), Vector2(10, -4), Vector2(14, -10), Vector2(13, -17),
+	Vector2(7, -21), Vector2(0, -19), Vector2(-3, -13), Vector2(-2, -6), Vector2(-11, -3),
+]
+
+
+func _draw_duck(body: Color, beak: Color) -> void:
+	var red := Color("#e0332b")
+	var shape := FighterArt.rounded(PackedVector2Array(DUCK_OUTLINE), 3)
+	# Ink outline as a slightly bigger copy behind, then the body.
+	var rim := PackedVector2Array()
+	var centre := Vector2(0, -2)
+	for p in shape:
+		rim.append(p + (p - centre).normalized() * 1.6)
+	draw_colored_polygon(rim, INK)
+	draw_colored_polygon(shape, body)
+	# Shading: a deeper yellow underneath, a soft gloss on the back and head.
+	for piece in Geometry2D.intersect_polygons(shape, PackedVector2Array([Vector2(-30, 5), Vector2(30, 5), Vector2(30, 30), Vector2(-30, 30)])):
+		draw_colored_polygon(piece, body.darkened(0.12))
+	_gloss(Vector2(-8, 0), Vector2(5, 2.2), -0.35)
+	_gloss(Vector2(3, -16), Vector2(3.2, 1.8), -0.5)
+	# The wing.
+	# The wing: swept back, with feathery tips.
+	var wing := FighterArt.rounded(PackedVector2Array([
+		Vector2(-12, 0), Vector2(0, -2), Vector2(5, 2), Vector2(2, 6), Vector2(-1, 5),
+		Vector2(-3, 9), Vector2(-7, 7), Vector2(-9, 9), Vector2(-12, 5),
+	]), 1)
+	draw_colored_polygon(wing, body.darkened(0.08))
+	var wing_ring := wing.duplicate()
+	wing_ring.append(wing[0])
+	draw_polyline(wing_ring, body.darkened(0.38), 1.4, true)
+	draw_line(Vector2(-7, 2), Vector2(-3, 6), body.darkened(0.3), 1.0, true)
+	draw_line(Vector2(-3, 1), Vector2(1, 4), body.darkened(0.3), 1.0, true)
+	# A white collar and a red tie on the chest.
+	_outlined(PackedVector2Array([Vector2(5, -4), Vector2(9, -2.5), Vector2(13, -4), Vector2(9, 0)]), Color.WHITE)
+	_outlined(PackedVector2Array([Vector2(8, -1), Vector2(10, -1), Vector2(10.8, 5), Vector2(9, 7.5), Vector2(7.4, 5)]), red)
+	# Beak: a rounded upper half over a smaller lower one.
+	_outlined(FighterArt.rounded(PackedVector2Array([Vector2(11.5, -14.5), Vector2(22, -12.5), Vector2(21, -8.8), Vector2(11.5, -9.5)]), 2), beak.lightened(0.12))
+	_outlined(FighterArt.rounded(PackedVector2Array([Vector2(11.5, -9), Vector2(19.5, -8.2), Vector2(17.5, -5.2), Vector2(11.5, -6)]), 2), beak.darkened(0.12))
+	# Eye with a shine.
+	draw_circle(Vector2(7.5, -13.5), 3.6, INK, true, -1, true)
+	draw_circle(Vector2(7.5, -13.5), 2.9, Color.WHITE, true, -1, true)
+	draw_circle(Vector2(8.3, -13.4), 1.7, INK, true, -1, true)
+	draw_circle(Vector2(8.8, -14.2), 0.6, Color.WHITE, true, -1, true)
+	# The red cap: a rounded crown, a curved brim, a white button on top.
+	_outlined(FighterArt.rounded(PackedVector2Array([Vector2(-1, -17), Vector2(0, -23), Vector2(6, -26), Vector2(12, -23), Vector2(13, -17)]), 2), red)
+	_gloss(Vector2(4, -22.5), Vector2(2.5, 1.2), -0.3)
+	_outlined(FighterArt.rounded(PackedVector2Array([Vector2(10, -19), Vector2(20, -18.5), Vector2(21, -16.5), Vector2(11, -16)]), 2), red.darkened(0.18))
+	draw_circle(Vector2(6, -26), 1.8, INK, true, -1, true)
+	draw_circle(Vector2(6, -26), 1.1, Color.WHITE, true, -1, true)
+
+
+## A soft white highlight, `radii` px, tilted by `angle`.
+func _gloss(at: Vector2, radii: Vector2, angle: float) -> void:
+	var points := PackedVector2Array()
+	for i in 12:
+		var a := TAU * float(i) / 12.0
+		points.append(at + Vector2(cos(a) * radii.x, sin(a) * radii.y).rotated(angle))
+	draw_colored_polygon(points, Color(1, 1, 1, 0.5))
 
 
 func _outlined(points: PackedVector2Array, fill: Color) -> void:
