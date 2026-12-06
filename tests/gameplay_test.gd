@@ -39,6 +39,8 @@ var _kb_touchdowns: int = 0
 func _initialize() -> void:
 	# Never touch the player's own achievements.
 	Achievements.path = "user://test_achievements.cfg"
+	PlayerStats.path = "user://test_stats.cfg"
+	PlayerStats.reset()
 	Achievements.reset()
 	print("== Beanie Masters Milestone 3 gameplay tests ==")
 	_test_aim_math()
@@ -817,6 +819,7 @@ func _check_random_and_achievements() -> void:
 	Achievements.reread()
 	_check(Achievements.is_unlocked("headhunter") and Achievements.unlocked_count() == 2, "achievements are saved and load back")
 	Achievements.reset()
+	PlayerStats.reset()
 	# A real arena: a human Beanie Master against a Hard CPU on Lava Land.
 	MatchSetup.apply_on_start = false
 	var arena := (load(MatchSetup.ARENA_SCENE) as PackedScene).instantiate()
@@ -841,6 +844,20 @@ func _check_random_and_achievements() -> void:
 	_check(earned, "a human's 64-damage headshot win over a Hard bot without a scratch earns Headhunter, Big Hitter, First Victory, Flawless and Bot Basher")
 	_check(Achievements.progress("all_fighters") == 1 and Achievements.progress("veteran") == 1, "the win counts toward Master of All and Veteran")
 	_check(_count_type(arena, AchievementToast) >= 1, "unlocking pops up a toast")
+	_check(PlayerStats.value("matches") == 1.0 and PlayerStats.value("wins") == 1.0 and PlayerStats.value("losses") == 0.0, "stats count the human's match and win, not the bot's loss")
+	_check(PlayerStats.value("damage") == 64.0 and PlayerStats.value("biggest_hit") == 64.0 and PlayerStats.value("headshots") == 1.0, "stats count the human's damage, biggest hit and headshots only")
+	_check(PlayerStats.value("played:captain_barnaby") == 1.0 and PlayerStats.value("won:captain_barnaby") == 1.0 and PlayerStats.favorite_fighter() == "captain_barnaby", "stats remember who you played and won with")
+	_check(PlayerStats.value("streak") == 1.0 and PlayerStats.value("best_streak") == 1.0, "a win starts a streak")
 	arena.queue_free()
+	PlayerStats.reread()
+	_check(PlayerStats.value("wins") == 1.0, "stats are saved and load back")
+	var stats_select := (load(MatchSetup.SELECT_SCENE) as PackedScene).instantiate() as CharacterSelect
+	root.add_child(stats_select)
+	var stats_panel := stats_select.show_achievements()
+	stats_panel.show_tab(AchievementsPanel.Tab.STATS)
+	var lines := AchievementsPanel.stat_lines()
+	_check(lines[1] == ["WINS", "1"] and lines[3] == ["WIN RATE", "100%"] and lines[9] == ["BIGGEST HIT", "64"], "the STATS tab shows them (%s)" % [lines.slice(0, 4)])
+	stats_select.queue_free()
 	Achievements.reset()
+	PlayerStats.reset()
 

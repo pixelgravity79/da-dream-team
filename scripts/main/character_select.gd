@@ -459,15 +459,19 @@ func _build_settings_corner() -> void:
 	_trophy_button = Button.new()
 	_trophy_button.set_anchors_preset(Control.PRESET_TOP_LEFT)
 	_trophy_button.offset_left = 168.0
-	_trophy_button.offset_right = 232.0
+	_trophy_button.offset_right = 262.0
 	_trophy_button.offset_top = 6.0
 	_trophy_button.offset_bottom = 46.0
 	CartoonStyle.style_button(_trophy_button, Color(0.13, 0.15, 0.24), INK, Color.WHITE, 12, 12)
 	_trophy_button.pressed.connect(show_achievements)
 	_trophy_button.draw.connect(func() -> void:
-		AchievementToast.draw_trophy(_trophy_button, Vector2(22, 21), 24.0, true)
+		AchievementToast.draw_trophy(_trophy_button, Vector2(26, 21), 24.0, true)
+		# The count, with clear space after the trophy's handle.
 		var font := _trophy_button.get_theme_default_font()
-		_trophy_button.draw_string(font, Vector2(38, 27), str(Achievements.unlocked_count()), HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color.WHITE))
+		var count := "%d/%d" % [Achievements.unlocked_count(), Achievements.LIST.size()]
+		var width := font.get_string_size(count, HORIZONTAL_ALIGNMENT_LEFT, -1, 17).x
+		var x := 52.0 + (_trophy_button.size.x - 52.0 - 10.0 - width) * 0.5
+		_trophy_button.draw_string(font, Vector2(x, 27), count, HORIZONTAL_ALIGNMENT_LEFT, -1, 17, Color.WHITE))
 	add_child(_trophy_button)
 
 

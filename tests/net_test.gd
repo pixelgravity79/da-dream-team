@@ -70,6 +70,8 @@ func _start() -> void:
 	if Achievements.path != "user://test_achievements.cfg":
 		# Never touch the player's own achievements.
 		Achievements.path = "user://test_achievements.cfg"
+		PlayerStats.path = "user://test_stats.cfg"
+		PlayerStats.reset()
 		Achievements.reset()
 	print("== Beanie Masters online sync test ==")
 	var links := LoopbackLink.make_pair()

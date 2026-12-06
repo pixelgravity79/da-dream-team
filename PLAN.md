@@ -364,3 +364,17 @@ The select screen is laid out like a fighting-game face-off:
   - New unlocks queue `AchievementToast` banners: they drop in at the top with a trophy and a shine, and run in real time even during slow motion.
 - **Trophy button.** It sits top-left on the select screen, beside BLOOD, and shows the unlocked count. It opens `AchievementsPanel`: a 3×4 grid of trophies (gold when earned), with progress bars for the goal achievements.
 - **Tests** set `Achievements.path` to `user://test_achievements.cfg`, so they never touch a player's own file.
+
+## All-time stats
+
+- **`PlayerStats` (`scripts/systems/player_stats.gd`).** Saved in `user://stats.cfg`.
+  - Counters: matches, wins, losses, draws, throws, throws that hit, headshots, damage dealt, biggest hit, specials used, cliff knockoffs, current and best win streak, and real seconds played. There are also per-fighter `played:<id>` and `won:<id>` counts.
+  - The re-read helper is `reread()` (see the `reload()` note above).
+- **Recording.** `AchievementTracker` records the stats for this device's human players only.
+  - A throw counts as a hit once, even if split bolts hit twice.
+  - Time is real time, even in slow motion.
+  - The match result and time are saved at `match_over`, or on leaving the arena mid-match.
+- **STATS tab.** The trophy button's panel has two tabs: ACHIEVEMENTS n/12 and ALL-TIME STATS.
+  - The stats tab has 15 tiles (adding win rate, accuracy, streak now and favorite fighter) and a row with each fighter's face and their played / won record.
+- **Trophy button.** It is wider, and the count (e.g. "4/12") sits clear of the trophy.
+- **Tests** use `user://test_stats.cfg`.
