@@ -378,3 +378,12 @@ The select screen is laid out like a fighting-game face-off:
   - The stats tab has 15 tiles (adding win rate, accuracy, streak now and favorite fighter) and a row with each fighter's face and their played / won record.
 - **Trophy button.** It is wider, and the count (e.g. "4/12") sits clear of the trophy.
 - **Tests** use `user://test_stats.cfg`.
+
+## Smoother return from a fall
+
+The fighter now comes back in four steps (`Fighter._play_return`):
+1. A 0.25 s beat with nobody there.
+2. They fade in 420 px above their spot and glide down over 0.95 s. The glide eases in and out, with a gentle sway, arms out and a slight stretch.
+3. A shadow grows on the spot as they get closer.
+4. A soft landing (`returned` fires here, with the 20 HP fall damage and the dust) that squashes, stretches a little and wobbles to rest over 0.45 s.
+
