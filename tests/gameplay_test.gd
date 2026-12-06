@@ -906,6 +906,7 @@ func _check_hat_expert() -> void:
 	var cards: Array[FighterCard] = []
 	_collect_cards(select, cards)
 	_check(not cards[MatchSetup.HAT_EXPERT].unlocked and cards[0].unlocked, "his card shows as locked")
+	_check(not select.shuffle_reel().has(MatchSetup.HAT_EXPERT) and select.shuffle_reel().size() == MatchSetup.STARTERS, "the RANDOM shuffle never flips past the locked Hat Expert")
 	select.queue_free()
 	var tracker := AchievementTracker.new()
 	root.add_child(tracker)
@@ -925,6 +926,7 @@ func _check_hat_expert() -> void:
 	after.set_active_slot(0)
 	after.assign_roster_index(MatchSetup.HAT_EXPERT)
 	_check(after.player_one_index == MatchSetup.HAT_EXPERT, "once unlocked he can be picked")
+	_check(after.shuffle_reel().has(MatchSetup.HAT_EXPERT), "and RANDOM can land on him")
 	after.queue_free()
 	Achievements.reset()
 
