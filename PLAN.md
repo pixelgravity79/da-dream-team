@@ -305,7 +305,7 @@ The select screen is laid out like a fighting-game face-off:
   - Notches mark every 25 HP.
   - A hit flashes the fill and leaves a pale damage trail, which waits 0.45 s and then drains away.
 - **Win sequence (`scripts/ui/victory_overlay.gd`, replacing the old result panel; still named `ResultLayer`).**
-  1. **K.O.** Cinema bars slide in, the screen flashes white, and "K.O.!" slams down and shakes. "DOUBLE K.O.!" on a draw.
+  1. **KO** Cinema bars slide in, the screen flashes white, and "KO!" slams down and shakes. "DOUBLE KO!" on a draw.
      - At the same moment the camera zooms in on the winner (`FollowCamera.winner_zoom`, cleared on `match_started`).
      - The winner celebrates (`Fighter.celebrate()`): hops, sways and fist-pumps with the nameplate hidden. This stops at the next match or rematch.
   2. **Victory card (from 1.15 s).**
