@@ -163,10 +163,17 @@ func _test_hit_effects() -> void:
 
 	var sfx: Variant = load("res://scripts/fx/arena_sfx.gd")
 	var sounds_ok := true
-	for cue in 8:
+	var cue_count: int = (sfx.DURATIONS as Array).size()
+	for cue in cue_count:
 		var stream: AudioStreamWAV = sfx.synthesize(cue)
-		sounds_ok = sounds_ok and stream.data.size() > 2000
-	_check(sounds_ok, "all eight arena sounds synthesize (throw, special, hit, headshot, ground, fanfare, falling whistle, quack)")
+		var loudest := 0
+		for k in range(0, stream.data.size() - 1, 64):
+			loudest = maxi(loudest, absi(stream.data.decode_s16(k)))
+		sounds_ok = sounds_ok and stream.data.size() > 2000 and loudest > 3000
+	_check(sounds_ok and cue_count == 16 and (sfx.VOLUMES as Array).size() == cue_count, "all 16 arena sounds synthesize and are audible (each weapon has its own)")
+	var wind: AudioStreamWAV = sfx.synthesize_wind()
+	var seam := absi(wind.data.decode_s16(0) - wind.data.decode_s16(wind.data.size() - 2))
+	_check(wind.loop_mode == AudioStreamWAV.LOOP_FORWARD and wind.loop_end * 2 == wind.data.size() and seam < 4000, "the wind loops without a click at the seam")
 
 
 func _test_device_profiles() -> void:
@@ -720,6 +727,7 @@ func _check_select_screen() -> void:
 	lobby.queue_free()
 	_check_random_and_achievements()
 	_check_hat_expert()
+	_check_finisher_prediction()
 	var bar := HealthBar.new()
 	root.add_child(bar)
 	bar.max_value = 100.0
@@ -929,4 +937,50 @@ func _check_hat_expert() -> void:
 	_check(after.shuffle_reel().has(MatchSetup.HAT_EXPERT), "and RANDOM can land on him")
 	after.queue_free()
 	Achievements.reset()
+
+
+## The slow-motion look-ahead on level ground: shots frozen in place (no physics), so
+## only the prediction is tested.
+func _check_finisher_prediction() -> void:
+	MatchSetup.apply_on_start = false
+	var arena := (load(MatchSetup.ARENA_SCENE) as PackedScene).instantiate()
+	arena.set("player_one_is_ai", false)
+	arena.set("player_two_is_ai", false)
+	arena.set("flat_terrain", true)
+	arena.set("fair_first_turn", false)
+	root.add_child(arena)
+	var turns := arena.get_node("TurnManager") as TurnManager
+	var slow := arena.get_node("FinisherSlowMotion") as FinisherSlowMotion
+	var one := arena.get_node("PlayerOne") as Fighter
+	var two := arena.get_node("PlayerTwo") as Fighter
+	var weapon := one.get_weapon()
+	var shots: Array[Projectile] = []
+	var throw := func(from: Vector2, velocity: Vector2, multiplier: float) -> void:
+		var shot := (load("res://scenes/projectiles/projectile.tscn") as PackedScene).instantiate() as Projectile
+		arena.add_child(shot)
+		shot.launch(weapon, one, from, velocity, 0.0)
+		shot.damage_multiplier = multiplier
+		shot.set_physics_process(false)
+		turns.call("_register_projectile", shot)
+		shots.append(shot)
+	two.apply_damage(two.current_hp - 30.0)
+	# A steep shot coming down onto the feet, right by the ground.
+	throw.call(two.global_position + Vector2(-70, -90), Vector2(420, 560), 2.0)
+	_check(slow.finishing_blow_coming(), "a knockout thrown at the feet still triggers slow motion")
+	for shot in shots:
+		shot.free()
+	shots.clear()
+	turns.get_active_projectiles()
+	# Two weak bolts that only knock out together.
+	var weak := 30.0 / weapon.base_damage * 0.6
+	throw.call(two.get_hit_zone_global_position("torso") + Vector2(-120, 0), Vector2(600, 0), weak)
+	throw.call(two.get_hit_zone_global_position("torso") + Vector2(-140, 0), Vector2(600, 0), weak)
+	_check(slow.finishing_blow_coming(), "bolts that knock out together trigger slow motion")
+	shots[1].free()
+	shots.remove_at(1)
+	turns.get_active_projectiles()
+	_check(not slow.finishing_blow_coming(), "one of them alone does not")
+	for shot in shots:
+		shot.free()
+	arena.queue_free()
 
