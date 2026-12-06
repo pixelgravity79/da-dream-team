@@ -145,9 +145,11 @@ func pick_random(animate: bool = true) -> void:
 	_shuffling = true
 	var showcase := _showcases[slot]
 	var tween := create_tween()
+	var reel := shuffle_reel()
+	var start := reel.find(final)
 	var steps := 9
 	for step in steps:
-		var shown: int = (final + step + 1) % _characters.size() if step < steps - 1 else final
+		var shown: int = reel[(start + step + 1) % reel.size()] if step < steps - 1 else final
 		tween.tween_callback(func() -> void:
 			showcase.show_character(_characters[shown], false)
 			_play(UiSfx.Cue.HOVER))
@@ -157,6 +159,16 @@ func pick_random(animate: bool = true) -> void:
 		if not _online:
 			_active_slot = slot
 		assign_roster_index(final))
+
+
+## The fighters the RANDOM shuffle flips through: only ones this device has unlocked,
+## so it never gives away a locked fighter.
+func shuffle_reel() -> Array[int]:
+	var reel: Array[int] = []
+	for index in _characters.size():
+		if MatchSetup.is_unlocked(index):
+			reel.append(index)
+	return reel
 
 
 func set_active_slot(slot: int) -> void:
