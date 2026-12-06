@@ -423,3 +423,23 @@ The return now ends in a cartoon splat (`Fighter._play_return`, `splat_scale`, `
   - The tracker queues a "NEW FIGHTER UNLOCKED – Hat Expert" toast with the last achievement.
   - Master of All counts only the four starters.
 - **Balance.** 480 CPU matches across all five fighters: Hat Expert 46% at 30 damage / 140 HP (24 damage / 130 HP gave 24%). The starters keep the four-fighter balance measured above.
+
+## Slow-motion reliability and weapon sounds
+
+- **Finisher look-ahead fixes (`FinisherSlowMotion`).**
+  - Hitboxes are checked before the ground, so knockouts aimed at the feet count.
+  - Steps are at most 5 px, so fast throws cannot skip a thin part like the arm.
+  - Damage is added up per fighter over every throw in the air, so split bolts that knock someone out together count.
+  - An armed snowflake's shockwave splash is predicted.
+  - A dash's gravity pause ends at the right moment.
+  - The look-ahead is 0.5 s.
+  - A cheap distance test skips the exact outline check away from fighters.
+- **Sounds (`ArenaSfx`, 16 synthesized cues plus a wind loop).**
+  - Each weapon has its own voice:
+    - Scientist: dash rocket burst and clone "boing";
+    - Electric Master: crackling zap for the split and bolt hits;
+    - Beanie Expert: icy shimmer on the throw, ice chime when armed, glass-like ice shatter on impacts (louder when the shockwave bursts);
+    - Beanie Master: falling whistle for the drop and a soft woolly thump;
+    - Hat Expert: a quack on hits and the Hat Trick, a rubber squeak off the ground.
+  - Body hits are punchier, the throw whoosh is band-passed, and the headshot bonk is brighter.
+  - **Wind:** a seamless 3 s loop of filtered noise with gusts. Its volume and pitch follow |wind level| / levels, it is silent in calm air, and a slow real-time swell keeps it from sounding like a steady hiss.

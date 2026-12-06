@@ -9,8 +9,11 @@ extends Node
 ## Only the clock changes: flights use exact ballistic formulas and knockback is
 ## precomputed, so where things land is the same at any speed (online stays in sync).
 
-const LOOKAHEAD := 0.42
+const LOOKAHEAD := 0.5
 const STEP := 1.0 / 60.0
+## The look-ahead never moves more than this per step (px), so fast throws cannot skip
+## over a thin part like the arm.
+const MAX_STEP_DISTANCE := 5.0
 const SLOW_SCALE := 0.2
 ## Real seconds: easing in, holding after the hit, easing out, and a safety limit.
 const EASE_IN := 0.12
@@ -105,30 +108,63 @@ func _on_fighter_hit(target: Fighter, _attacker: Fighter, _damage: float, _zone:
 ## True if a throw in the air will, within LOOKAHEAD seconds, hit an opponent for at
 ## least the health they have left.
 func finishing_blow_coming() -> bool:
+	# Damage each fighter is about to take, added up over every throw in the air (split
+	# bolts can finish someone together), shockwave splash included.
+	var incoming: Dictionary = {}
 	for projectile: Projectile in turn_manager.get_active_projectiles():
-		if not is_instance_valid(projectile) or projectile.weapon == null:
-			continue
-		var pos := projectile.global_position
-		var velocity := projectile.velocity
-		var acceleration := projectile.get_acceleration()
-		var t := 0.0
-		while t < LOOKAHEAD:
-			var next := Ballistics.position_at(pos, velocity, acceleration, STEP)
-			if TerrainGenerator.segment_hits(turn_manager.terrain_surface, pos, next):
-				break
-			for fighter: Fighter in turn_manager.fighters:
-				if not is_instance_valid(fighter) or fighter == projectile.shooter or fighter.is_defeated():
-					continue
-				var zone := zone_at(fighter, next, projectile.hit_radius)
-				if zone == "":
-					continue
-				var damage := DamageCalculator.calculate(projectile.weapon.base_damage * projectile.damage_multiplier, zone)
-				if damage >= fighter.current_hp:
-					return true
-			velocity = Ballistics.velocity_at(velocity, acceleration, STEP)
-			pos = next
-			t += STEP
+		if is_instance_valid(projectile) and projectile.weapon != null:
+			_predict(projectile, incoming)
+	for fighter: Fighter in incoming:
+		if is_instance_valid(fighter) and not fighter.is_defeated() and float(incoming[fighter]) >= fighter.current_hp:
+			return true
 	return false
+
+
+## Follows `projectile` for LOOKAHEAD seconds and adds the damage it would deal to
+## `incoming` (fighter -> damage). Hitboxes are checked before the ground, so a shot at
+## someone's feet still counts.
+func _predict(projectile: Projectile, incoming: Dictionary) -> void:
+	var pos := projectile.global_position
+	var velocity := projectile.velocity
+	var suspended := projectile.gravity_suspend_time
+	var falling := Ballistics.get_acceleration(projectile.gravity_scale, projectile.wind_strength * projectile.wind_factor)
+	var t := 0.0
+	while t < LOOKAHEAD:
+		var acceleration := Vector2.ZERO if suspended > t else falling
+		var step := minf(STEP, MAX_STEP_DISTANCE / maxf(velocity.length(), 1.0))
+		var next := Ballistics.position_at(pos, velocity, acceleration, step)
+		for fighter: Fighter in turn_manager.fighters:
+			if not is_instance_valid(fighter) or fighter == projectile.shooter or fighter.is_defeated():
+				continue
+			# Cheap test first: only near the fighter is the exact outline worth checking.
+			if next.distance_squared_to(fighter.global_position + Vector2(0, -75)) > 115.0 * 115.0:
+				continue
+			var zone := zone_at(fighter, next, projectile.hit_radius)
+			if zone != "":
+				var damage := DamageCalculator.calculate(projectile.weapon.base_damage * projectile.damage_multiplier, zone)
+				incoming[fighter] = float(incoming.get(fighter, 0.0)) + damage
+				_predict_splash(projectile, next, fighter, incoming)
+				return
+		if TerrainGenerator.segment_hits(turn_manager.terrain_surface, pos, next):
+			_predict_splash(projectile, next, null, incoming)
+			return
+		velocity = Ballistics.velocity_at(velocity, acceleration, step)
+		pos = next
+		t += step
+
+
+## An armed snowflake's shockwave at `center`: splash on everyone but `direct`.
+func _predict_splash(projectile: Projectile, center: Vector2, direct: Fighter, incoming: Dictionary) -> void:
+	var wave := projectile.special as ShockwaveBounceSpecial
+	if wave == null or not wave.activated or wave.has_bounced:
+		return
+	var max_damage := projectile.weapon.base_damage * ShockwaveBounceSpecial.SPLASH_DAMAGE_FACTOR * projectile.damage_multiplier
+	for fighter: Fighter in turn_manager.fighters:
+		if not is_instance_valid(fighter) or fighter == direct or fighter.is_defeated():
+			continue
+		var damage := DamageCalculator.calculate_splash(max_damage, fighter.get_distance_to_nearest_hitbox(center), wave.get_radius())
+		if damage > 0.0:
+			incoming[fighter] = float(incoming.get(fighter, 0.0)) + damage
 
 
 ## The hit zone a ball of `radius` at `point` would touch on `fighter` ("" for none),

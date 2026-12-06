@@ -1,20 +1,48 @@
 extends Node
-## Arena sound effects, synthesized at startup (no audio files): a whoosh when a weapon
-## is thrown, a zap for specials, a thump for body hits, a higher "bonk" for headshots,
-## a dull thud when a throw lands on the ground or a knocked-back fighter hits the dirt, a
-## short fanfare when a match ends, a falling whistle when someone is knocked off a cliff,
-## and a quack for Hat Expert's Hat Trick.
+## Arena sound effects, all synthesized at startup (no audio files).
+##
+## Everyone: a whoosh when a weapon is thrown, a punchy thump for body hits, a hollow
+## "bonk" for headshots, a dull thud for the ground (and bodies landing), a fanfare when a
+## match ends, and a slide whistle for falling off a cliff.
+##
+## Each weapon has its own voice:
+##   Scientist (clone)        rocket burst for the dash, a springy "boing" when it hits
+##   Electric Master (orb)    crackling zap for the split and for every bolt that lands
+##   Beanie Expert (flake)    frosty shimmer on the throw, an icy chime when armed, and a
+##                            glassy ice-shatter on every impact and shockwave
+##   Beanie Master (beanie)   a short falling whistle for the drop, a soft woolly thump
+##   Hat Expert (duck)        a quack for the Hat Trick and on every hit, a rubber squeak
+##                            off the ground
+##
+## Wind: a looping gust that gets louder and higher as the wind gets stronger, silent in
+## calm air, with a slow swell so it never sounds like a steady hiss.
 
-enum Cue { THROW, SPECIAL, HIT, HEAD, GROUND, WIN, FALL, QUACK }
+enum Cue {
+	THROW, SPECIAL, HIT, HEAD, GROUND, WIN, FALL, QUACK,
+	ICE_CHIME, ICE_SHATTER, ZAP, DASH, BOING, DROP, SOFT_THUMP, SQUEAK,
+}
 const RATE := 22050
 ## Seconds per cue, in Cue order.
-const DURATIONS := [0.18, 0.27, 0.16, 0.22, 0.2, 0.9, 0.8, 0.24]
+const DURATIONS := [0.2, 0.27, 0.2, 0.24, 0.22, 0.9, 0.8, 0.26, 0.55, 0.5, 0.28, 0.32, 0.36, 0.42, 0.2, 0.16]
+## Loudness per cue (dB), in Cue order.
+const VOLUMES := [-12.0, -10.0, -9.0, -8.0, -10.0, -8.0, -9.0, -6.0, -9.0, -7.0, -10.0, -9.0, -8.0, -11.0, -8.0, -9.0]
 ## Fanfare notes (Hz) and when each starts (fraction of the cue).
 const WIN_NOTES := [523.25, 659.25, 783.99, 1046.5]
 const WIN_STARTS := [0.0, 0.14, 0.28, 0.42]
+## Icy bell partials (Hz): inharmonic, so they ring like glass rather than a note.
+const ICE_PARTIALS := [2093.0, 2794.0, 3520.0, 4699.0, 5588.0]
+## The wind loop: length (s), and its loudness at no wind / full wind (dB).
+const WIND_LOOP := 3.0
+const WIND_QUIET_DB := -60.0
+const WIND_FULL_DB := -11.0
 
 @export var turn_manager: TurnManager
 var voices: Array[AudioStreamPlayer] = []
+var wind_voice: AudioStreamPlayer
+## 0 (calm) to 1 (full wind) for the wind loop.
+var wind_amount := 0.0
+var _wind_shown := 0.0
+var _time := 0.0
 
 
 func _ready() -> void:
@@ -23,10 +51,15 @@ func _ready() -> void:
 	for cue in Cue.values():
 		var voice := AudioStreamPlayer.new()
 		voice.stream = synthesize(cue)
-		voice.volume_db = -10.0
+		voice.volume_db = VOLUMES[cue]
 		voice.max_polyphony = 3
 		add_child(voice)
 		voices.append(voice)
+	wind_voice = AudioStreamPlayer.new()
+	wind_voice.stream = synthesize_wind()
+	wind_voice.volume_db = WIND_QUIET_DB
+	add_child(wind_voice)
+	wind_voice.play()
 	turn_manager.shot_fired.connect(_on_throw)
 	turn_manager.special_activated.connect(_on_special)
 	turn_manager.fighter_hit.connect(_on_hit)
@@ -34,33 +67,108 @@ func _ready() -> void:
 	turn_manager.match_over.connect(_on_match_over)
 	turn_manager.fighter_fell.connect(_on_fell)
 	turn_manager.match_started.connect(_on_match_started)
+	if turn_manager.wind_system != null:
+		turn_manager.wind_system.wind_changed.connect(_on_wind_changed)
+		_on_wind_changed(turn_manager.wind_system.strength, turn_manager.wind_system.level)
 
 
-func _on_throw(_fighter: Fighter, _shot: Projectile) -> void:
-	voices[Cue.THROW].play()
+func _process(delta: float) -> void:
+	if wind_voice == null:
+		return
+	# Real time, so slow motion does not stretch the gusts.
+	_time += delta / maxf(Engine.time_scale, 0.01)
+	_wind_shown = move_toward(_wind_shown, wind_amount, delta * 0.8)
+	if _wind_shown <= 0.01:
+		wind_voice.volume_db = WIND_QUIET_DB
+		return
+	var swell := 2.5 * sin(_time * 0.7) + 1.5 * sin(_time * 1.9 + 1.0)
+	wind_voice.volume_db = lerpf(-30.0, WIND_FULL_DB, sqrt(_wind_shown)) + swell
+	wind_voice.pitch_scale = 0.8 + 0.45 * _wind_shown
+
+
+func _on_wind_changed(_strength: float, level: int) -> void:
+	var levels := 10
+	if turn_manager.wind_system != null:
+		levels = maxi(turn_manager.wind_system.levels, 1)
+	wind_amount = clampf(absf(float(level)) / float(levels), 0.0, 1.0)
+
+
+func _play(cue: Cue, volume_offset: float = 0.0) -> void:
+	if cue >= voices.size():
+		return
+	voices[cue].volume_db = VOLUMES[cue] + volume_offset
+	voices[cue].play()
+
+
+static func _weapon_type(shot: Projectile) -> int:
+	return shot.weapon.special_type if is_instance_valid(shot) and shot.weapon != null else -1
+
+
+func _on_throw(_fighter: Fighter, shot: Projectile) -> void:
+	_play(Cue.THROW)
+	if _weapon_type(shot) == WeaponData.SpecialType.SHOCKWAVE_BOUNCE:
+		# The snowflake leaves with a frosty shimmer.
+		_play(Cue.ICE_CHIME, -9.0)
 
 
 func _on_special(_fighter: Fighter, _shot: Projectile, type: int) -> void:
-	voices[Cue.QUACK if type == WeaponData.SpecialType.HAT_TRICK else Cue.SPECIAL].play()
+	match type:
+		WeaponData.SpecialType.HAT_TRICK:
+			_play(Cue.QUACK)
+		WeaponData.SpecialType.SHOCKWAVE_BOUNCE:
+			_play(Cue.ICE_CHIME)
+		WeaponData.SpecialType.TRIPLE_SPLIT:
+			_play(Cue.ZAP)
+		WeaponData.SpecialType.DASH_BOOST:
+			_play(Cue.DASH)
+		WeaponData.SpecialType.VERTICAL_DROP:
+			_play(Cue.DROP)
+		_:
+			_play(Cue.SPECIAL)
 
 
 func _on_hit(_target: Fighter, _attacker: Fighter, damage: float, zone: String) -> void:
-	if damage > 0.0:
-		voices[Cue.HEAD if zone == DamageCalculator.ZONE_HEAD else Cue.HIT].play()
+	if damage <= 0.0 or zone == DamageCalculator.ZONE_FALL:
+		return
+	_play(Cue.HEAD if zone == DamageCalculator.ZONE_HEAD else Cue.HIT)
 
 
-func _on_impact(_shot: Projectile, hit: ProjectileHit) -> void:
-	if hit != null and hit.is_terrain_hit():
-		voices[Cue.GROUND].volume_db = -10.0
-		voices[Cue.GROUND].play()
+## The weapon's own sound where it lands (on top of the hit thump for fighter hits).
+func _on_impact(shot: Projectile, hit: ProjectileHit) -> void:
+	if hit == null:
+		return
+	var on_fighter := hit.is_fighter_hit()
+	match _weapon_type(shot):
+		WeaponData.SpecialType.SHOCKWAVE_BOUNCE:
+			# Louder when the armed flake bursts into its shockwave.
+			var burst := shot.special != null and shot.special.activated
+			_play(Cue.ICE_SHATTER, (3.0 if burst else 0.0) + (0.0 if on_fighter else -3.0))
+			return
+		WeaponData.SpecialType.HAT_TRICK:
+			if on_fighter:
+				_play(Cue.QUACK)
+			else:
+				_play(Cue.SQUEAK)
+				_play(Cue.GROUND, -6.0)
+			return
+		WeaponData.SpecialType.TRIPLE_SPLIT:
+			_play(Cue.ZAP, 0.0 if on_fighter else -5.0)
+		WeaponData.SpecialType.DASH_BOOST:
+			if on_fighter:
+				_play(Cue.BOING)
+		WeaponData.SpecialType.VERTICAL_DROP:
+			if on_fighter:
+				_play(Cue.SOFT_THUMP)
+	if not on_fighter:
+		_play(Cue.GROUND)
 
 
 func _on_match_over(_winner: Fighter) -> void:
-	voices[Cue.WIN].play()
+	_play(Cue.WIN)
 
 
 func _on_fell(_fighter: Fighter) -> void:
-	voices[Cue.FALL].play()
+	_play(Cue.FALL)
 
 
 func _on_match_started(roster: Array) -> void:
@@ -71,9 +179,7 @@ func _on_match_started(roster: Array) -> void:
 
 ## A body hitting the ground: louder the harder they came down.
 func _on_landed(_fighter: Fighter, speed: float) -> void:
-	var voice := voices[Cue.GROUND]
-	voice.volume_db = lerpf(-18.0, -6.0, clampf(speed / 900.0, 0.0, 1.0))
-	voice.play()
+	_play(Cue.GROUND, lerpf(-8.0, 4.0, clampf(speed / 900.0, 0.0, 1.0)))
 
 
 ## One cue as 16-bit mono PCM.
@@ -83,30 +189,38 @@ static func synthesize(cue: Cue) -> AudioStreamWAV:
 	var pcm := PackedByteArray()
 	pcm.resize(count * 2)
 	var noise := RandomNumberGenerator.new()
-	noise.seed = 37
+	noise.seed = 37 + cue
 	var filtered := 0.0
+	var filtered_2 := 0.0
 	var phase := 0.0
+	var phase_2 := 0.0
+	var hold := 0.0
 	for i in count:
 		var t := float(i) / float(count - 1)
+		var local := t * duration
 		var sample_value := 0.0
 		match cue:
 			Cue.THROW:
-				filtered = lerpf(filtered, noise.randf_range(-1, 1), lerpf(0.16, 0.86, t))
-				sample_value = filtered * sin(PI * t)
+				# Band-passed noise sweeping up and away, with a faint airy tone.
+				var white := noise.randf_range(-1, 1)
+				filtered = lerpf(filtered, white, lerpf(0.12, 0.7, t))
+				filtered_2 = lerpf(filtered_2, filtered, 0.5)
+				phase += TAU * lerpf(220.0, 520.0, t) / RATE
+				sample_value = (1.3 * (filtered - filtered_2) + 0.08 * sin(phase)) * sin(PI * pow(t, 0.7))
 			Cue.SPECIAL:
 				phase += TAU * lerpf(340.0, 1120.0, t) / RATE
 				sample_value = (0.62 * sin(phase) + 0.18 * sin(phase * 1.5)) * sin(PI * t) * (1.0 - t)
 			Cue.HIT:
-				phase += TAU * lerpf(135.0, 44.0, t) / RATE
-				sample_value = (
-					(0.78 * sin(phase) + 0.18 * noise.randf_range(-1, 1))
-					* pow(1.0 - t, 3)
-					* minf(1.0, t * 45.0)
-				)
+				# A punchy body hit: a click, a pitch-dropping thump and a little cloth noise.
+				phase += TAU * lerpf(160.0, 48.0, sqrt(t)) / RATE
+				filtered = lerpf(filtered, noise.randf_range(-1, 1), 0.12)
+				filtered_2 = lerpf(filtered_2, filtered, 0.2)
+				var click := filtered * exp(-local * 260.0)
+				sample_value = (0.9 * sin(phase) * pow(1.0 - t, 2.6) + 1.2 * filtered_2 * exp(-local * 30.0) + 0.6 * click) * minf(1.0, t * 90.0)
 			Cue.HEAD:
 				# A hollow "bonk": a quick downward pitch bend with a bright overtone.
-				phase += TAU * lerpf(620.0, 300.0, sqrt(t)) / RATE
-				sample_value = (0.7 * sin(phase) + 0.25 * sin(phase * 2.7)) * pow(1.0 - t, 2.2) * minf(1.0, t * 80.0)
+				phase += TAU * lerpf(680.0, 300.0, sqrt(t)) / RATE
+				sample_value = (0.7 * sin(phase) + 0.28 * sin(phase * 2.7) + 0.1 * sin(phase * 4.1)) * pow(1.0 - t, 2.2) * minf(1.0, t * 80.0)
 			Cue.GROUND:
 				# Low, muffled noise: heavy filtering and a fast decay.
 				filtered = lerpf(filtered, noise.randf_range(-1, 1), 0.08)
@@ -116,28 +230,127 @@ static func synthesize(cue: Cue) -> AudioStreamWAV:
 				# A cartoon slide whistle, dropping in pitch with a little wobble.
 				phase += TAU * (lerpf(1300.0, 260.0, pow(t, 0.8)) + 18.0 * sin(TAU * 7.0 * t * duration)) / RATE
 				sample_value = 0.5 * sin(phase) * minf(1.0, t * 30.0) * (1.0 - smoothstep(0.75, 1.0, t))
-			Cue.QUACK:
-				# A nasal "quack": a buzzy tone sliding down, with a quick wobble.
-				var pitch := lerpf(520.0, 330.0, t) * (1.0 + 0.06 * sin(TAU * 30.0 * t * duration))
-				phase += TAU * pitch / RATE
-				var buzz := 2.0 * (phase / TAU - floorf(phase / TAU + 0.5))
-				filtered = lerpf(filtered, buzz, 0.35)
-				sample_value = 0.7 * filtered * minf(1.0, t * 25.0) * pow(1.0 - t, 1.5)
 			Cue.WIN:
 				for n in WIN_NOTES.size():
 					var start: float = WIN_STARTS[n]
 					if t < start:
 						continue
-					var local := (t - start) * duration
+					var since := (t - start) * duration
 					var length := 0.5 if n == WIN_NOTES.size() - 1 else 0.16
-					if local > length:
+					if since > length:
 						continue
-					var envelope := minf(1.0, local * 120.0) * (1.0 - local / length)
-					var tone := TAU * float(WIN_NOTES[n]) * local
+					var envelope := minf(1.0, since * 120.0) * (1.0 - since / length)
+					var tone := TAU * float(WIN_NOTES[n]) * since
 					sample_value += 0.45 * envelope * (sin(tone) + 0.3 * sin(tone * 3.0))
+			Cue.QUACK:
+				# A nasal "quack": a buzzy tone sliding down, with a quick wobble.
+				var pitch := lerpf(560.0, 320.0, t) * (1.0 + 0.06 * sin(TAU * 30.0 * local))
+				phase += TAU * pitch / RATE
+				var buzz := 2.0 * (phase / TAU - floorf(phase / TAU + 0.5))
+				filtered = lerpf(filtered, buzz, 0.35)
+				sample_value = 0.75 * filtered * minf(1.0, t * 25.0) * pow(1.0 - t, 1.4)
+			Cue.ICE_CHIME:
+				# Glassy bells: inharmonic partials, each ringing out at its own rate, with
+				# a light frosty sparkle on top.
+				for k in ICE_PARTIALS.size():
+					var partial: float = ICE_PARTIALS[k]
+					var detune := 1.0 + 0.004 * sin(TAU * 5.0 * local + k)
+					sample_value += 0.16 * sin(TAU * partial * detune * local) * exp(-local * (5.0 + 3.0 * k))
+				sample_value += 0.08 * noise.randf_range(-1, 1) * exp(-local * 14.0) * (0.5 + 0.5 * sin(TAU * 60.0 * local))
+				sample_value *= minf(1.0, local * 400.0)
+			Cue.ICE_SHATTER:
+				# Ice breaking: a sharp crack, crunchy bursts of bright noise, and shards
+				# tinkling down.
+				var white := noise.randf_range(-1, 1)
+				filtered = lerpf(filtered, white, 0.9)
+				filtered_2 = lerpf(filtered_2, filtered, 0.25)
+				var bright := filtered - filtered_2
+				var crunch := 0.0
+				for burst in [0.0, 0.035, 0.07, 0.12, 0.18]:
+					var since: float = local - burst
+					if since >= 0.0:
+						crunch += exp(-since * 70.0)
+				sample_value = 0.9 * bright * minf(crunch, 1.4) * 0.7
+				for k in ICE_PARTIALS.size():
+					var partial: float = ICE_PARTIALS[k] * 1.12
+					var start_at := 0.05 + 0.04 * k
+					if local > start_at:
+						sample_value += 0.1 * sin(TAU * partial * (local - start_at)) * exp(-(local - start_at) * 18.0)
+			Cue.ZAP:
+				# An electric crackle: a buzzing square wave stuttered by random sparks.
+				phase += TAU * lerpf(140.0, 90.0, t) / RATE
+				var square := 1.0 if sin(phase) > 0.0 else -1.0
+				if noise.randf() < 0.004:
+					hold = 1.0
+				hold = maxf(0.0, hold - 1.0 / (RATE * 0.012))
+				var spark := noise.randf_range(-1, 1) * hold
+				sample_value = (0.35 * square * (0.6 + 0.4 * sin(TAU * 31.0 * local)) + 0.7 * spark) * pow(1.0 - t, 1.5) * minf(1.0, t * 120.0)
+			Cue.DASH:
+				# A rocket burst: a rising roar of noise with a climbing tone.
+				filtered = lerpf(filtered, noise.randf_range(-1, 1), lerpf(0.1, 0.5, t))
+				phase += TAU * lerpf(180.0, 900.0, t * t) / RATE
+				sample_value = (1.1 * filtered + 0.25 * sin(phase)) * minf(1.0, t * 12.0) * pow(1.0 - t, 1.2)
+			Cue.BOING:
+				# A spring: a tone that bends up and wobbles back down.
+				var bend := 1.0 + 0.6 * sin(TAU * 9.0 * local) * exp(-local * 6.0)
+				phase += TAU * 220.0 * bend / RATE
+				sample_value = 0.6 * sin(phase) * pow(1.0 - t, 1.6) * minf(1.0, t * 60.0)
+			Cue.DROP:
+				# A short falling whistle for the beanie plunging down.
+				phase += TAU * lerpf(1600.0, 500.0, t) / RATE
+				sample_value = 0.38 * sin(phase) * minf(1.0, t * 25.0) * (1.0 - smoothstep(0.7, 1.0, t))
+			Cue.SOFT_THUMP:
+				# Wool landing on a head: a soft, low, padded thump.
+				filtered = lerpf(filtered, noise.randf_range(-1, 1), 0.05)
+				phase += TAU * lerpf(120.0, 60.0, t) / RATE
+				sample_value = (0.7 * sin(phase) + 1.6 * filtered) * pow(1.0 - t, 3.0) * minf(1.0, t * 40.0)
+			Cue.SQUEAK:
+				# A rubber squeak: a quick bright tone bending up.
+				phase += TAU * lerpf(900.0, 1500.0, sqrt(t)) / RATE
+				sample_value = 0.5 * (sin(phase) + 0.3 * sin(phase * 2.0)) * sin(PI * t)
 		pcm.encode_s16(i * 2, roundi(clampf(sample_value, -1.0, 1.0) * 32767.0))
 	var stream := AudioStreamWAV.new()
 	stream.format = AudioStreamWAV.FORMAT_16_BITS
 	stream.mix_rate = RATE
 	stream.data = pcm
+	return stream
+
+
+## The wind: WIND_LOOP seconds of soft rushing noise that loops without a seam (the end is
+## cross-faded into the start), with gusty swells inside it.
+static func synthesize_wind() -> AudioStreamWAV:
+	var count := roundi(WIND_LOOP * RATE)
+	var fade := roundi(0.4 * RATE)
+	var noise := RandomNumberGenerator.new()
+	noise.seed = 91
+	var raw := PackedFloat32Array()
+	raw.resize(count + fade)
+	# Three gentle low-pass stages (a soft rush, no hiss) minus a slower one (no rumble).
+	var stage_1 := 0.0
+	var stage_2 := 0.0
+	var stage_3 := 0.0
+	var rumble := 0.0
+	for i in raw.size():
+		var local := float(i) / RATE
+		stage_1 = lerpf(stage_1, noise.randf_range(-1, 1), 0.14)
+		stage_2 = lerpf(stage_2, stage_1, 0.14)
+		stage_3 = lerpf(stage_3, stage_2, 0.14)
+		rumble = lerpf(rumble, stage_3, 0.012)
+		var gust := 0.6 + 0.4 * sin(TAU * local / WIND_LOOP * 2.0) * sin(TAU * local / WIND_LOOP * 3.0)
+		raw[i] = (stage_3 - rumble) * 4.5 * gust
+	var pcm := PackedByteArray()
+	pcm.resize(count * 2)
+	for i in count:
+		var value := raw[i]
+		if i < fade:
+			var mix := float(i) / float(fade)
+			value = raw[i] * mix + raw[count + i] * (1.0 - mix)
+		pcm.encode_s16(i * 2, roundi(clampf(value, -1.0, 1.0) * 32767.0))
+	var stream := AudioStreamWAV.new()
+	stream.format = AudioStreamWAV.FORMAT_16_BITS
+	stream.mix_rate = RATE
+	stream.data = pcm
+	stream.loop_mode = AudioStreamWAV.LOOP_FORWARD
+	stream.loop_begin = 0
+	stream.loop_end = count
 	return stream
