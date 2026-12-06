@@ -1,6 +1,7 @@
 [gd_scene load_steps=6 format=3]
 [ext_resource type="Script" path="res://scripts/fighters/fighter.gd" id="1"]
 [ext_resource type="Script" path="res://scripts/fighters/fighter_art.gd" id="2"]
+[ext_resource type="Script" path="res://scripts/ui/health_bar.gd" id="hb"]
 [sub_resource type="CircleShape2D" id="H"]
 radius = 20.0
 [sub_resource type="RectangleShape2D" id="T"]
@@ -45,9 +46,11 @@ text = "Fighter"
 horizontal_alignment = 1
 [node name="HPBar" type="ProgressBar" parent="UI"]
 layout_mode = 0
-offset_top = 24.0
-offset_right = 120.0
-offset_bottom = 38.0
+offset_left = 4.0
+offset_top = 23.0
+offset_right = 116.0
+offset_bottom = 39.0
 mouse_filter = 2
 value = 100.0
 show_percentage = false
+script = ExtResource("hb")

@@ -9,7 +9,7 @@ class Plate extends RefCounted:
 	var root: PanelContainer
 	var name_label: Label
 	var hp_label: Label
-	var bar: ProgressBar
+	var bar: HealthBar
 	var stripe: ColorRect
 
 
@@ -19,8 +19,7 @@ var _plates: Array[Plate] = []
 var _fighters: Array[Fighter] = []
 var _banner: Label
 var _banner_age: float = 10.0
-var _result_layer: Control
-var _result_title: Label
+var _result_layer: VictoryOverlay
 ## Phone layout (DeviceProfile.compact_ui): narrower plates that fit beside the wind pill.
 var _compact := false
 
@@ -102,17 +101,11 @@ func _make_plate(align_right: bool) -> Plate:
 	CartoonStyle.style_label(plate.hp_label, 13, Color(0.85, 0.9, 0.95), 3)
 	column.add_child(plate.hp_label)
 
-	plate.bar = ProgressBar.new()
+	plate.bar = HealthBar.new()
 	plate.bar.min_value = 0.0
 	plate.bar.max_value = 100.0
 	plate.bar.value = 100.0
-	plate.bar.show_percentage = false
-	plate.bar.custom_minimum_size = Vector2(0, 14)
-	var background := StyleBoxFlat.new()
-	background.bg_color = Color(0.04, 0.05, 0.08, 0.9)
-	background.set_corner_radius_all(6)
-	plate.bar.add_theme_stylebox_override("background", background)
-	_set_bar_color(plate.bar, Color(0.38, 0.84, 0.42))
+	plate.bar.custom_minimum_size = Vector2(0, 18)
 	column.add_child(plate.bar)
 	return plate
 
@@ -132,64 +125,9 @@ func _build_banner() -> void:
 
 
 func _build_result() -> void:
-	_result_layer = Control.new()
-	_result_layer.name = "ResultLayer"
-	_result_layer.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_result_layer.visible = false
-	_result_layer.mouse_filter = Control.MOUSE_FILTER_STOP
-	var dim := ColorRect.new()
-	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
-	dim.color = Color(0.05, 0.08, 0.14, 0.58)
-	dim.mouse_filter = Control.MOUSE_FILTER_STOP
-	_result_layer.add_child(dim)
-
-	var panel := PanelContainer.new()
-	panel.set_anchors_preset(Control.PRESET_CENTER)
-	panel.offset_left = -260.0
-	panel.offset_right = 260.0
-	panel.offset_top = -150.0
-	panel.offset_bottom = 150.0
-	panel.mouse_filter = Control.MOUSE_FILTER_STOP
-	panel.add_theme_stylebox_override("panel", CartoonStyle.panel(Color(0.97, 0.98, 1), Color(0.1, 0.12, 0.16), 22, 6))
-	_result_layer.add_child(panel)
-
-	var margin := MarginContainer.new()
-	for side in ["margin_left", "margin_top", "margin_right", "margin_bottom"]:
-		margin.add_theme_constant_override(side, 18)
-	panel.add_child(margin)
-	var column := VBoxContainer.new()
-	column.add_theme_constant_override("separation", 12)
-	column.alignment = BoxContainer.ALIGNMENT_CENTER
-	margin.add_child(column)
-
-	_result_title = Label.new()
-	_result_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_result_title.text = "DRAW!"
-	CartoonStyle.style_label(_result_title, 36, Color(0.12, 0.14, 0.2))
-	column.add_child(_result_title)
-
-	var blurb := Label.new()
-	blurb.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	blurb.text = "Rematch keeps this pairing."
-	CartoonStyle.style_label(blurb, 15, Color(0.28, 0.32, 0.4))
-	column.add_child(blurb)
-
-	var row := HBoxContainer.new()
-	row.alignment = BoxContainer.ALIGNMENT_CENTER
-	row.add_theme_constant_override("separation", 12)
-	column.add_child(row)
-	var rematch := Button.new()
-	rematch.text = "Rematch"
-	rematch.custom_minimum_size = Vector2(180, 52)
-	CartoonStyle.style_button(rematch, Color(0.95, 0.78, 0.22), Color(0.1, 0.12, 0.16), Color(0.12, 0.14, 0.2), 20, 14)
-	rematch.pressed.connect(_on_rematch_pressed)
-	row.add_child(rematch)
-	var change := Button.new()
-	change.text = "Change Fighters"
-	change.custom_minimum_size = Vector2(200, 52)
-	CartoonStyle.style_button(change, Color(0.93, 0.3, 0.26), Color(0.1, 0.12, 0.16), Color.WHITE, 18, 14)
-	change.pressed.connect(_on_change_pressed)
-	row.add_child(change)
+	_result_layer = VictoryOverlay.new(_compact)
+	_result_layer.rematch_pressed.connect(_on_rematch_pressed)
+	_result_layer.change_pressed.connect(_on_change_pressed)
 
 	# The HUD canvas is still entering the tree here, so the overlay is attached on the next idle frame.
 	_attach_result_layer.call_deferred()
@@ -243,13 +181,10 @@ func _on_state_changed(_previous: int, _next: int) -> void:
 
 func _on_match_over(winner: Fighter) -> void:
 	_refresh_plates()
-	if _result_layer == null or _result_title == null:
-		return
-	if winner == null or winner.character_data == null:
-		_result_title.text = "DRAW!"
-	else:
-		_result_title.text = "%s WINS!" % winner.character_data.display_name.to_upper()
-	_result_layer.visible = true
+	if is_instance_valid(winner):
+		winner.celebrate()
+	if _result_layer != null:
+		_result_layer.show_result(winner if is_instance_valid(winner) else null)
 
 
 func _on_fighter_damaged(_fighter: Fighter, _amount: float, _zone: String, _remaining: float) -> void:
@@ -287,25 +222,7 @@ func _refresh_plates() -> void:
 		plate.bar.max_value = max_hp
 		plate.bar.value = fighter.current_hp
 		plate.stripe.color = data.accent_color
-		var ratio := fighter.current_hp / max_hp
-		var fill := Color(0.38, 0.84, 0.42)
-		if fighter.is_defeated():
-			fill = Color(0.4, 0.42, 0.46)
-			plate.name_label.modulate = Color(0.7, 0.7, 0.72)
-		else:
-			plate.name_label.modulate = Color.WHITE
-			if ratio < 0.35:
-				fill = Color(0.92, 0.32, 0.28)
-			elif ratio < 0.6:
-				fill = Color(0.95, 0.72, 0.28)
-		_set_bar_color(plate.bar, fill)
-
-
-func _set_bar_color(bar: ProgressBar, color: Color) -> void:
-	var fill := StyleBoxFlat.new()
-	fill.bg_color = color
-	fill.set_corner_radius_all(6)
-	bar.add_theme_stylebox_override("fill", fill)
+		plate.name_label.modulate = Color(0.7, 0.7, 0.72) if fighter.is_defeated() else Color.WHITE
 
 
 func _on_rematch_pressed() -> void:

@@ -85,6 +85,9 @@ var _squash := 0.0
 ## A knockout that ended lying down from a launch keeps that pose.
 var _ko_keeps_pose := false
 var _surface := PackedVector2Array()
+## The winner hops and cheers with the throwing arm up (celebrate()) until the next match.
+var _celebrating := false
+var _celebrate_time := 0.0
 
 @onready var visuals: FighterArt = $Visuals
 @onready var head_hitbox: Area2D = $HeadHitbox
@@ -140,6 +143,7 @@ func apply_character_data(data: CharacterData) -> void:
 	_squash = 0.0
 	_lying = false
 	_ko_keeps_pose = false
+	_celebrating = false
 	_reset_visuals()
 	visuals.arm_angle = _aim_pose
 	name_label.text = data.display_name
@@ -185,6 +189,19 @@ func is_defeated() -> bool:
 	return current_hp <= 0.0
 
 
+## Victory: hop and cheer, arm up, until the next match or a rematch.
+func celebrate() -> void:
+	if is_defeated():
+		return
+	_celebrating = true
+	_celebrate_time = 0.0
+	_set_nameplate_visible(false)
+
+
+func is_celebrating() -> bool:
+	return _celebrating
+
+
 # --- Knockback ---------------------------------------------------------------------
 
 ## Stands the fighter on their starting spot on `surface` (a new match, or back from a
@@ -194,6 +211,7 @@ func place_at_home(surface: PackedVector2Array) -> void:
 	_motion = Motion.NONE
 	_squash = 0.0
 	_ko_keeps_pose = false
+	_celebrating = false
 	_set_ground_x(spawn_x)
 	home_position = position
 	_reset_visuals()
@@ -473,6 +491,14 @@ func _process(delta: float) -> void:
 		var fall := smoothstep(0.0, 1.0, _ko_time)
 		visuals.rotation = -facing * fall * PI * 0.5
 		visuals.position = Vector2(-facing * KO_OFFSET * fall, -sin(PI * fall) * 16.0)
+		return
+	if _celebrating:
+		_celebrate_time += delta
+		var hop := absf(sin(_celebrate_time * 5.0))
+		visuals.arm_angle = -0.35 + 0.22 * sin(_celebrate_time * 10.0)
+		visuals.rotation = facing * 0.1 * sin(_celebrate_time * 5.0)
+		visuals.position = Vector2(0, -hop * 28.0)
+		visuals.scale = Vector2(facing * (1.0 + 0.06 * (1.0 - hop)), 1.0 - 0.07 * (1.0 - hop))
 		return
 	_idle_phase = fmod(_idle_phase + 2.8 * delta, TAU)
 	_recoil_time = maxf(0.0, _recoil_time - delta)
