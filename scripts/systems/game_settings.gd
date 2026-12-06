@@ -6,6 +6,9 @@ extends RefCounted
 const PATH := "user://settings.cfg"
 
 static var _blood := true
+## The map picked on the select screen (MapTheme.Id, or MapTheme.RANDOM) and bot skill.
+static var _map := 0
+static var _difficulty := 1
 static var _loaded := false
 
 
@@ -20,6 +23,28 @@ static func set_blood(enabled: bool) -> void:
 	save()
 
 
+static func map_choice() -> int:
+	_ensure_loaded()
+	return _map
+
+
+static func set_map_choice(choice: int) -> void:
+	_ensure_loaded()
+	_map = choice
+	save()
+
+
+static func ai_difficulty() -> int:
+	_ensure_loaded()
+	return _difficulty
+
+
+static func set_ai_difficulty(difficulty: int) -> void:
+	_ensure_loaded()
+	_difficulty = difficulty
+	save()
+
+
 ## Re-reads the file (tests use this to check what was saved).
 static func reload() -> void:
 	_loaded = false
@@ -29,6 +54,8 @@ static func reload() -> void:
 static func save() -> void:
 	var config := ConfigFile.new()
 	config.set_value("effects", "blood", _blood)
+	config.set_value("match", "map", _map)
+	config.set_value("match", "difficulty", _difficulty)
 	config.save(PATH)
 
 
@@ -39,3 +66,5 @@ static func _ensure_loaded() -> void:
 	var config := ConfigFile.new()
 	if config.load(PATH) == OK:
 		_blood = bool(config.get_value("effects", "blood", true))
+		_map = clampi(int(config.get_value("match", "map", 0)), MapTheme.RANDOM, MapTheme.count() - 1)
+		_difficulty = clampi(int(config.get_value("match", "difficulty", 1)), 0, 2)

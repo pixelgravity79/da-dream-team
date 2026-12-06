@@ -5,6 +5,8 @@ extends WeaponSpecial
 ## wind for the rest of its flight, so a tap directly above a head is a headshot.
 
 const BASE_DROP_SPEED: float = 420.0
+## A plunging beanie hits much harder than a plain throw.
+const DAMAGE_BONUS: float = 1.5
 
 
 static func get_drop_speed(drop_power: float) -> float:
@@ -17,6 +19,10 @@ func get_special_type() -> int:
 
 func get_display_name() -> String:
 	return "Vertical Drop"
+
+
+func get_damage_bonus() -> float:
+	return DAMAGE_BONUS
 
 
 func _on_activate(projectile: Projectile) -> void:

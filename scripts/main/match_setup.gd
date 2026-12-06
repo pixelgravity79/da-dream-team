@@ -27,6 +27,9 @@ static var apply_on_start: bool = false
 static var online: bool = false
 static var terrain_seed: int = -1
 static var rng_seed: int = 1
+## The map's look (a concrete MapTheme.Id; select resolves "Random") and the CPU skill.
+static var map_theme: int = 0
+static var ai_difficulty: AIProfile.Difficulty = AIProfile.Difficulty.NORMAL
 
 
 static func load_character(index: int) -> CharacterData:

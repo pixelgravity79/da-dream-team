@@ -17,6 +17,10 @@ extends Node2D
 ## Extra max HP for the fighter who throws second, offsetting the extra turn the first
 ## thrower can get. 0 turns it off.
 @export_range(0.0, 0.5, 0.01) var second_turn_head_start: float = 0.15
+## The map's look (MapTheme.Id). Only the picture changes.
+@export var map_theme: int = MapTheme.Id.PEAKS
+## How well CPU fighters aim.
+@export var ai_difficulty: AIProfile.Difficulty = AIProfile.Difficulty.NORMAL
 
 ## Layouts tried before falling back to level ground (each must leave clear shots).
 const TERRAIN_ATTEMPTS := 12
@@ -57,6 +61,8 @@ func _ready() -> void:
 		player_two_roster_index = clampi(MatchSetup.player_two_index, 0, MatchSetup.ROSTER.size() - 1)
 		player_one_is_ai = MatchSetup.player_one_is_ai
 		player_two_is_ai = MatchSetup.player_two_is_ai
+		map_theme = MatchSetup.map_theme
+		ai_difficulty = MatchSetup.ai_difficulty
 		if MatchSetup.online and Net.session().is_connected_to_peer():
 			net_link = Net.session()
 			net_local_slot = Net.session().local_slot()
@@ -65,12 +71,42 @@ func _ready() -> void:
 		MatchSetup.apply_on_start = false
 	if net_link != null:
 		_setup_online()
+	apply_map_theme(map_theme)
+	turn_manager.set_ai_difficulty(ai_difficulty)
 	_player_one_facing = player_one.facing_right
 	_player_two_facing = player_two.facing_right
 	_prepare_fighter(player_one, player_one_roster_index, _player_one_facing, player_one_is_ai)
 	_prepare_fighter(player_two, player_two_roster_index, _player_two_facing, player_two_is_ai)
 	build_terrain()
 	_start_duel()
+
+
+## Repaints the sky, clouds, peaks, trees and cliffs in a MapTheme, with its sky extra.
+func apply_map_theme(id: int) -> void:
+	map_theme = clampi(id, 0, MapTheme.count() - 1)
+	var palette := MapTheme.palette(map_theme)
+	var sky := get_node_or_null("SkyLayer/Sky") as TextureRect
+	if sky != null and sky.texture is GradientTexture2D:
+		var texture := (sky.texture as GradientTexture2D).duplicate(true) as GradientTexture2D
+		texture.gradient.colors = PackedColorArray([palette["sky_top"], palette["sky_bottom"]])
+		sky.texture = texture
+	for path in ["Clouds/Artwork", "Peaks/Artwork", "Forest/Artwork", "Ground/TerrainArt"]:
+		var art := get_node_or_null(path)
+		if art != null:
+			art.set("palette", palette)
+	for spot in [["SkyLayer", false], ["WindLayer", true]]:
+		var layer := get_node_or_null(spot[0])
+		if layer == null:
+			continue
+		var decor := layer.get_node_or_null("SkyDecor") as SkyDecor
+		if decor == null:
+			decor = SkyDecor.new()
+			decor.name = "SkyDecor"
+			layer.add_child(decor)
+			if not spot[1]:
+				# Just in front of the sky gradient.
+				layer.move_child(decor, 1)
+		decor.setup(str(palette["sky"]), spot[1])
 
 
 func rematch() -> void:

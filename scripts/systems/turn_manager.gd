@@ -495,6 +495,12 @@ func _restore_aim(fighter: Fighter) -> void:
 	aim_power = default_power
 
 
+## The preset CPU fighters without their own ai_profile use.
+func set_ai_difficulty(difficulty: AIProfile.Difficulty) -> void:
+	default_ai_difficulty = difficulty
+	_default_ai_profile = null
+
+
 func _get_ai_profile(fighter: Fighter) -> AIProfile:
 	if fighter.ai_profile != null:
 		return fighter.ai_profile
