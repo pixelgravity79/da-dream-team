@@ -1,8 +1,8 @@
 class_name AchievementTracker
 extends Node
-## Watches a match and unlocks Achievements for this device's own human players
-## (not CPU fighters, and not the other device's player online). Each new unlock pops
-## up an AchievementToast at the top of the screen.
+## Watches a match and unlocks Achievements, and records PlayerStats, for this device's
+## own human players (not CPU fighters, and not the other device's player online). Each
+## new unlock pops up an AchievementToast at the top of the screen.
 
 signal unlocked(entry: Dictionary)
 
@@ -14,6 +14,11 @@ var online := false
 
 ## True once this throw has used its special (Power Play).
 var _special_this_shot := false
+## This throw has already counted as a hit (split bolts can hit more than once).
+var _shot_hit := false
+## Real seconds played this match, saved when it ends.
+var _seconds := 0.0
+var _match_running := false
 var _queue: Array[Dictionary] = []
 var _toast: AchievementToast
 var _layer: CanvasLayer
@@ -26,8 +31,8 @@ func _ready() -> void:
 	if turn_manager == null:
 		return
 	turn_manager.match_started.connect(_on_match_started)
-	turn_manager.shot_fired.connect(func(_f: Fighter, _p: Projectile) -> void: _special_this_shot = false)
-	turn_manager.special_activated.connect(func(_f: Fighter, _p: Projectile, _t: int) -> void: _special_this_shot = true)
+	turn_manager.shot_fired.connect(_on_shot_fired)
+	turn_manager.special_activated.connect(_on_special)
 	turn_manager.fighter_hit.connect(_on_fighter_hit)
 	turn_manager.fighter_fell.connect(_on_fighter_fell)
 	turn_manager.match_over.connect(_on_match_over)
@@ -45,15 +50,44 @@ func _any_local_human() -> bool:
 	return false
 
 
+func _process(delta: float) -> void:
+	if _match_running:
+		# Real time, even in slow motion.
+		_seconds += delta / maxf(Engine.time_scale, 0.01)
+
+
 func _on_match_started(_roster: Array) -> void:
 	_special_this_shot = false
-	if _any_local_human():
+	_shot_hit = false
+	_seconds = 0.0
+	_match_running = _any_local_human()
+	if _match_running:
 		_progress("globetrotter", str(map_theme))
+
+
+func _on_shot_fired(shooter: Fighter, _projectile: Projectile) -> void:
+	_special_this_shot = false
+	_shot_hit = false
+	if is_local_human(shooter):
+		PlayerStats.add("throws")
+
+
+func _on_special(fighter: Fighter, _projectile: Projectile, _type: int) -> void:
+	_special_this_shot = true
+	if is_local_human(fighter):
+		PlayerStats.add("specials")
 
 
 func _on_fighter_hit(target: Fighter, attacker: Fighter, damage: float, zone: String) -> void:
 	if not is_local_human(attacker) or target == attacker or damage <= 0.0:
 		return
+	PlayerStats.add("damage", damage)
+	PlayerStats.keep_max("biggest_hit", damage)
+	if zone == DamageCalculator.ZONE_HEAD:
+		PlayerStats.add("headshots")
+	if not _shot_hit and zone != DamageCalculator.ZONE_FALL:
+		_shot_hit = true
+		PlayerStats.add("throws_hit")
 	if zone == DamageCalculator.ZONE_HEAD:
 		_unlock("headhunter")
 	if damage >= 60.0:
@@ -65,10 +99,12 @@ func _on_fighter_hit(target: Fighter, attacker: Fighter, damage: float, zone: St
 func _on_fighter_fell(fighter: Fighter) -> void:
 	var thrower := turn_manager.current_fighter
 	if fighter != thrower and is_local_human(thrower):
+		PlayerStats.add("cliff_falls")
 		_unlock("sky_diver")
 
 
 func _on_match_over(winner: Fighter) -> void:
+	_record_match(winner)
 	if not is_local_human(winner):
 		return
 	_unlock("first_win")
@@ -84,6 +120,45 @@ func _on_match_over(winner: Fighter) -> void:
 	for fighter: Fighter in turn_manager.fighters:
 		if fighter != winner and is_instance_valid(fighter) and fighter.is_ai_controlled and ai_difficulty == AIProfile.Difficulty.HARD:
 			_unlock("bot_basher")
+
+
+## Played / won / lost per local human, the win streak, and time played.
+func _record_match(winner: Fighter) -> void:
+	if not _match_running:
+		return
+	_match_running = false
+	var local_won := false
+	var local_lost := false
+	for fighter: Fighter in turn_manager.fighters:
+		if not is_local_human(fighter):
+			continue
+		PlayerStats.add("matches")
+		if fighter.character_data != null:
+			PlayerStats.add("played:" + fighter.character_data.fighter_id)
+		if winner == null:
+			PlayerStats.add("draws")
+		elif fighter == winner:
+			PlayerStats.add("wins")
+			local_won = true
+			if fighter.character_data != null:
+				PlayerStats.add("won:" + fighter.character_data.fighter_id)
+		else:
+			PlayerStats.add("losses")
+			local_lost = true
+	if local_won:
+		PlayerStats.add("streak")
+		PlayerStats.keep_max("best_streak", PlayerStats.value("streak"))
+	elif local_lost:
+		PlayerStats.set_value("streak", 0.0)
+	PlayerStats.add("seconds", _seconds)
+	PlayerStats.save()
+
+
+func _exit_tree() -> void:
+	# Leaving mid-match still keeps the throws, hits and time so far.
+	if _match_running:
+		PlayerStats.add("seconds", _seconds)
+	PlayerStats.save()
 
 
 func _unlock(id: String) -> void:
