@@ -78,6 +78,13 @@ func _ready() -> void:
 	slow_motion.turn_manager = turn_manager
 	slow_motion.camera = get_node_or_null("Camera2D") as FollowCamera
 	add_child(slow_motion)
+	var tracker := AchievementTracker.new()
+	tracker.name = "AchievementTracker"
+	tracker.turn_manager = turn_manager
+	tracker.map_theme = map_theme
+	tracker.ai_difficulty = ai_difficulty
+	tracker.online = is_online()
+	add_child(tracker)
 	_player_one_facing = player_one.facing_right
 	_player_two_facing = player_two.facing_right
 	_prepare_fighter(player_one, player_one_roster_index, _player_one_facing, player_one_is_ai)

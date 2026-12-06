@@ -350,3 +350,17 @@ The select screen is laid out like a fighting-game face-off:
   - If that path will hit an opponent (`zone_at` uses the real hitbox shapes) for at least their remaining HP, `Engine.time_scale` eases to 0.2. The camera leans in (`FollowCamera.zoom_boost`) and the screen edges darken.
   - After the knockout hit it holds for 0.45 s of real time, then eases back over 0.4 s. A throw that ends without the knockout also eases out, and there is a 2.6 s safety limit. Speed resets on `match_started` and when leaving the arena.
   - Flights are exact ballistic formulas and knockback is precomputed, so the slower clock does not change where anything lands; online play stays in sync.
+
+## Random pick and achievements
+
+- **RANDOM card (`scripts/ui/random_card.gd`).** A purple "?" tile at the end of the roster.
+  - `CharacterSelect.pick_random()` chooses a fighter for whoever is picking (online: your own slot). It never takes the other player's fighter, and tries not to repeat the current one.
+  - The showcase shuffles through the roster like a slot machine (about 0.9 s, ticking) before the pick lands. Other picks wait while it shuffles.
+- **Achievements (`scripts/systems/achievements.gd`).** Twelve achievements, saved on the device in `user://achievements.cfg`:
+  - First Victory, Headhunter, Power Play, Big Hitter (60+ in one hit), Sky Diver, Flawless, Comeback Kid (10% HP or less), Bot Basher (beat Hard), Long Distance (win online);
+  - goal achievements with progress keys: Master of All (win with each fighter), Globetrotter (play every map), Veteran (10 wins).
+  - The helper that re-reads the file is named `reread()`, not `reload()`: on a script class `reload()` is Godot's own Script method, which reloads the script and resets its static variables. `GameSettings` was renamed the same way.
+- **Tracker (`scripts/systems/achievement_tracker.gd`, added by the arena).** Only this device's human players earn achievements (not CPUs, and not the other device online).
+  - New unlocks queue `AchievementToast` banners: they drop in at the top with a trophy and a shine, and run in real time even during slow motion.
+- **Trophy button.** It sits top-left on the select screen, beside BLOOD, and shows the unlocked count. It opens `AchievementsPanel`: a 3×4 grid of trophies (gold when earned), with progress bars for the goal achievements.
+- **Tests** set `Achievements.path` to `user://test_achievements.cfg`, so they never touch a player's own file.

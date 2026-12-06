@@ -67,6 +67,10 @@ func _report_rematch() -> void:
 
 
 func _start() -> void:
+	if Achievements.path != "user://test_achievements.cfg":
+		# Never touch the player's own achievements.
+		Achievements.path = "user://test_achievements.cfg"
+		Achievements.reset()
 	print("== Beanie Masters online sync test ==")
 	var links := LoopbackLink.make_pair()
 	for i in 2:

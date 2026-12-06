@@ -40,6 +40,9 @@ var _finished: bool = false
 
 
 func _initialize() -> void:
+	# Never touch the player's own achievements.
+	Achievements.path = "user://test_achievements.cfg"
+	Achievements.reset()
 	print("== Beanie Masters Milestone 2 systems tests ==")
 	_test_damage_calculator()
 	_test_ballistics()

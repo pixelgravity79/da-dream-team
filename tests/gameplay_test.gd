@@ -37,6 +37,9 @@ var _kb_touchdowns: int = 0
 
 
 func _initialize() -> void:
+	# Never touch the player's own achievements.
+	Achievements.path = "user://test_achievements.cfg"
+	Achievements.reset()
 	print("== Beanie Masters Milestone 3 gameplay tests ==")
 	_test_aim_math()
 	_test_roster_resources()
@@ -113,11 +116,11 @@ func _test_hit_effects() -> void:
 	var blood_was := GameSettings.blood_enabled()
 
 	GameSettings.set_blood(false)
-	GameSettings.reload()
+	GameSettings.reread()
 	_check(not GameSettings.blood_enabled(), "turning blood off is saved")
 	_check(feedback.spawn_blood(target.global_position, Vector2.RIGHT, 10) == null, "no blood while it is turned off")
 	GameSettings.set_blood(true)
-	GameSettings.reload()
+	GameSettings.reread()
 	_check(GameSettings.blood_enabled(), "turning blood back on is saved")
 	var blood := feedback.spawn_blood(target.global_position, Vector2.RIGHT, 10)
 	_check(blood != null and blood.drop_count() == 10, "blood splatters when it is on")
@@ -697,6 +700,7 @@ func _check_select_screen() -> void:
 	lobby.delete_digit()
 	_check(lobby.shown_code() == "482", "DEL removes the last digit")
 	lobby.queue_free()
+	_check_random_and_achievements()
 	var bar := HealthBar.new()
 	root.add_child(bar)
 	bar.max_value = 100.0
@@ -784,3 +788,59 @@ func _finish() -> void:
 	MatchSetup.apply_on_start = false
 	print("== %d checks, %d failed ==" % [_checks, _failures])
 	quit(1 if _failures > 0 else 0)
+
+
+func _check_random_and_achievements() -> void:
+	MatchSetup.apply_on_start = false
+	var select := (load(MatchSetup.SELECT_SCENE) as PackedScene).instantiate() as CharacterSelect
+	root.add_child(select)
+	_check(_count_type(select, RandomCard) == 1, "the roster ends with a RANDOM card")
+	var other := select.player_two_index
+	var picked := {}
+	for i in 20:
+		select.set_active_slot(0)
+		select.pick_random(false)
+		picked[select.player_one_index] = true
+		other = select.player_two_index if select.player_two_index != select.player_one_index else -1
+	_check(other >= 0 and picked.size() >= 2, "RANDOM picks different fighters, never the other player's (%d seen)" % picked.size())
+	var panel := select.show_achievements()
+	_check(panel != null and _count_type(panel, PanelContainer) >= Achievements.LIST.size(), "the trophy button lists every achievement")
+	panel.close()
+	select.queue_free()
+
+	Achievements.reset()
+	_check(Achievements.unlock("headhunter") and not Achievements.unlock("headhunter"), "an achievement unlocks once")
+	_check(not Achievements.add_progress("all_fighters", "a") and not Achievements.add_progress("all_fighters", "a") and Achievements.progress("all_fighters") == 1, "progress counts each key once")
+	for key in ["b", "c"]:
+		Achievements.add_progress("all_fighters", key)
+	_check(Achievements.add_progress("all_fighters", "d") and Achievements.is_unlocked("all_fighters"), "reaching the goal unlocks it")
+	Achievements.reread()
+	_check(Achievements.is_unlocked("headhunter") and Achievements.unlocked_count() == 2, "achievements are saved and load back")
+	Achievements.reset()
+	# A real arena: a human Beanie Master against a Hard CPU on Lava Land.
+	MatchSetup.apply_on_start = false
+	var arena := (load(MatchSetup.ARENA_SCENE) as PackedScene).instantiate()
+	arena.set("player_one_roster_index", 3)
+	arena.set("player_two_roster_index", 1)
+	arena.set("player_one_is_ai", false)
+	arena.set("player_two_is_ai", true)
+	arena.set("map_theme", MapTheme.Id.VOLCANO)
+	arena.set("ai_difficulty", AIProfile.Difficulty.HARD)
+	arena.set("flat_terrain", true)
+	root.add_child(arena)
+	var turns := arena.get_node("TurnManager") as TurnManager
+	var human := arena.get_node("PlayerOne") as Fighter
+	var bot := arena.get_node("PlayerTwo") as Fighter
+	_check(Achievements.progress("globetrotter") == 1, "starting a match counts its map for Globetrotter")
+	turns.fighter_hit.emit(human, bot, 30.0, "head")
+	_check(not Achievements.is_unlocked("headhunter"), "a CPU's headshot earns nothing")
+	bot.apply_damage(bot.current_hp)
+	turns.fighter_hit.emit(bot, human, 64.0, "head")
+	turns.match_over.emit(human)
+	var earned := ["headhunter", "big_hitter", "first_win", "flawless", "bot_basher"].all(func(id: String) -> bool: return Achievements.is_unlocked(id))
+	_check(earned, "a human's 64-damage headshot win over a Hard bot without a scratch earns Headhunter, Big Hitter, First Victory, Flawless and Bot Basher")
+	_check(Achievements.progress("all_fighters") == 1 and Achievements.progress("veteran") == 1, "the win counts toward Master of All and Veteran")
+	_check(_count_type(arena, AchievementToast) >= 1, "unlocking pops up a toast")
+	arena.queue_free()
+	Achievements.reset()
+
