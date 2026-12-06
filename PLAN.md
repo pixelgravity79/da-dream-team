@@ -387,3 +387,11 @@ The fighter now comes back in four steps (`Fighter._play_return`):
 3. A shadow grows on the spot as they get closer.
 4. A soft landing (`returned` fires here, with the 20 HP fall damage and the dust) that squashes, stretches a little and wobbles to rest over 0.45 s.
 
+## Splat landing after a fall
+
+The return now ends in a cartoon splat (`Fighter._play_return`, `splat_scale`, `splat_hop`):
+1. After the fade-in they fall faster and faster (0.8 s), arms up and stretching.
+2. On touchdown they flatten in 0.07 s into a pancake (160% wide, 30% tall). HitFeedback shows "SPLAT!", a big dust burst and a camera punch; the 20 HP fall damage applies here.
+3. The pancake quivers for about half a second under three circling dizzy stars.
+4. They pop back up tall with a 22 px hop, then wobble back to normal (1.15 s for the whole splat).
+

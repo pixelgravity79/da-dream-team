@@ -156,8 +156,11 @@ func _on_fighter_hit(target: Fighter, _attacker: Fighter, damage: float, zone: S
 		_punch(0.14)
 		spawn_blood(target.get_hit_zone_global_position(DamageCalculator.ZONE_TORSO), Vector2.UP, 6)
 	elif zone == DamageCalculator.ZONE_FALL:
-		# Back from the chasm: they land on their spot from the sky (Fighter kicks up the dust).
-		_punch(0.34)
+		# Back from the chasm: they splat onto their spot from the sky (Fighter kicks up
+		# the dust and flattens).
+		_punch(0.42)
+		spawn_popup(target.global_position + Vector2(-58, -110), "SPLAT!", Color(1.0, 0.62, 0.3), 38, 1.0, 40.0)
+		spawn_dust(target.global_position, Vector2.UP, 1.6)
 	else:
 		_punch(0.2)
 

@@ -31,13 +31,21 @@ const TOUCHDOWN_SPIN_KEEP := 0.45
 const FALL_FADE_START := 220.0
 const FALL_FADE_END := 620.0
 ## The drop from the sky back onto their spot after a fall (s, px).
-## Back from the chasm: a short pause, then they fade in RETURN_HEIGHT px up and glide
-## down to their spot over RETURN_TIME (easing in and out, swaying, arms out) while a
-## shadow grows under them, then land softly and wobble to rest over RETURN_SETTLE.
+## Back from the chasm: a short pause, then they fade in RETURN_HEIGHT px up and fall
+## to their spot over RETURN_TIME (gathering speed, swaying, arms out) while a shadow
+## grows under them. Then SPLAT: they flatten into a pancake on the ground with dizzy
+## stars over them, peel back up with a stretch and a hop, and wobble back to normal.
+## The splat lasts RETURN_SETTLE.
 const RETURN_DELAY := 0.25
-const RETURN_TIME := 0.95
+const RETURN_TIME := 0.8
 const RETURN_HEIGHT := 420.0
-const RETURN_SETTLE := 0.45
+const RETURN_SETTLE := 1.15
+## Splat timing (seconds after touchdown): flatten, lie there, pop up.
+const SPLAT_FLATTEN := 0.07
+const SPLAT_HOLD := 0.55
+const SPLAT_POP := 0.25
+## The pancake: this wide and this tall (share of normal).
+const SPLAT_SCALE := Vector2(1.6, 0.3)
 ## Skidding faster than this (px/s) kicks up dust every SKID_DUST_INTERVAL s.
 const SKID_DUST_SPEED := 90.0
 const SKID_DUST_INTERVAL := 0.07
@@ -94,6 +102,9 @@ var _surface := PackedVector2Array()
 var _return_shadow: Node2D
 var _return_shadow_strength := 0.0
 var _return_landed := false
+## Dizzy stars over a splatted fighter (created the first time).
+var _dizzy: Node2D
+var _dizzy_strength := 0.0
 ## The winner hops and cheers with the throwing arm up (celebrate()) until the next match.
 var _celebrating := false
 var _celebrate_time := 0.0
@@ -222,6 +233,7 @@ func place_at_home(surface: PackedVector2Array) -> void:
 	_ko_keeps_pose = false
 	_celebrating = false
 	_set_return_shadow(0.0)
+	_set_dizzy(-1.0)
 	_set_ground_x(spawn_x)
 	home_position = position
 	_reset_visuals()
@@ -295,28 +307,90 @@ func _play_return() -> void:
 		return
 	var facing := 1.0 if facing_right else -1.0
 	if descend < 1.0:
-		var drop := 1.0 - smoothstep(0.0, 1.0, descend)
+		# Easing in, then falling faster and faster into the ground.
+		var drop := 1.0 - descend * descend
 		var sway := sin(descend * TAU) * 0.09 * drop
 		visuals.modulate.a = clampf(descend / 0.25, 0.0, 1.0)
-		visuals.arm_angle = lerpf(-0.6, _aim_pose, descend * descend)
-		_squash = -0.25 * drop
+		visuals.arm_angle = lerpf(-0.6, -1.3, descend)
+		_squash = -0.4 * descend
 		_pose_body(facing * sway, Vector2(0.0, -RETURN_HEIGHT * drop))
 		_set_return_shadow(descend)
 		return
 	if not _return_landed:
 		_return_landed = true
 		visuals.modulate.a = 1.0
-		_touch_down(320.0, false)
+		_touch_down(900.0, false)
 		returned.emit(self)
-	# A soft landing that wobbles to rest: squash, stretch a little, settle.
-	var settle := (_motion_time - RETURN_DELAY - RETURN_TIME) / RETURN_SETTLE
-	_squash = 0.55 * exp(-4.5 * settle) * cos(settle * 11.0)
+	var since := _motion_time - RETURN_DELAY - RETURN_TIME
 	_pose_body(0.0, Vector2.ZERO)
-	_set_return_shadow(1.0 - settle)
-	if settle >= 1.0:
+	visuals.scale = Vector2(facing, 1.0) * splat_scale(since)
+	visuals.position.y -= splat_hop(since)
+	visuals.arm_angle = lerpf(-1.3, _aim_pose, clampf((since - SPLAT_HOLD) / SPLAT_POP, 0.0, 1.0))
+	_set_return_shadow(1.0 - clampf((since - SPLAT_HOLD) / SPLAT_POP, 0.0, 1.0))
+	_set_dizzy(since)
+	if since >= RETURN_SETTLE:
 		_squash = 0.0
 		_set_return_shadow(0.0)
+		_set_dizzy(-1.0)
 		_finish_motion()
+
+
+## The body's scale `since` seconds after a splat landing: flattening into a pancake,
+## lying there with a little quiver, popping up tall, then wobbling back to normal.
+static func splat_scale(since: float) -> Vector2:
+	if since < SPLAT_FLATTEN:
+		return Vector2.ONE.lerp(SPLAT_SCALE, since / SPLAT_FLATTEN)
+	if since < SPLAT_HOLD:
+		var quiver := sin(since * 40.0) * 0.03 * (1.0 - since / SPLAT_HOLD)
+		return SPLAT_SCALE + Vector2(quiver, -quiver * 0.5)
+	if since < SPLAT_HOLD + SPLAT_POP:
+		var t := (since - SPLAT_HOLD) / SPLAT_POP
+		var tall := Vector2(0.82, 1.22)
+		return SPLAT_SCALE.lerp(tall, 1.0 - pow(1.0 - t, 3.0))
+	var settle := clampf((since - SPLAT_HOLD - SPLAT_POP) / (RETURN_SETTLE - SPLAT_HOLD - SPLAT_POP), 0.0, 1.0)
+	var wobble := 0.22 * exp(-5.0 * settle) * cos(settle * 14.0)
+	return Vector2(1.0 - wobble * 0.8, 1.0 + wobble)
+
+
+## How high they hop as they pop back up (px).
+static func splat_hop(since: float) -> float:
+	var t := (since - SPLAT_HOLD) / (SPLAT_POP + 0.15)
+	return sin(PI * t) * 22.0 if t > 0.0 and t < 1.0 else 0.0
+
+
+## Three little stars circling over a splatted fighter; `since` < 0 hides them.
+func _set_dizzy(since: float) -> void:
+	_dizzy_strength = 0.0
+	if since >= SPLAT_FLATTEN and since < SPLAT_HOLD + SPLAT_POP:
+		_dizzy_strength = minf((since - SPLAT_FLATTEN) / 0.1, 1.0) * clampf((SPLAT_HOLD + SPLAT_POP - since) / SPLAT_POP, 0.0, 1.0)
+	if _dizzy == null:
+		if _dizzy_strength <= 0.0:
+			return
+		_dizzy = Node2D.new()
+		_dizzy.name = "DizzyStars"
+		_dizzy.z_index = 5
+		_dizzy.draw.connect(_draw_dizzy)
+		add_child(_dizzy)
+	_dizzy.set_meta("since", since)
+	_dizzy.queue_redraw()
+
+
+func _draw_dizzy() -> void:
+	if _dizzy_strength <= 0.0:
+		return
+	var since: float = _dizzy.get_meta("since", 0.0)
+	var center := Vector2(0, -52)
+	for i in 3:
+		var a := since * 7.0 + TAU * i / 3.0
+		var at := center + Vector2(cos(a) * 30.0, sin(a) * 9.0)
+		var points := PackedVector2Array()
+		for k in 10:
+			var r := 7.0 if k % 2 == 0 else 3.0
+			points.append(at + Vector2.from_angle(-PI * 0.5 + TAU * k / 10.0) * r)
+		_dizzy.draw_colored_polygon(points, Color(1.0, 0.88, 0.25, _dizzy_strength))
+		var ring := points.duplicate()
+		ring.append(points[0])
+		_dizzy.draw_polyline(ring, Color(0.14, 0.18, 0.27, _dizzy_strength), 1.5, true)
 
 
 ## The ground shadow under a returning fighter, 0 (none) to 1 (full).
