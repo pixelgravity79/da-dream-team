@@ -275,3 +275,25 @@ Every hit throws the target, and the wind decides where they tumble. First built
     - a knockout flies back and stays lying;
     - the camera fit;
     - a rematch reset.
+
+## Character select upgrade
+
+The select screen is laid out like a fighting-game face-off:
+
+- **Backdrop.** Player 1's orange half and Player 2's blue half meet at a white slash, with speed lines rushing toward the middle.
+- **Showcases (`scripts/ui/fighter_showcase.gd`).** One slanted panel per player. Each shows:
+  - the fighter standing large on a pedestal in front of turning light rays, facing the other player across the VS badge, idling, with their weapon turning over in the hand;
+  - the name, tagline, weapon and special, and a description (the tagline and description are hidden on phones);
+  - HEALTH / POWER / RANGE bars, five pips each, which refill when the pick changes;
+  - the Human / CPU switch.
+
+  The picking player's panel is bright, with a glowing outline and a pulsing PICKING tag. Online, the tags read YOU and OTHER DEVICE.
+- **Ratings (`scripts/ui/fighter_stats.gd`).** Worked out from each fighter's own numbers (max HP, base damage with a bonus for Triple Split, and launch speed / √gravity), so they stay true after balance changes.
+- **VS badge (`scripts/ui/vs_badge.gd`).** A turning comic starburst that beats, and jumps on each pick.
+- **Roster cards (`scripts/ui/fighter_card.gd`).** Chest-up portraits on striped panels in each fighter's colour, with a name ribbon.
+  - Picked cards get P1 / P2 badges and a pulsing border.
+  - Cards lift when hovered or focused, and a ghost badge shows who the next pick goes to.
+  - Online, the other player's fighter is dimmed.
+- **Sounds (`scripts/fx/ui_sfx.gd`).** Synthesized: a hover tick, a pick pop, a switch blip and a FIGHT whoosh-boom.
+- **FIGHT!** The button beats. Pressing it plays `SelectSplash` (1.25 s): the two picks slam in from either side, VS lands, and the screen fades to the arena sky. Then the arena loads. Online, both devices play it on `start`.
+
