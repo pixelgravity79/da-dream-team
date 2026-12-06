@@ -470,12 +470,26 @@ func _knockback_step() -> bool:
 			_check(flown >= 100.0 and flown <= Knockback.KO_MAX_DISTANCE + 0.01 and _kb_peak > 30.0, "the knockout sent them flying back %.0f px, %.0f px high" % [flown, _kb_peak])
 		5:
 			_check(one.is_lying() and is_equal_approx(absf(one.visuals.rotation), PI * 0.5), "they end up lying flat and stay down")
-			_kb_arena.call("rematch")
+			var overlay := _kb_arena.find_child("ResultLayer", true, false) as VictoryOverlay
+			var camera := _kb_arena.get_node("Camera2D") as FollowCamera
+			_check(two.is_celebrating() and not one.is_celebrating(), "the winner celebrates; the loser stays down")
+			_check(camera.get_spotlight() == two, "the camera closes in on the winner")
+			_check(overlay != null and overlay.visible and not overlay.is_card_shown(), "K.O.! plays first, before the victory card")
+			_check(overlay != null and overlay.title_label.text == "%s WINS!" % two.character_data.display_name.to_upper(), "the victory card names the winner")
 		6:
+			var overlay := _kb_arena.find_child("ResultLayer", true, false) as VictoryOverlay
+			if not overlay.is_card_shown():
+				return false
+			_check(true, "the victory card follows the K.O.")
+			_kb_arena.call("rematch")
+		7:
 			var home := true
 			for fighter: Fighter in [one, two]:
 				home = home and is_equal_approx(fighter.position.x, fighter.spawn_x) and fighter.is_settled() and is_equal_approx(fighter.visuals.modulate.a, 1.0) and is_equal_approx(fighter.visuals.rotation, 0.0) and is_equal_approx(absf(fighter.visuals.scale.x), 1.0) and not fighter.is_lying()
 			_check(home and not one.is_defeated(), "a rematch puts both fighters back on their own spots")
+			var camera := _kb_arena.get_node("Camera2D") as FollowCamera
+			var overlay := _kb_arena.find_child("ResultLayer", true, false) as VictoryOverlay
+			_check(not two.is_celebrating() and camera.get_spotlight() == null and not overlay.visible, "a rematch ends the celebration and the victory screen")
 			_kb_arena.queue_free()
 			return true
 	_kb_step += 1
@@ -653,6 +667,14 @@ func _check_select_screen() -> void:
 	select.call("_on_fight_pressed")
 	_check(_count_type(select, SelectSplash) == 1, "pressing FIGHT! again during the splash does nothing")
 	select.queue_free()
+	var bar := HealthBar.new()
+	root.add_child(bar)
+	bar.max_value = 100.0
+	bar.value = 100.0
+	bar.value = 60.0
+	_check(is_equal_approx(bar.ratio(), 0.6) and is_equal_approx(bar.trail_ratio(), 1.0), "a hit leaves a damage trail on the health bar")
+	_check(HealthBar.color_for(0.9) == HealthBar.HIGH and HealthBar.color_for(0.1) == HealthBar.LOW, "health bars go from green to red")
+	bar.queue_free()
 
 
 func _check_setup_reaches_arena() -> void:

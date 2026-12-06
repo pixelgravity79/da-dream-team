@@ -297,3 +297,18 @@ The select screen is laid out like a fighting-game face-off:
 - **Sounds (`scripts/fx/ui_sfx.gd`).** Synthesized: a hover tick, a pick pop, a switch blip and a FIGHT whoosh-boom.
 - **FIGHT!** The button beats. Pressing it plays `SelectSplash` (1.25 s): the two picks slam in from either side, VS lands, and the screen fades to the arena sky. Then the arena loads. Online, both devices play it on `start`.
 
+
+## Health bars and the win sequence
+
+- **Health bars (`scripts/ui/health_bar.gd`).** `HealthBar` extends `ProgressBar` and draws itself, so code that sets `value` keeps working. It is used over each fighter's head and on the HUD plates.
+  - The bar is an ink capsule with a glossy fill. The fill is green, turns yellow and then red, and pulses below 35%.
+  - Notches mark every 25 HP.
+  - A hit flashes the fill and leaves a pale damage trail, which waits 0.45 s and then drains away.
+- **Win sequence (`scripts/ui/victory_overlay.gd`, replacing the old result panel; still named `ResultLayer`).**
+  1. **K.O.** Cinema bars slide in, the screen flashes white, and "K.O.!" slams down and shakes. "DOUBLE K.O.!" on a draw.
+     - At the same moment the camera zooms in on the winner (`FollowCamera.winner_zoom`, cleared on `match_started`).
+     - The winner celebrates (`Fighter.celebrate()`): hops, sways and fist-pumps with the nameplate hidden. This stops at the next match or rematch.
+  2. **Victory card (from 1.15 s).**
+     - The screen dims behind turning rays in the winner's colour, and confetti rains down.
+     - The card pops up with a VICTORY! ribbon, the winner cheering on a pedestal, "<NAME> WINS!", and their remaining HP (or FLAWLESS VICTORY!).
+     - Then the Rematch and Change Fighters buttons fade in.

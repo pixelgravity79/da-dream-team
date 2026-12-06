@@ -28,6 +28,10 @@ extends Camera2D
 var trauma: float = 0.0
 
 var _follow_shot: bool = false
+## The winner, once the match is over: the camera closes in on them.
+var _spotlight: Fighter
+## Zoom on the winner, relative to overview_zoom.
+@export var winner_zoom: float = 1.55
 
 
 func _ready() -> void:
@@ -38,6 +42,12 @@ func _ready() -> void:
 	if turn_manager != null:
 		turn_manager.projectile_spawned.connect(_on_projectile_spawned)
 		turn_manager.projectile_resolved.connect(_on_projectile_resolved)
+		turn_manager.match_over.connect(func(winner: Fighter) -> void: _spotlight = winner)
+		turn_manager.match_started.connect(func(_roster: Array) -> void: _spotlight = null)
+
+
+func get_spotlight() -> Fighter:
+	return _spotlight if is_instance_valid(_spotlight) else null
 
 
 ## Phones enlarge the UI through the root content scale factor (DeviceAdapter). Dividing it
@@ -71,6 +81,10 @@ func _process(delta: float) -> void:
 		target = focus.global_position + lead + follow_bias
 		smooth = follow_smooth
 		desired_zoom = follow_zoom
+	elif get_spotlight() != null:
+		target = _spotlight.global_position + Vector2(0, -120)
+		smooth = 2.4
+		desired_zoom = overview_zoom * winner_zoom
 	var weight := 1.0 - exp(-smooth * delta)
 	global_position = global_position.lerp(target, weight)
 	zoom = zoom.lerp(Vector2.ONE * desired_zoom * zoom_scale(), 1.0 - exp(-2.8 * delta))
