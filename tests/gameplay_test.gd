@@ -463,6 +463,10 @@ func _knockback_step() -> bool:
 			_check_near(one.current_hp, _kb_expect["hp"] - Knockback.FALL_DAMAGE, "coming back costs %d HP" % int(Knockback.FALL_DAMAGE), 0.01)
 			_check(_kb_fall_hits == ["PlayerOne 20 nobody"], "the fall shows up as a 20 HP hit from nobody (%s)" % [_kb_fall_hits])
 			_check(is_equal_approx(one.visuals.modulate.a, 1.0) and (one.get_node("UI") as CanvasItem).visible, "they are fully visible again, nameplate included, once they land")
+			var pancake := Fighter.splat_scale(Fighter.SPLAT_FLATTEN + 0.1)
+			var popped := Fighter.splat_scale(Fighter.SPLAT_HOLD + Fighter.SPLAT_POP)
+			var rested := Fighter.splat_scale(Fighter.RETURN_SETTLE)
+			_check(pancake.x > 1.4 and pancake.y < 0.4 and popped.y > 1.1 and absf(rested.y - 1.0) < 0.02 and is_equal_approx(absf(one.visuals.scale.x), 1.0), "they splat flat, pop up tall and settle back to normal")
 			_check(_kb_waited_for_motion, "the next turn never started while someone was still tumbling or falling")
 			# Turn 4: a knockout in calm air launches them back.
 			_kb_hit(two, one, one.current_hp + 10.0, -500.0, 0)
