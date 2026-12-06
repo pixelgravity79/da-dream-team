@@ -67,7 +67,7 @@ func _report_rematch() -> void:
 
 
 func _start() -> void:
-	print("== Arc Clash online sync test ==")
+	print("== Beanie Masters online sync test ==")
 	var links := LoopbackLink.make_pair()
 	for i in 2:
 		links[i].delay_frames = 8

@@ -156,11 +156,11 @@ func _set_status(next: Status, text: String) -> void:
 	detail = text
 	match next:
 		Status.WAITING:
-			print("Arc Clash online: hosting game ", code)
+			print("Beanie Masters online: hosting game ", code)
 		Status.CONNECTED:
-			print("Arc Clash online: connected as ", "host" if role == Role.HOST else "guest")
+			print("Beanie Masters online: connected as ", "host" if role == Role.HOST else "guest")
 		Status.FAILED:
-			print("Arc Clash online: failed - ", text)
+			print("Beanie Masters online: failed - ", text)
 	status_changed.emit(status, detail)
 
 
@@ -353,7 +353,7 @@ func _poll_rtc(delta: float) -> void:
 
 
 func _lost() -> void:
-	print("Arc Clash online: the other player left")
+	print("Beanie Masters online: the other player left")
 	_teardown()
 	_set_status(Status.IDLE, "The other player left.")
 	peer_disconnected.emit()

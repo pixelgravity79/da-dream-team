@@ -1,6 +1,6 @@
 class_name Ballistics
 extends RefCounted
-## Shared, deterministic 2D ballistic math for Arc Clash.
+## Shared, deterministic 2D ballistic math for Beanie Masters.
 ##
 ## Every system that moves or predicts a projectile (Projectile, AimSolver, the
 ## trajectory preview) goes through these helpers, so live flight, preview and AI

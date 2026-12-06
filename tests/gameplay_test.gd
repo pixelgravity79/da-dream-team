@@ -37,7 +37,7 @@ var _kb_touchdowns: int = 0
 
 
 func _initialize() -> void:
-	print("== Arc Clash Milestone 3 gameplay tests ==")
+	print("== Beanie Masters Milestone 3 gameplay tests ==")
 	_test_aim_math()
 	_test_roster_resources()
 	_test_throw_colors()
@@ -667,6 +667,16 @@ func _check_select_screen() -> void:
 	select.call("_on_fight_pressed")
 	_check(_count_type(select, SelectSplash) == 1, "pressing FIGHT! again during the splash does nothing")
 	select.queue_free()
+	_check(ProjectSettings.get_setting("application/config/name") == "Beanie Masters", "the game is called Beanie Masters")
+	var lobby := (load(MatchSetup.LOBBY_SCENE) as PackedScene).instantiate() as OnlineLobby
+	root.add_child(lobby)
+	lobby.show_joining()
+	for digit in ["4", "8", "2", "1", "7"]:
+		lobby.add_digit(digit)
+	_check(lobby.shown_code() == "4821", "the join screen's code tiles show the four digits typed")
+	lobby.delete_digit()
+	_check(lobby.shown_code() == "482", "DEL removes the last digit")
+	lobby.queue_free()
 	var bar := HealthBar.new()
 	root.add_child(bar)
 	bar.max_value = 100.0

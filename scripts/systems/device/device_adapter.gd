@@ -38,7 +38,7 @@ func _ready() -> void:
 	get_tree().root.content_scale_factor = DeviceProfile.ui_scale()
 	if OS.has_feature("web") and DeviceProfile.touch:
 		JavaScriptBridge.eval(ORIENTATION_LOCK_JS)
-	print("Arc Clash device: ", DeviceProfile.describe())
+	print("Beanie Masters device: ", DeviceProfile.describe())
 	_build_overlay()
 	get_tree().root.size_changed.connect(refresh)
 	refresh()
@@ -103,7 +103,7 @@ func _build_overlay() -> void:
 	column.add_child(title)
 
 	var body := Label.new()
-	body.text = "Arc Clash plays best in landscape."
+	body.text = "Beanie Masters plays best in landscape."
 	body.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	CartoonStyle.style_label(body, 34, Color(0.82, 0.88, 0.98))
 	column.add_child(body)
