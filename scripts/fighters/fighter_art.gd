@@ -131,7 +131,11 @@ func _draw() -> void:
 			Color("#9659cb"),
 			2
 		)
-	var pants := INK.lightened(0.15)
+	var hat_expert := id == "hat_expert"
+	if hat_expert:
+		_draw_hood(body)
+	# Hat Expert wears jeans; everyone else dark trousers.
+	var pants := Color(0.25, 0.37, 0.58) if hat_expert else INK.lightened(0.15)
 	# Two legs, each a rounded column (the tops hide under the body).
 	for leg in [[-18.0, -1.0], [1.0, 17.0]]:
 		var shape := _patch(
@@ -143,7 +147,13 @@ func _draw() -> void:
 		var outline := shape.duplicate()
 		outline.append(shape[0])
 		draw_polyline(outline, INK, 2.6, true)
-	for foot in [-13, 11]:
+		if hat_expert:
+			# A pale stitched seam down each jean leg.
+			var seam_x: float = (leg[0] + leg[1]) * 0.5 + 2.0
+			draw_line(Vector2(seam_x, -32), Vector2(seam_x, -9), Color(0.55, 0.68, 0.88, 0.6), 1.2, true)
+	if hat_expert:
+		_draw_sneakers(trim)
+	for foot in ([] if hat_expert else [-13, 11]):
 		var shoe := body.darkened(0.32)
 		_patch(
 			[
@@ -172,7 +182,7 @@ func _draw() -> void:
 	# The shoulder pivot is local to the mirrored costume.
 	# A rounded sleeve from a round shoulder to a round hand.
 	draw_set_transform(Vector2(6, -78), arm_angle, Vector2.ONE)
-	var sleeve := body.darkened(0.12)
+	var sleeve := body.lightened(0.06) if hat_expert else body.darkened(0.12)
 	draw_circle(Vector2.ZERO, 7.2, INK, true, -1, true)
 	draw_line(Vector2.ZERO, Vector2(19, 2), INK, 13.5, true)
 	draw_circle(Vector2(19, 2), 6.7, INK, true, -1, true)
@@ -180,9 +190,42 @@ func _draw() -> void:
 	draw_line(Vector2.ZERO, Vector2(19, 2), sleeve, 9.5, true)
 	draw_circle(Vector2(19, 2), 4.7, sleeve, true, -1, true)
 	draw_line(Vector2(1, -2.5), Vector2(17, -1.5), Color(1, 1, 1, 0.18), 2.5, true)
+	if hat_expert:
+		# A ribbed cuff at the wrist.
+		draw_line(Vector2(15.5, 2), Vector2(19.5, 2), INK, 11.0, true)
+		draw_line(Vector2(16, 2), Vector2(19, 2), body.lightened(0.22), 8.0, true)
 	draw_circle(Vector2(23, 2), 6.8, INK, true, -1, true)
 	draw_circle(Vector2(23, 2), 4.9, skin, true, -1, true)
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+
+## Hat Expert's hood, bunched up behind his head (drawn first, so the head covers most
+## of it and it shows as a soft collar at the sides).
+func _draw_hood(body: Color) -> void:
+	var hood := _patch(
+		[Vector2(-31, -101), Vector2(-25, -118), Vector2(25, -118), Vector2(31, -101), Vector2(25, -84), Vector2(-27, -84)],
+		body.lightened(0.1),
+		3
+	)
+	_shade(hood, -20.0, 18.0, body.lightened(0.2), body.darkened(0.05))
+
+
+## Hat Expert's red high-top sneakers: white soles, a white toe cap and white laces.
+func _draw_sneakers(red: Color) -> void:
+	for foot in [-13, 11]:
+		_patch(
+			[Vector2(foot - 8, -14), Vector2(foot + 3, -14), Vector2(foot + 6, -8), Vector2(foot + 13, -5), Vector2(foot + 12, -2), Vector2(foot - 9, -2)],
+			red,
+			2
+		)
+		_patch(
+			[Vector2(foot - 10, -3), Vector2(foot + 13, -3), Vector2(foot + 13, 1), Vector2(foot - 10, 1)],
+			Color(0.97, 0.97, 0.95),
+			1
+		)
+		draw_circle(Vector2(foot + 9, -5), 2.6, Color(0.97, 0.97, 0.95), true, -1, true)
+		for k in 2:
+			draw_line(Vector2(foot - 3 + k * 3, -12), Vector2(foot - 1 + k * 3, -9), Color(0.97, 0.97, 0.95), 1.6, true)
 
 
 func _draw_photo_head(face: Texture2D) -> void:
@@ -331,19 +374,28 @@ func _draw_costume_body(id: String, body: Color, trim: Color) -> void:
 				[Vector2(-9, -53), Vector2(7, -53), Vector2(13, -43), Vector2(-14, -43)], body.darkened(0.18), 1
 			)
 		"hat_expert":
-			# A dark zip hoodie: the hood bunched at the neck, drawstrings, a zip and a
-			# front pocket.
-			_patch(
-				[Vector2(-20, -91), Vector2(-6, -88), Vector2(10, -91), Vector2(6, -79), Vector2(-9, -77)],
-				body.lightened(0.12),
-				2
+			# A black zip hoodie: a ribbed waistband, a zip with a pull tab, drawstrings
+			# with metal tips, and a rounded front pocket.
+			var band := Geometry2D.intersect_polygons(
+				rounded(PackedVector2Array(TORSO_POINTS), 3),
+				PackedVector2Array([Vector2(-40, -42), Vector2(40, -42), Vector2(40, 0), Vector2(-40, 0)])
 			)
-			draw_line(Vector2(-4, -80), Vector2(-5, -66), CREAM, 2, true)
-			draw_line(Vector2(2, -80), Vector2(3, -67), CREAM, 2, true)
-			draw_line(Vector2(-1, -78), Vector2(-1, -35), Color(0.75, 0.78, 0.84), 1.6, true)
+			for piece in band:
+				draw_colored_polygon(piece, body.lightened(0.16))
+			draw_line(Vector2(-22, -42), Vector2(20, -42), INK, 1.6, true)
+			for x in range(-16, 18, 5):
+				draw_line(Vector2(x, -40), Vector2(x, -35), body.darkened(0.2), 1.0, true)
+			draw_line(Vector2(-1, -86), Vector2(-1, -42), Color(0.72, 0.75, 0.82), 1.8, true)
+			_patch([Vector2(-3.5, -78), Vector2(1.5, -78), Vector2(1, -70), Vector2(-3, -70)], Color(0.78, 0.8, 0.86), 1)
+			for string in [[-6.0, -84.0, -7.5, -64.0], [4.0, -84.0, 5.5, -66.0]]:
+				draw_line(Vector2(string[0], string[1]), Vector2(string[2], string[3]), CREAM, 1.8, true)
+				draw_circle(Vector2(string[2], string[3] + 1.5), 1.8, Color(0.78, 0.8, 0.86), true, -1, true)
 			_patch(
-				[Vector2(-12, -54), Vector2(10, -54), Vector2(14, -42), Vector2(-15, -42)], body.lightened(0.08), 1
+				[Vector2(-14, -60), Vector2(12, -60), Vector2(16, -45), Vector2(-17, -45)], body.lightened(0.1), 2
 			)
+			draw_line(Vector2(-11, -59), Vector2(-16, -46), INK, 1.4, true)
+			draw_line(Vector2(9, -59), Vector2(15, -46), INK, 1.4, true)
+			draw_line(Vector2(-1, -60), Vector2(-1, -45), Color(0.72, 0.75, 0.82), 1.8, true)
 		"captain_barnaby":
 			for y in [-70, -59, -48]:
 				draw_circle(Vector2(-6, y), 2.6, trim, true, -1, true)
