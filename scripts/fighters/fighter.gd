@@ -31,8 +31,13 @@ const TOUCHDOWN_SPIN_KEEP := 0.45
 const FALL_FADE_START := 220.0
 const FALL_FADE_END := 620.0
 ## The drop from the sky back onto their spot after a fall (s, px).
-const RETURN_TIME := 0.6
-const RETURN_HEIGHT := 560.0
+## Back from the chasm: a short pause, then they fade in RETURN_HEIGHT px up and glide
+## down to their spot over RETURN_TIME (easing in and out, swaying, arms out) while a
+## shadow grows under them, then land softly and wobble to rest over RETURN_SETTLE.
+const RETURN_DELAY := 0.25
+const RETURN_TIME := 0.95
+const RETURN_HEIGHT := 420.0
+const RETURN_SETTLE := 0.45
 ## Skidding faster than this (px/s) kicks up dust every SKID_DUST_INTERVAL s.
 const SKID_DUST_SPEED := 90.0
 const SKID_DUST_INTERVAL := 0.07
@@ -85,6 +90,10 @@ var _squash := 0.0
 ## A knockout that ended lying down from a launch keeps that pose.
 var _ko_keeps_pose := false
 var _surface := PackedVector2Array()
+## The shadow on the spot while they come back (created the first time it is needed).
+var _return_shadow: Node2D
+var _return_shadow_strength := 0.0
+var _return_landed := false
 ## The winner hops and cheers with the throwing arm up (celebrate()) until the next match.
 var _celebrating := false
 var _celebrate_time := 0.0
@@ -212,6 +221,7 @@ func place_at_home(surface: PackedVector2Array) -> void:
 	_squash = 0.0
 	_ko_keeps_pose = false
 	_celebrating = false
+	_set_return_shadow(0.0)
 	_set_ground_x(spawn_x)
 	home_position = position
 	_reset_visuals()
@@ -273,12 +283,62 @@ func _update_motion(delta: float) -> void:
 				_lying = false
 				_finish_motion()
 		Motion.RETURN:
-			var t := clampf(_motion_time / RETURN_TIME, 0.0, 1.0)
-			_pose_body(0.0, Vector2(0.0, -RETURN_HEIGHT * (1.0 - t * t)))
-			if t >= 1.0:
-				_finish_motion()
-				_touch_down(RETURN_HEIGHT * 2.0 / RETURN_TIME, false)
-				returned.emit(self)
+			_play_return()
+
+
+func _play_return() -> void:
+	var descend := (_motion_time - RETURN_DELAY) / RETURN_TIME
+	if descend < 0.0:
+		# A beat with nobody there.
+		visuals.modulate.a = 0.0
+		_set_return_shadow(0.0)
+		return
+	var facing := 1.0 if facing_right else -1.0
+	if descend < 1.0:
+		var drop := 1.0 - smoothstep(0.0, 1.0, descend)
+		var sway := sin(descend * TAU) * 0.09 * drop
+		visuals.modulate.a = clampf(descend / 0.25, 0.0, 1.0)
+		visuals.arm_angle = lerpf(-0.6, _aim_pose, descend * descend)
+		_squash = -0.25 * drop
+		_pose_body(facing * sway, Vector2(0.0, -RETURN_HEIGHT * drop))
+		_set_return_shadow(descend)
+		return
+	if not _return_landed:
+		_return_landed = true
+		visuals.modulate.a = 1.0
+		_touch_down(320.0, false)
+		returned.emit(self)
+	# A soft landing that wobbles to rest: squash, stretch a little, settle.
+	var settle := (_motion_time - RETURN_DELAY - RETURN_TIME) / RETURN_SETTLE
+	_squash = 0.55 * exp(-4.5 * settle) * cos(settle * 11.0)
+	_pose_body(0.0, Vector2.ZERO)
+	_set_return_shadow(1.0 - settle)
+	if settle >= 1.0:
+		_squash = 0.0
+		_set_return_shadow(0.0)
+		_finish_motion()
+
+
+## The ground shadow under a returning fighter, 0 (none) to 1 (full).
+func _set_return_shadow(strength: float) -> void:
+	_return_shadow_strength = clampf(strength, 0.0, 1.0)
+	if _return_shadow == null:
+		if _return_shadow_strength <= 0.0:
+			return
+		_return_shadow = Node2D.new()
+		_return_shadow.name = "ReturnShadow"
+		_return_shadow.z_index = -1
+		_return_shadow.draw.connect(func() -> void:
+			var k := _return_shadow_strength
+			if k <= 0.0:
+				return
+			var points := PackedVector2Array()
+			for i in 24:
+				var a := TAU * i / 24.0
+				points.append(Vector2(cos(a) * lerpf(8.0, 26.0, k), 2.0 + sin(a) * lerpf(2.0, 6.0, k)))
+			_return_shadow.draw_colored_polygon(points, Color(0, 0, 0, 0.32 * k)))
+		add_child(_return_shadow)
+	_return_shadow.queue_redraw()
 
 
 func _play_flight(delta: float) -> void:
@@ -340,6 +400,8 @@ func _end_flight() -> void:
 		# The nameplate comes back when they land, not while they drop in.
 		_set_nameplate_visible(false)
 		_lying = false
+		_return_landed = false
+		visuals.modulate.a = 0.0
 		_motion = Motion.RETURN
 		_motion_time = 0.0
 		return
