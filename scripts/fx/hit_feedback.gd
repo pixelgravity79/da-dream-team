@@ -182,6 +182,11 @@ func _on_special(_fighter: Fighter, projectile: Projectile, _special_type: int) 
 		if projectile.weapon != null:
 			burst_color = projectile.accent_color
 		spawn_impact(projectile.global_position, projectile.velocity.normalized() if projectile.velocity.length() > 1.0 else Vector2.UP, burst_color, 0.7)
+		# Specials hit harder: say by how much, right where it happened.
+		if projectile.special != null:
+			var bonus := roundi((projectile.special.get_damage_bonus() - 1.0) * 100.0)
+			if bonus > 0:
+				spawn_popup(projectile.global_position + Vector2(-50, -60), "POWER +%d%%" % bonus, Color(1.0, 0.62, 0.2), 26, 0.9, 50.0)
 
 
 func _color_for_zone(zone: String) -> Color:

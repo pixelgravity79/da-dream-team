@@ -7,6 +7,8 @@ extends WeaponSpecial
 
 const DASH_DURATION: float = 0.45
 const MIN_DASH_SPEED: float = 900.0
+## A rocketing clone hits much harder than a plain throw.
+const DAMAGE_BONUS: float = 1.5
 
 
 static func get_dash_speed(current_speed: float, dash_power: float) -> float:
@@ -19,6 +21,10 @@ func get_special_type() -> int:
 
 func get_display_name() -> String:
 	return "Dash Boost"
+
+
+func get_damage_bonus() -> float:
+	return DAMAGE_BONUS
 
 
 func _on_activate(projectile: Projectile) -> void:

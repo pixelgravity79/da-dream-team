@@ -220,6 +220,20 @@ func _test_specials() -> void:
 	_check(angles.size() == 3 and is_equal_approx(angles[1], 0.3) and angles[0] < 0.3 and angles[2] > 0.3, "split fans 3 bolts around the original heading")
 	var nova_split := TripleSplitSpecial.new(_load_weapon(1))
 	_check(nova_split.get_fragment_count() == 3, "Nova's special_power 3.0 means 3 bolts")
+	# Using a special powers the throw up.
+	var shot := (load("res://scenes/projectiles/projectile.tscn") as PackedScene).instantiate() as Projectile
+	shot.velocity = Vector2(300, -200)
+	shot.damage_multiplier = 1.0
+	DashBoostSpecial.new(_load_weapon(0)).activate(shot)
+	_check_near(shot.damage_multiplier, DashBoostSpecial.DAMAGE_BONUS, "the Scientist's Dash Boost makes the clone hit %d%% harder" % roundi((DashBoostSpecial.DAMAGE_BONUS - 1.0) * 100.0))
+	shot.damage_multiplier = 1.0
+	VerticalDropSpecial.new(_load_weapon(3)).activate(shot)
+	_check_near(shot.damage_multiplier, VerticalDropSpecial.DAMAGE_BONUS, "Vertical Drop makes the beanie hit %d%% harder" % roundi((VerticalDropSpecial.DAMAGE_BONUS - 1.0) * 100.0))
+	var bonuses_ok := true
+	for index in 4:
+		bonuses_ok = bonuses_ok and SpecialFactory.create(_load_weapon(index)).get_damage_bonus() > 1.0
+	_check(bonuses_ok, "every special hits harder than a plain throw")
+	shot.free()
 
 
 func _test_knockback() -> void:
