@@ -443,3 +443,5 @@ The return now ends in a cartoon splat (`Fighter._play_return`, `splat_scale`, `
     - Hat Expert: a quack on hits and the Hat Trick, a rubber squeak off the ground.
   - Body hits are punchier, the throw whoosh is band-passed, and the headshot bonk is brighter.
   - **Wind:** a seamless 3 s loop of filtered noise with gusts. Its volume and pitch follow |wind level| / levels, it is silent in calm air, and a slow real-time swell keeps it from sounding like a steady hiss.
+- **Hits sound like the weapon.** When someone is hit, `ArenaSfx._on_hit` plays the attacker's weapon sound (`hit_cue_for`: clone boing, zap, ice shatter, woolly thump, quack) 1.5 dB louder, or 3 dB on a headshot. The body thump or headshot bonk plays 7 dB quieter underneath. This covers direct hits, split bolts and shockwave splash; `_on_impact` now only voices ground impacts.
+
