@@ -2,6 +2,10 @@ class_name CartoonStyle
 extends RefCounted
 ## Shared flat-cartoon panel, button and label styling.
 
+## Player 1 and Player 2 colours, used across the menus.
+const VERSUS_P1 := Color(0.98, 0.45, 0.14, 1)
+const VERSUS_P2 := Color(0.22, 0.52, 1.0, 1)
+
 
 static func panel(bg: Color, border: Color = Color(0.08, 0.1, 0.16, 1), radius: int = 16, border_width: int = 4) -> StyleBoxFlat:
 	var box := StyleBoxFlat.new()
@@ -76,3 +80,44 @@ static func _backdrop_cloud(item: CanvasItem, at: Vector2, scale: float) -> void
 	item.draw_circle(at, 24 * scale, color)
 	item.draw_circle(at + Vector2(26 * scale, 6 * scale), 18 * scale, color)
 	item.draw_circle(at + Vector2(-22 * scale, 8 * scale), 15 * scale, color)
+
+
+## Player 1's orange half and Player 2's blue half split by a white slash, with speed
+## lines rushing toward the middle.
+static func draw_versus_backdrop(item: CanvasItem, view: Vector2, time: float) -> void:
+	if view.x < 2.0 or view.y < 2.0:
+		return
+	var mid := view.x * 0.5
+	var lean := view.y * 0.12
+	var p1_top := VERSUS_P1.lightened(0.18)
+	var p1_bottom := VERSUS_P1.darkened(0.35)
+	var p2_top := VERSUS_P2.lightened(0.18)
+	var p2_bottom := VERSUS_P2.darkened(0.4)
+	item.draw_polygon(PackedVector2Array([
+		Vector2(0, 0), Vector2(mid + lean, 0), Vector2(mid - lean, view.y), Vector2(0, view.y),
+	]), PackedColorArray([p1_top, p1_top, p1_bottom, p1_bottom]))
+	item.draw_polygon(PackedVector2Array([
+		Vector2(mid + lean, 0), Vector2(view.x, 0), Vector2(view.x, view.y), Vector2(mid - lean, view.y),
+	]), PackedColorArray([p2_top, p2_top, p2_bottom, p2_bottom]))
+	# Big soft rings behind each side.
+	for ring in 5:
+		var radius := view.y * (0.25 + 0.17 * ring)
+		item.draw_arc(Vector2(view.x * 0.22, view.y * 0.48), radius, 0, TAU, 64, Color(1, 1, 1, 0.05), 18.0)
+		item.draw_arc(Vector2(view.x * 0.78, view.y * 0.48), radius, 0, TAU, 64, Color(1, 1, 1, 0.05), 18.0)
+	# Speed lines rushing in from each edge.
+	for i in 16:
+		var y := view.y * (0.04 + 0.06 * i)
+		var length := 80.0 + 60.0 * float((i * 7) % 5)
+		var run := fmod(time * (160.0 + 23.0 * (i % 4)) + i * 211.0, mid + length)
+		var color := Color(1, 1, 1, 0.1)
+		item.draw_line(Vector2(run - length, y), Vector2(run, y), color, 3.0)
+		item.draw_line(Vector2(view.x - run + length, y + 14.0), Vector2(view.x - run, y + 14.0), color, 3.0)
+	# The slash down the middle, starting under the title.
+	var top := view.y * 0.14
+	var at_top := lerpf(mid + lean, mid - lean, top / view.y)
+	item.draw_colored_polygon(PackedVector2Array([
+		Vector2(at_top - 9, top), Vector2(at_top + 9, top), Vector2(mid - lean + 9, view.y), Vector2(mid - lean - 9, view.y),
+	]), Color(0.08, 0.1, 0.16, 0.85))
+	item.draw_colored_polygon(PackedVector2Array([
+		Vector2(at_top - 4, top), Vector2(at_top + 4, top), Vector2(mid - lean + 4, view.y), Vector2(mid - lean - 4, view.y),
+	]), Color(1, 1, 1, 0.9))

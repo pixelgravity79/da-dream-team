@@ -128,46 +128,8 @@ func commit_selection() -> void:
 	MatchSetup.apply_on_start = true
 
 
-## Player 1's orange half and Player 2's blue half split by a white slash, with speed
-## lines rushing toward the middle.
 func _draw() -> void:
-	var view := size
-	if view.x < 2.0 or view.y < 2.0:
-		return
-	var mid := view.x * 0.5
-	var lean := view.y * 0.12
-	var p1_top := P1_COLOR.lightened(0.18)
-	var p1_bottom := P1_COLOR.darkened(0.35)
-	var p2_top := P2_COLOR.lightened(0.18)
-	var p2_bottom := P2_COLOR.darkened(0.4)
-	draw_polygon(PackedVector2Array([
-		Vector2(0, 0), Vector2(mid + lean, 0), Vector2(mid - lean, view.y), Vector2(0, view.y),
-	]), PackedColorArray([p1_top, p1_top, p1_bottom, p1_bottom]))
-	draw_polygon(PackedVector2Array([
-		Vector2(mid + lean, 0), Vector2(view.x, 0), Vector2(view.x, view.y), Vector2(mid - lean, view.y),
-	]), PackedColorArray([p2_top, p2_top, p2_bottom, p2_bottom]))
-	# Big soft rings behind each side.
-	for ring in 5:
-		var radius := view.y * (0.25 + 0.17 * ring)
-		draw_arc(Vector2(view.x * 0.22, view.y * 0.48), radius, 0, TAU, 64, Color(1, 1, 1, 0.05), 18.0)
-		draw_arc(Vector2(view.x * 0.78, view.y * 0.48), radius, 0, TAU, 64, Color(1, 1, 1, 0.05), 18.0)
-	# Speed lines rushing in from each edge.
-	for i in 16:
-		var y := view.y * (0.04 + 0.06 * i)
-		var length := 80.0 + 60.0 * float((i * 7) % 5)
-		var run := fmod(_time * (160.0 + 23.0 * (i % 4)) + i * 211.0, mid + length)
-		var color := Color(1, 1, 1, 0.1)
-		draw_line(Vector2(run - length, y), Vector2(run, y), color, 3.0)
-		draw_line(Vector2(view.x - run + length, y + 14.0), Vector2(view.x - run, y + 14.0), color, 3.0)
-	# The slash down the middle, starting under the title.
-	var top := view.y * 0.14
-	var at_top := lerpf(mid + lean, mid - lean, top / view.y)
-	draw_colored_polygon(PackedVector2Array([
-		Vector2(at_top - 9, top), Vector2(at_top + 9, top), Vector2(mid - lean + 9, view.y), Vector2(mid - lean - 9, view.y),
-	]), Color(INK, 0.85))
-	draw_colored_polygon(PackedVector2Array([
-		Vector2(at_top - 4, top), Vector2(at_top + 4, top), Vector2(mid - lean + 4, view.y), Vector2(mid - lean - 4, view.y),
-	]), Color(1, 1, 1, 0.9))
+	CartoonStyle.draw_versus_backdrop(self, size, _time)
 
 
 func _process(delta: float) -> void:
@@ -285,11 +247,7 @@ func _build() -> void:
 	heading.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	heading.add_theme_constant_override("separation", -6)
 	column.add_child(heading)
-	var title := Label.new()
-	title.text = "ARC CLASH"
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	CartoonStyle.style_label(title, 30 if _compact else 44, Color.WHITE, 9 if _compact else 12)
-	heading.add_child(title)
+	heading.add_child(GameLogo.new(32 if _compact else 46))
 	var ribbon_row := CenterContainer.new()
 	ribbon_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	heading.add_child(ribbon_row)

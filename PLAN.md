@@ -1,4 +1,4 @@
-# Arc Clash — Game Plan
+# Beanie Masters — Game Plan
 
 - **Engine:** Godot 4 (2D, GDScript, bold flat cartoon vector art)
 - **Starter Roster:** Scientist (Mini Clone / Dash Boost, formerly Chef Bruno), Electric Master (Arc Orb / 3x Split, formerly Nova the Spark), Beanie Expert (Snowflake / Shockwave Bounce, formerly Rico the Skater), Beanie Master (RNG Beanie / Vertical Drop, formerly Captain Barnaby)
@@ -106,7 +106,7 @@ The game opens on `scenes/main/character_select.tscn`. That screen stages a `Mat
 ## Device adaptation (Claude Code)
 
 - `DeviceProfile` (static) classifies the device as desktop, tablet or phone. On the web it reads `pointer: coarse`, the user agent (iPadOS counts as a tablet), the screen's short side (< 600 CSS px means phone), full-screen support and standalone mode. Force a profile with `?device=phone|tablet|desktop` in the URL or `-- --device=phone` on the command line. Headless runs are desktop.
-- `DeviceAdapter` (autoload) runs the detection at startup and prints `Arc Clash device: ...` to the console. On phones it sets the root `content_scale_factor` to 4/3, which gives a logical viewport of at least 960×540 in landscape.
+- `DeviceAdapter` (autoload) runs the detection at startup and prints `Beanie Masters device: ...` to the console. On phones it sets the root `content_scale_factor` to 4/3, which gives a logical viewport of at least 960×540 in landscape.
   - `FollowCamera.zoom_scale()` divides that factor back out, so the battlefield framing is identical on every device.
   - Fighter nameplates grow by the same factor.
 - On a touch device held upright, an overlay says "Turn your device sideways" and pauses the tree. It offers PLAY FULL SCREEN where the browser supports it, which also locks landscape on Android, the Add to Home Screen tip on iPhone, and "Play anyway".
@@ -312,3 +312,14 @@ The select screen is laid out like a fighting-game face-off:
      - The screen dims behind turning rays in the winner's colour, and confetti rains down.
      - The card pops up with a VICTORY! ribbon, the winner cheering on a pedestal, "<NAME> WINS!", and their remaining HP (or FLAWLESS VICTORY!).
      - Then the Rematch and Change Fighters buttons fade in.
+
+## Name and the two-devices screen
+
+- **Name.** The game is now **Beanie Masters**: `config/name`, the web page title, the home-screen title, the workflow name and the console prints. The internal PeerJS id prefix stays `arcclash-`, so cached older clients can still find hosts.
+- **Logo (`scripts/ui/game_logo.gd`).** "BEANIE" in white and "MASTERS" in gold, with thick ink outlines, between two bobbing beanies (orange for P1, blue for P2). It is shown on the select and lobby screens.
+- **Shared backdrop.** `CartoonStyle.draw_versus_backdrop()` draws the orange-vs-blue split with speed lines. Both menus use it.
+- **Two-devices lobby (`scripts/main/online_lobby.gd`).** It is restyled to match the select screen.
+  - **Menu:** two big HOST / JOIN cards in the player colours. They have animated icons (a phone sending waves, a keypad) and lift on hover.
+  - **Hosting:** a slanted orange panel with the code in four digit tiles. The tiles shimmer until the code arrives, then pop in. A spinner shows next to the status.
+  - **Joining:** a slanted blue panel with the four digit tiles (the next one glows and blinks) and a chunky keypad whose keys press down.
+  - Sounds come from `UiSfx`, and BACK / CANCEL sit bottom-left.

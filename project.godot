@@ -2,7 +2,7 @@
 config_version=5
 
 [application]
-config/name="Arc Clash"
+config/name="Beanie Masters"
 config/description="Turn-based 2D physics projectile duel built in Godot 4."
 run/main_scene="res://scenes/main/character_select.tscn"
 config/features=PackedStringArray("4.3", "GL Compatibility")

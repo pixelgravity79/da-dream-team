@@ -40,7 +40,7 @@ var _finished: bool = false
 
 
 func _initialize() -> void:
-	print("== Arc Clash Milestone 2 systems tests ==")
+	print("== Beanie Masters Milestone 2 systems tests ==")
 	_test_damage_calculator()
 	_test_ballistics()
 	_test_aim_solver()

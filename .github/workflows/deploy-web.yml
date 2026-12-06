@@ -1,4 +1,4 @@
-name: Deploy Arc Clash to GitHub Pages
+name: Deploy Beanie Masters to GitHub Pages
 
 on:
   push:

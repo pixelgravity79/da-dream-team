@@ -1,6 +1,6 @@
 class_name TurnManager
 extends Node
-## Turn state machine for Arc Clash duels (works for 2+ fighters, free-for-all).
+## Turn state machine for Beanie Masters duels (works for 2+ fighters, free-for-all).
 ##
 ##   IDLE -> TURN_START -> AIMING -> IN_FLIGHT -> RESOLVING -> TURN_END -> TURN_START ...
 ##                                                          \-> MATCH_OVER
