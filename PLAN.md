@@ -338,3 +338,15 @@ The select screen is laid out like a fighting-game face-off:
 - **Select screen.** It has a MAP button (cycles the maps, then Random) and a BOTS button (Easy / Normal / Hard). Both are saved on the device in `GameSettings`.
   - `commit_selection()` resolves Random and stages `MatchSetup.map_theme` and `MatchSetup.ai_difficulty`. The arena calls `TurnManager.set_ai_difficulty()`.
   - Online, the host's map choice goes in the `start` message, and the guest's MAP button reads "HOST PICKS". BOTS is hidden online.
+
+## Rounder fighters and the slow-motion finisher
+
+- **Rounder art (`FighterArt`).**
+  - Every shape is drawn through `_patch(points, fill, smooth)`. This rounds the corners with Chaikin corner cutting, three rounds by default; the lightning bolt keeps sharp corners.
+  - The body is a rounded bean and the legs are two separate columns; both are shaded with a lighter left side and a darker right side (`_shade`).
+  - Shoes have a shine, and sleeves have a round shoulder and elbow.
+- **Finishing blow in slow motion (`scripts/fx/finisher_slow_motion.gd`, added by the arena).**
+  - While a throw is in the air, each frame looks 0.42 s ahead along its exact ballistic path, stopping at the ground.
+  - If that path will hit an opponent (`zone_at` uses the real hitbox shapes) for at least their remaining HP, `Engine.time_scale` eases to 0.2. The camera leans in (`FollowCamera.zoom_boost`) and the screen edges darken.
+  - After the knockout hit it holds for 0.45 s of real time, then eases back over 0.4 s. A throw that ends without the knockout also eases out, and there is a 2.6 s safety limit. Speed resets on `match_started` and when leaving the arena.
+  - Flights are exact ballistic formulas and knockback is precomputed, so the slower clock does not change where anything lands; online play stays in sync.

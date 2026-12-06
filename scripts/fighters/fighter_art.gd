@@ -27,10 +27,41 @@ func _init() -> void:
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 
 
-func _patch(points: PackedVector2Array, fill: Color) -> void:
-	draw_colored_polygon(points, fill)
-	points.append(points[0])
-	draw_polyline(points, INK, 2.4, true)
+## Fills `points` with an ink outline. The corners are rounded off first (`smooth`
+## rounds of corner cutting; 0 keeps them sharp, e.g. for a lightning bolt).
+func _patch(points: PackedVector2Array, fill: Color, smooth: int = 3) -> PackedVector2Array:
+	var shape := rounded(points, smooth)
+	draw_colored_polygon(shape, fill)
+	var ring := shape.duplicate()
+	ring.append(shape[0])
+	draw_polyline(ring, INK, 2.6, true)
+	return shape
+
+
+## Chaikin corner cutting on a closed outline: each round replaces every corner with two
+## points a quarter of the way along its edges, so the shape comes out soft and round.
+static func rounded(points: PackedVector2Array, rounds: int) -> PackedVector2Array:
+	var shape := points
+	for _round in rounds:
+		var next := PackedVector2Array()
+		var count := shape.size()
+		for i in count:
+			var p := shape[i]
+			var q := shape[(i + 1) % count]
+			next.append(p.lerp(q, 0.25))
+			next.append(p.lerp(q, 0.75))
+		shape = next
+	return shape
+
+
+## A lighter left side and a darker right side on a filled shape, so it looks round.
+func _shade(shape: PackedVector2Array, left: float, right: float, light: Color, dark: Color) -> void:
+	var lit := PackedVector2Array([Vector2(-200, -400), Vector2(left, -400), Vector2(left, 400), Vector2(-200, 400)])
+	for piece in Geometry2D.intersect_polygons(shape, lit):
+		draw_colored_polygon(piece, light)
+	var shadow := PackedVector2Array([Vector2(right, -400), Vector2(200, -400), Vector2(200, 400), Vector2(right, 400)])
+	for piece in Geometry2D.intersect_polygons(shape, shadow):
+		draw_colored_polygon(piece, dark)
 
 
 func _draw() -> void:
@@ -52,42 +83,53 @@ func _draw() -> void:
 				Vector2(-18, -27),
 				Vector2(2, -51)
 			],
-			Color("#9659cb")
+			Color("#9659cb"),
+			2
 		)
-	_patch(
-		[
-			Vector2(-16, -42),
-			Vector2(15, -42),
-			Vector2(17, -7),
-			Vector2(5, -7),
-			Vector2(0, -28),
-			Vector2(-6, -7),
-			Vector2(-18, -7)
-		],
-		INK.lightened(0.15)
-	)
+	var pants := INK.lightened(0.15)
+	# Two legs, each a rounded column (the tops hide under the body).
+	for leg in [[-18.0, -1.0], [1.0, 17.0]]:
+		var shape := _patch(
+			[Vector2(leg[0] + 1.0, -46), Vector2(leg[1], -46), Vector2(leg[1] + 0.5, -6), Vector2(leg[0], -6)],
+			pants,
+			2
+		)
+		_shade(shape, leg[0] + 4.0, leg[1] - 4.0, pants.lightened(0.1), pants.darkened(0.2))
+		var outline := shape.duplicate()
+		outline.append(shape[0])
+		draw_polyline(outline, INK, 2.6, true)
 	for foot in [-13, 11]:
+		var shoe := body.darkened(0.32)
 		_patch(
 			[
-				Vector2(foot - 7, -9),
-				Vector2(foot + 5, -9),
-				Vector2(foot + 12, -4),
-				Vector2(foot + 11, 0),
-				Vector2(foot - 8, 0)
+				Vector2(foot - 8, -11),
+				Vector2(foot + 4, -11),
+				Vector2(foot + 13, -5),
+				Vector2(foot + 12, 1),
+				Vector2(foot - 9, 1)
 			],
-			body.darkened(0.32)
+			shoe
 		)
-	_patch(
+		draw_line(Vector2(foot - 5, -8), Vector2(foot + 3, -8), Color(1, 1, 1, 0.3), 2.0, true)
+	# The body: a rounded bean, wider at the shoulders, shaded so it reads as round.
+	var torso := _patch(
 		[
-			Vector2(-13, -89),
-			Vector2(11, -89),
-			Vector2(19, -79),
-			Vector2(17, -35),
-			Vector2(-18, -35),
-			Vector2(-22, -70)
+			Vector2(-14, -92),
+			Vector2(12, -92),
+			Vector2(21, -82),
+			Vector2(20, -56),
+			Vector2(18, -33),
+			Vector2(-19, -33),
+			Vector2(-22, -56),
+			Vector2(-24, -76)
 		],
 		body
 	)
+	_shade(torso, -15.0, 11.0, body.lightened(0.12), body.darkened(0.14))
+	# The outline again over the shading.
+	var ring := torso.duplicate()
+	ring.append(torso[0])
+	draw_polyline(ring, INK, 2.6, true)
 	if face == null:
 		_draw_vector_head(id, skin, body, trim)
 		_draw_costume_body(id, body, trim)
@@ -95,11 +137,19 @@ func _draw() -> void:
 		_draw_costume_body(id, body, trim)
 		_draw_photo_head(face)
 	# The shoulder pivot is local to the mirrored costume.
+	# A rounded sleeve from a round shoulder to a round hand.
 	draw_set_transform(Vector2(6, -78), arm_angle, Vector2.ONE)
-	draw_line(Vector2.ZERO, Vector2(19, 2), INK, 13, true)
-	draw_line(Vector2.ZERO, Vector2(19, 2), body.darkened(0.12), 9, true)
-	draw_circle(Vector2(23, 2), 6.5, INK, true, -1, true)
-	draw_circle(Vector2(23, 2), 4.6, skin, true, -1, true)
+	var sleeve := body.darkened(0.12)
+	draw_circle(Vector2.ZERO, 7.2, INK, true, -1, true)
+	draw_line(Vector2.ZERO, Vector2(19, 2), INK, 13.5, true)
+	draw_circle(Vector2(19, 2), 6.7, INK, true, -1, true)
+	draw_circle(Vector2.ZERO, 5.0, sleeve, true, -1, true)
+	draw_line(Vector2.ZERO, Vector2(19, 2), sleeve, 9.5, true)
+	draw_circle(Vector2(19, 2), 4.7, sleeve, true, -1, true)
+	draw_line(Vector2(1, -2.5), Vector2(17, -1.5), Color(1, 1, 1, 0.18), 2.5, true)
+	draw_circle(Vector2(23, 2), 6.8, INK, true, -1, true)
+	draw_circle(Vector2(23, 2), 4.9, skin, true, -1, true)
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 
 func _draw_photo_head(face: Texture2D) -> void:
@@ -216,14 +266,14 @@ func _draw_costume_body(id: String, body: Color, trim: Color) -> void:
 	match id:
 		"chef_bruno":
 			# Scientist's lab coat: shirt in the V-neck, lapels, seam, buttons, pens in a pocket.
-			_patch([Vector2(-8, -88), Vector2(8, -88), Vector2(0, -68)], trim)
+			_patch([Vector2(-8, -88), Vector2(8, -88), Vector2(0, -68)], trim, 1)
 			draw_polyline(PackedVector2Array([Vector2(-11, -88), Vector2(0, -66), Vector2(11, -88)]), INK, 2.4, true)
 			draw_line(Vector2(0, -66), Vector2(0, -36), INK, 2.0, true)
 			for button_y in [-58, -47]:
 				draw_circle(Vector2(4, button_y), 1.8, INK, true, -1, true)
 			draw_line(Vector2(-14, -64), Vector2(-14, -57), Color("#3f7ee8"), 2.6, true)
 			draw_line(Vector2(-10, -63), Vector2(-10, -57), Color("#e2483d"), 2.6, true)
-			_patch([Vector2(-17, -59), Vector2(-6, -59), Vector2(-6, -50), Vector2(-16, -50)], body.darkened(0.06))
+			_patch([Vector2(-17, -59), Vector2(-6, -59), Vector2(-6, -50), Vector2(-16, -50)], body.darkened(0.06), 2)
 		"nova_spark":
 			_patch(
 				[
@@ -234,7 +284,8 @@ func _draw_costume_body(id: String, body: Color, trim: Color) -> void:
 					Vector2(10, -72),
 					Vector2(2, -72)
 				],
-				trim
+				trim,
+				0
 			)
 		"rico_skater":
 			_patch(
@@ -244,7 +295,7 @@ func _draw_costume_body(id: String, body: Color, trim: Color) -> void:
 			draw_line(Vector2(-5, -77), Vector2(-7, -64), CREAM, 2, true)
 			draw_line(Vector2(1, -78), Vector2(3, -68), CREAM, 2, true)
 			_patch(
-				[Vector2(-9, -53), Vector2(7, -53), Vector2(13, -43), Vector2(-14, -43)], body.darkened(0.18)
+				[Vector2(-9, -53), Vector2(7, -53), Vector2(13, -43), Vector2(-14, -43)], body.darkened(0.18), 1
 			)
 		"captain_barnaby":
 			for y in [-70, -59, -48]:

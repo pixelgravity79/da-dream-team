@@ -73,6 +73,11 @@ func _ready() -> void:
 		_setup_online()
 	apply_map_theme(map_theme)
 	turn_manager.set_ai_difficulty(ai_difficulty)
+	var slow_motion := FinisherSlowMotion.new()
+	slow_motion.name = "FinisherSlowMotion"
+	slow_motion.turn_manager = turn_manager
+	slow_motion.camera = get_node_or_null("Camera2D") as FollowCamera
+	add_child(slow_motion)
 	_player_one_facing = player_one.facing_right
 	_player_two_facing = player_two.facing_right
 	_prepare_fighter(player_one, player_one_roster_index, _player_one_facing, player_one_is_ai)
