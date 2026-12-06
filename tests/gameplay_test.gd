@@ -593,6 +593,18 @@ func _check_hud_and_aim() -> void:
 	_check(slow != null and not slow.is_active() and is_equal_approx(Engine.time_scale, 1.0), "the game runs at full speed until a finishing blow")
 	_check(FinisherSlowMotion.zone_at(target_fighter, target_fighter.head_hitbox.global_position, 10.0) == "head", "the slow-motion look-ahead knows a throw at the head hits the head")
 	_check(FinisherSlowMotion.zone_at(target_fighter, target_fighter.global_position + Vector2(0, -400), 10.0) == "", "and that a throw far overhead misses")
+	# Hitboxes trace the picture (PlayerTwo faces left, so its arm points left).
+	var base := target_fighter.global_position
+	_check(target_fighter.zone_at(base + Vector2(0, -144), 4.0) == "head", "the top of the photo head counts as a headshot")
+	_check(target_fighter.zone_at(base + Vector2(25, -112), 4.0) == "head", "so does the side of the face")
+	_check(target_fighter.zone_at(base + Vector2(21, -60), 4.0) == "torso", "the side of the body is the body")
+	_check(target_fighter.zone_at(base + Vector2(22, -2), 4.0) == "limb", "a shoe is a limb")
+	var hand_local := Vector2(6, -78) + Vector2(23, 2).rotated(target_fighter.visuals.arm_angle)
+	var hand := base + Vector2(-hand_local.x, hand_local.y)
+	var mirrored_hand := base + hand_local
+	_check(target_fighter.zone_at(hand, 4.0) == "limb" and target_fighter.zone_at(mirrored_hand + (mirrored_hand - base).normalized() * 6.0, 4.0) != "limb", "the outstretched hand is a limb hit, on the side the arm points to")
+	_check(target_fighter.zone_at(base + Vector2(0, -80), 4.0) == "head", "where the head overlaps the body, the head (drawn in front) wins")
+	_check(target_fighter.zone_at(base + Vector2(40, -60), 4.0) == "", "a throw just past the body misses")
 	var result := _arena.find_child("ResultLayer", true, false) as Control
 	_check(result != null and not result.visible, "the match-over overlay starts hidden")
 	_check(result.mouse_filter == Control.MOUSE_FILTER_STOP, "the match-over overlay can receive clicks once it is shown")

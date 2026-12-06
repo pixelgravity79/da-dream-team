@@ -324,6 +324,14 @@ func _classify(results: Array[Dictionary], contact: Vector2) -> ProjectileHit:
 				best_area = area
 		elif terrain == null:
 			terrain = collider
+	if best_area != null:
+		# Which part did it really touch? The outline the ball meets, not the nearest centre.
+		var fighter := DamageCalculator.find_fighter(best_area)
+		if fighter != null:
+			var zone := fighter.zone_at(contact, hit_radius + 1.5)
+			for box: Area2D in fighter.get_hitboxes():
+				if zone != "" and DamageCalculator.get_zone_from_collider(box) == zone:
+					best_area = box
 	if best_area == null and terrain == null:
 		return null
 	var hit := ProjectileHit.new()

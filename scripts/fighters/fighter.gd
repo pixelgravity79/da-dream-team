@@ -119,6 +119,7 @@ var _celebrate_time := 0.0
 
 func _ready() -> void:
 	add_to_group(GROUP)
+	_build_hitboxes()
 	spawn_x = position.x
 	home_position = position
 	_ignore_ui_pointer()
@@ -179,8 +180,11 @@ func grant_head_start(fraction: float) -> void:
 
 
 func set_facing(right: bool) -> void:
+	var turned := right != facing_right
 	facing_right = right
 	visuals.scale.x = 1.0 if right else -1.0
+	if turned:
+		_build_hitboxes()
 	launch_point.position.x = absf(launch_point.position.x) * (1.0 if right else -1.0)
 
 func face_toward(point: Vector2) -> void:
@@ -582,8 +586,105 @@ func get_weapon() -> WeaponData:
 func get_launch_global_position() -> Vector2:
 	return launch_point.global_position
 
+## Each hitbox's outline in its own space (see _build_hitboxes).
+var _hitbox_points: Dictionary = {}
+## The arm's own hitbox (a limb), following the arm's angle; and the angle it was built at.
+var arm_hitbox: Area2D
+var _arm_hitbox_angle := INF
+
+
+## Replaces the hitboxes' shapes with outlines traced from the art (FighterArt), mirrored
+## when facing left, so a throw counts exactly where it touches the picture.
+func _build_hitboxes() -> void:
+	var outlines := {head_hitbox: FighterArt.head_outline(), torso_hitbox: FighterArt.body_outline(), limb_hitbox: FighterArt.legs_outline()}
+	var mirror := 1.0 if facing_right else -1.0
+	for box: Area2D in outlines:
+		var local := PackedVector2Array()
+		for p: Vector2 in outlines[box]:
+			local.append(Vector2(p.x * mirror, p.y) - box.position)
+		if mirror < 0.0:
+			local.reverse()
+		_hitbox_points[box] = local
+		var polygon := box.get_node_or_null("Outline") as CollisionPolygon2D
+		if polygon == null:
+			for child in box.get_children():
+				if child is CollisionShape2D:
+					child.free()
+			polygon = CollisionPolygon2D.new()
+			polygon.name = "Outline"
+			box.add_child(polygon)
+		polygon.polygon = local
+	_arm_hitbox_angle = INF
+	_update_arm_hitbox()
+
+
+## Rebuilds the arm's hitbox when the arm has moved.
+func _update_arm_hitbox() -> void:
+	if arm_hitbox == null:
+		arm_hitbox = Area2D.new()
+		arm_hitbox.name = "ArmHitbox"
+		arm_hitbox.collision_layer = limb_hitbox.collision_layer
+		arm_hitbox.collision_mask = limb_hitbox.collision_mask
+		arm_hitbox.monitoring = limb_hitbox.monitoring
+		arm_hitbox.set_meta(DamageCalculator.HIT_ZONE_META, DamageCalculator.ZONE_LIMB)
+		var polygon := CollisionPolygon2D.new()
+		polygon.name = "Outline"
+		arm_hitbox.add_child(polygon)
+		add_child(arm_hitbox)
+	var angle := visuals.arm_angle
+	if absf(angle - _arm_hitbox_angle) < 0.04:
+		return
+	_arm_hitbox_angle = angle
+	var mirror := 1.0 if facing_right else -1.0
+	var local := PackedVector2Array()
+	for p: Vector2 in FighterArt.arm_outline(angle):
+		local.append(Vector2(p.x * mirror, p.y))
+	if mirror < 0.0:
+		local.reverse()
+	_hitbox_points[arm_hitbox] = local
+	(arm_hitbox.get_node("Outline") as CollisionPolygon2D).polygon = local
+
+
+## A hitbox's outline in global space.
+func get_hitbox_outline(box: Area2D) -> PackedVector2Array:
+	var points := PackedVector2Array()
+	for p: Vector2 in _hitbox_points.get(box, PackedVector2Array()):
+		points.append(box.global_transform * p)
+	return points
+
+
+## The zone ("head", "torso", "limb", or "" for none) a ball of `radius` centred at
+## `point` touches: the outline it is closest to (or inside). Where outlines overlap the
+## front-most drawing wins: head, then body, then legs.
+func zone_at(point: Vector2, radius: float) -> String:
+	var best := ""
+	var best_distance := INF
+	for box: Area2D in get_hitboxes():
+		var distance := distance_to_outline(point, get_hitbox_outline(box))
+		if distance <= radius + 0.5 and distance < best_distance - 0.75:
+			best = DamageCalculator.get_zone_from_collider(box)
+			best_distance = distance
+	return best
+
+
+## 0 inside `outline`, else the distance to its nearest edge.
+static func distance_to_outline(point: Vector2, outline: PackedVector2Array) -> float:
+	if outline.size() < 3:
+		return INF
+	if Geometry2D.is_point_in_polygon(point, outline):
+		return 0.0
+	var best := INF
+	for i in outline.size():
+		var a := outline[i]
+		var b := outline[(i + 1) % outline.size()]
+		best = minf(best, point.distance_to(Geometry2D.get_closest_point_to_segment(point, a, b)))
+	return best
+
+
 func get_hitboxes() -> Array[Area2D]:
 	var boxes: Array[Area2D] = [head_hitbox, torso_hitbox, limb_hitbox]
+	if arm_hitbox != null:
+		boxes.append(arm_hitbox)
 	return boxes
 
 func get_hitbox_rids() -> Array[RID]:
@@ -645,5 +746,6 @@ func _process(delta: float) -> void:
 	var recoil := sin(PI * _recoil_time / 0.24)
 	var release := sin(PI * _throw_time / 0.34)
 	visuals.arm_angle = _aim_pose + release * 0.85
+	_update_arm_hitbox()
 	visuals.rotation = facing * (release * 0.06 - recoil * 0.16)
 	visuals.position = Vector2(facing * (release * 3.0 - recoil * 5.0), -absf(sin(_idle_phase)) * 2.0)
