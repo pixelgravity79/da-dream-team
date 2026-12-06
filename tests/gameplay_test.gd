@@ -483,13 +483,13 @@ func _knockback_step() -> bool:
 			var camera := _kb_arena.get_node("Camera2D") as FollowCamera
 			_check(two.is_celebrating() and not one.is_celebrating(), "the winner celebrates; the loser stays down")
 			_check(camera.get_spotlight() == two, "the camera closes in on the winner")
-			_check(overlay != null and overlay.visible and not overlay.is_card_shown(), "K.O.! plays first, before the victory card")
+			_check(overlay != null and overlay.visible and not overlay.is_card_shown(), "KO! plays first, before the victory card")
 			_check(overlay != null and overlay.title_label.text == "%s WINS!" % two.character_data.display_name.to_upper(), "the victory card names the winner")
 		6:
 			var overlay := _kb_arena.find_child("ResultLayer", true, false) as VictoryOverlay
 			if not overlay.is_card_shown():
 				return false
-			_check(true, "the victory card follows the K.O.")
+			_check(true, "the victory card follows the KO")
 			_kb_arena.call("rematch")
 		7:
 			var home := true

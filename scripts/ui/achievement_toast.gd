@@ -7,6 +7,9 @@ const INK := Color(0.08, 0.1, 0.16, 1)
 const GOLD := Color(1.0, 0.82, 0.2)
 const SHOW_TIME := 2.8
 
+## Where it rests (px from the top). The tracker raises it into the top cinema bar at the
+## end of a match so it never covers the KO! or the victory card.
+var rest_y := 108.0
 var _entry: Dictionary
 var _time := 0.0
 var _sfx: UiSfx
@@ -29,7 +32,7 @@ func _process(delta: float) -> void:
 	var drop := minf(_time / 0.3, 1.0)
 	var lift := clampf((_time - SHOW_TIME) / 0.3, 0.0, 1.0)
 	var show := (1.0 - pow(1.0 - drop, 3.0)) - lift * lift
-	position = Vector2((get_viewport_rect().size.x - size.x) * 0.5, lerpf(-size.y - 10.0, 108.0, show))
+	position = Vector2((get_viewport_rect().size.x - size.x) * 0.5, lerpf(-size.y - 10.0, rest_y, show))
 	queue_redraw()
 	if _time > SHOW_TIME + 0.35:
 		queue_free()

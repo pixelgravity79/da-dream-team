@@ -2,14 +2,14 @@ class_name VictoryOverlay
 extends Control
 ## The end of a duel, in two beats.
 ##
-## 1. K.O.: black cinema bars slide in, the screen flashes and "K.O.!" slams down while
+## 1. KO: black cinema bars slide in, the screen flashes and "KO!" slams down while
 ##    the camera closes in on the winner, who starts celebrating.
 ## 2. Victory card (from CARD_AT seconds): the screen dims behind turning rays in the
 ##    winner's colour, confetti rains, and a card pops up with the winner cheering on a
 ##    pedestal, "<NAME> WINS!", how much health they kept (or FLAWLESS VICTORY) and the
 ##    Rematch / Change Fighters buttons.
 ##
-## A draw (both down at once) reads "DOUBLE K.O.!" and "DRAW!".
+## A draw (both down at once) reads "DOUBLE KO!" and "DRAW!".
 
 signal rematch_pressed
 signal change_pressed
@@ -149,13 +149,13 @@ func _draw() -> void:
 	var flash := 1.0 - smoothstep(0.0, 0.25, _time)
 	if flash > 0.0:
 		draw_rect(Rect2(Vector2.ZERO, view), Color(1, 1, 1, 0.65 * flash))
-	# K.O.! slam: drops from huge, shakes, then fades as the card comes.
+	# KO! slam: drops from huge, shakes, then fades as the card comes.
 	var ko_alpha := 1.0 - smoothstep(CARD_AT - 0.3, CARD_AT, _time)
 	if ko_alpha > 0.0:
 		var land := clampf(_time / 0.2, 0.0, 1.0)
 		var grow := lerpf(3.2, 1.0, land * land)
 		var shake := Vector2(sin(_time * 70.0), cos(_time * 63.0)) * 7.0 * (1.0 - smoothstep(0.2, 0.55, _time)) if land >= 1.0 else Vector2.ZERO
-		var text := "K.O.!" if _winner_data != null else "DOUBLE K.O.!"
+		var text := "KO!" if _winner_data != null else "DOUBLE KO!"
 		var font_size := int(view.y * (0.2 if _winner_data != null else 0.13) * grow)
 		_draw_big_text(text, Vector2(center.x, view.y * 0.27) + shake, font_size, Color(1.0, 0.3, 0.22, ko_alpha), ko_alpha)
 

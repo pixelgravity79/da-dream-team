@@ -19,6 +19,8 @@ var _shot_hit := false
 ## Real seconds played this match, saved when it ends.
 var _seconds := 0.0
 var _match_running := false
+## The match is over: new toasts rest higher, clear of the KO! and the victory card.
+var _match_over := false
 var _queue: Array[Dictionary] = []
 var _toast: AchievementToast
 var _layer: CanvasLayer
@@ -60,6 +62,7 @@ func _on_match_started(_roster: Array) -> void:
 	_special_this_shot = false
 	_shot_hit = false
 	_seconds = 0.0
+	_match_over = false
 	_match_running = _any_local_human()
 	if _match_running:
 		_progress("globetrotter", str(map_theme))
@@ -104,6 +107,7 @@ func _on_fighter_fell(fighter: Fighter) -> void:
 
 
 func _on_match_over(winner: Fighter) -> void:
+	_match_over = true
 	_record_match(winner)
 	if not is_local_human(winner):
 		return
@@ -182,6 +186,7 @@ func _show_next() -> void:
 	if is_instance_valid(_toast) or _queue.is_empty():
 		return
 	_toast = AchievementToast.new()
+	_toast.rest_y = 8.0 if _match_over else 108.0
 	_layer.add_child(_toast)
 	_toast.play(_queue.pop_front())
 	_toast.tree_exited.connect(func() -> void:
