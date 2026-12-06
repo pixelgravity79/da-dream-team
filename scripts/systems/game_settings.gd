@@ -46,7 +46,7 @@ static func set_ai_difficulty(difficulty: int) -> void:
 
 
 ## Re-reads the file (tests use this to check what was saved).
-static func reload() -> void:
+static func reread() -> void:
 	_loaded = false
 	_ensure_loaded()
 

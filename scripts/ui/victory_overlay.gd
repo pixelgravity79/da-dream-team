@@ -49,6 +49,10 @@ func _ready() -> void:
 
 ## Starts the sequence. `winner` null is a draw.
 func show_result(winner: Fighter) -> void:
+	if not is_node_ready():
+		# Not built yet (the HUD attaches this layer a frame late): show it once it is.
+		ready.connect(show_result.bind(winner if is_instance_valid(winner) else null), CONNECT_ONE_SHOT)
+		return
 	_time = 0.0
 	_card_shown = false
 	_card.visible = false

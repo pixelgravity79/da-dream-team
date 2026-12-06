@@ -38,6 +38,10 @@ var _local_slot := -1
 var _two_devices_button: Button
 var _blood_button: Button
 var _map_button: Button
+var _random_card: RandomCard
+var _trophy_button: Button
+## A random pick is shuffling through the fighters (other picks wait for it).
+var _shuffling := false
 var _bots_button: Button
 
 
@@ -98,6 +102,48 @@ func _on_picked() -> void:
 	_play(UiSfx.Cue.PICK)
 	if _vs != null:
 		_vs.kick()
+
+
+func _on_card_chosen(index: int) -> void:
+	if not _shuffling:
+		assign_roster_index(index)
+
+
+## A random fighter for whoever is picking (online: your own slot), never the one the
+## other player has. `animate` shuffles the showcase through the roster first.
+func pick_random(animate: bool = true) -> void:
+	if _shuffling or _characters.size() < 2:
+		return
+	var slot := _local_slot if _online else _active_slot
+	var other := player_two_index if slot == 0 else player_one_index
+	var current := player_one_index if slot == 0 else player_two_index
+	var choices: Array[int] = []
+	for index in _characters.size():
+		if index != other and index != current:
+			choices.append(index)
+	if choices.is_empty():
+		for index in _characters.size():
+			if index != other:
+				choices.append(index)
+	var final: int = choices[randi() % choices.size()]
+	if not animate:
+		assign_roster_index(final)
+		return
+	_shuffling = true
+	var showcase := _showcases[slot]
+	var tween := create_tween()
+	var steps := 9
+	for step in steps:
+		var shown: int = (final + step + 1) % _characters.size() if step < steps - 1 else final
+		tween.tween_callback(func() -> void:
+			showcase.show_character(_characters[shown], false)
+			_play(UiSfx.Cue.HOVER))
+		tween.tween_interval(0.05 + 0.012 * step * step / 2.0)
+	tween.tween_callback(func() -> void:
+		_shuffling = false
+		if not _online:
+			_active_slot = slot
+		assign_roster_index(final))
 
 
 func set_active_slot(slot: int) -> void:
@@ -349,9 +395,16 @@ func _build() -> void:
 		row.add_child(card)
 		card.set_compact(_compact)
 		card.setup(index, _characters[index])
-		card.chosen.connect(assign_roster_index)
+		card.chosen.connect(_on_card_chosen)
 		card.hovered.connect(_on_card_hovered)
 		_cards.append(card)
+	_random_card = RandomCard.new()
+	_random_card.compact = _compact
+	_random_card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_random_card.size_flags_stretch_ratio = 0.55
+	_random_card.custom_minimum_size = Vector2(84, 112) if _compact else Vector2(110, 150)
+	_random_card.pressed.connect(pick_random)
+	row.add_child(_random_card)
 
 	_fight_button = Button.new()
 	_fight_button.text = "FIGHT!"
@@ -402,6 +455,28 @@ func _build_settings_corner() -> void:
 	_blood_button.pressed.connect(toggle_blood)
 	add_child(_blood_button)
 	_refresh_blood_button()
+	# Next to it: the trophy button for the achievements list.
+	_trophy_button = Button.new()
+	_trophy_button.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	_trophy_button.offset_left = 168.0
+	_trophy_button.offset_right = 232.0
+	_trophy_button.offset_top = 6.0
+	_trophy_button.offset_bottom = 46.0
+	CartoonStyle.style_button(_trophy_button, Color(0.13, 0.15, 0.24), INK, Color.WHITE, 12, 12)
+	_trophy_button.pressed.connect(show_achievements)
+	_trophy_button.draw.connect(func() -> void:
+		AchievementToast.draw_trophy(_trophy_button, Vector2(22, 21), 24.0, true)
+		var font := _trophy_button.get_theme_default_font()
+		_trophy_button.draw_string(font, Vector2(38, 27), str(Achievements.unlocked_count()), HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color.WHITE))
+	add_child(_trophy_button)
+
+
+## Opens the achievements list over the screen.
+func show_achievements() -> AchievementsPanel:
+	_play(UiSfx.Cue.SWITCH)
+	var panel := AchievementsPanel.new(_compact)
+	add_child(panel)
+	return panel
 
 
 func toggle_blood() -> void:
