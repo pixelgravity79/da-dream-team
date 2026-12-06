@@ -330,6 +330,20 @@ func _draw_costume_body(id: String, body: Color, trim: Color) -> void:
 			_patch(
 				[Vector2(-9, -53), Vector2(7, -53), Vector2(13, -43), Vector2(-14, -43)], body.darkened(0.18), 1
 			)
+		"hat_expert":
+			# A dark zip hoodie: the hood bunched at the neck, drawstrings, a zip and a
+			# front pocket.
+			_patch(
+				[Vector2(-20, -91), Vector2(-6, -88), Vector2(10, -91), Vector2(6, -79), Vector2(-9, -77)],
+				body.lightened(0.12),
+				2
+			)
+			draw_line(Vector2(-4, -80), Vector2(-5, -66), CREAM, 2, true)
+			draw_line(Vector2(2, -80), Vector2(3, -67), CREAM, 2, true)
+			draw_line(Vector2(-1, -78), Vector2(-1, -35), Color(0.75, 0.78, 0.84), 1.6, true)
+			_patch(
+				[Vector2(-12, -54), Vector2(10, -54), Vector2(14, -42), Vector2(-15, -42)], body.lightened(0.08), 1
+			)
 		"captain_barnaby":
 			for y in [-70, -59, -48]:
 				draw_circle(Vector2(-6, y), 2.6, trim, true, -1, true)

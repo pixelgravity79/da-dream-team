@@ -50,8 +50,13 @@ func _ready() -> void:
 	player_two_index = clampi(MatchSetup.player_two_index, 0, MatchSetup.ROSTER.size() - 1)
 	player_one_is_ai = MatchSetup.player_one_is_ai
 	player_two_is_ai = MatchSetup.player_two_is_ai
+	# A fighter locked on this device (e.g. after a reset) falls back to the starters.
+	if not MatchSetup.is_unlocked(player_one_index):
+		player_one_index = 0
+	if not MatchSetup.is_unlocked(player_two_index):
+		player_two_index = 1
 	if player_one_index == player_two_index:
-		player_two_index = (player_one_index + 1) % MatchSetup.ROSTER.size()
+		player_two_index = (player_one_index + 1) % MatchSetup.STARTERS
 	_compact = DeviceProfile.compact_ui()
 	_online = MatchSetup.online and Net.session().is_connected_to_peer()
 	MatchSetup.online = _online
@@ -72,7 +77,7 @@ func _ready() -> void:
 
 
 func assign_roster_index(index: int) -> void:
-	if index < 0 or index >= _characters.size():
+	if index < 0 or index >= _characters.size() or not MatchSetup.is_unlocked(index):
 		return
 	if _online:
 		# Your own slot only, and not the fighter the other player already has.
@@ -105,8 +110,14 @@ func _on_picked() -> void:
 
 
 func _on_card_chosen(index: int) -> void:
-	if not _shuffling:
-		assign_roster_index(index)
+	if _shuffling:
+		return
+	if not MatchSetup.is_unlocked(index):
+		_play(UiSfx.Cue.SWITCH)
+		NoticeOverlay.show_notice(self, "%s is locked.\nEarn all %d achievements to unlock him (you have %d)." % [
+			_characters[index].display_name, Achievements.LIST.size(), Achievements.unlocked_count()], "OK")
+		return
+	assign_roster_index(index)
 
 
 ## A random fighter for whoever is picking (online: your own slot), never the one the
@@ -119,12 +130,14 @@ func pick_random(animate: bool = true) -> void:
 	var current := player_one_index if slot == 0 else player_two_index
 	var choices: Array[int] = []
 	for index in _characters.size():
-		if index != other and index != current:
+		if index != other and index != current and MatchSetup.is_unlocked(index):
 			choices.append(index)
 	if choices.is_empty():
 		for index in _characters.size():
-			if index != other:
+			if index != other and MatchSetup.is_unlocked(index):
 				choices.append(index)
+	if choices.is_empty():
+		return
 	var final: int = choices[randi() % choices.size()]
 	if not animate:
 		assign_roster_index(final)
@@ -212,7 +225,7 @@ func _refresh_options() -> void:
 
 func commit_selection() -> void:
 	if player_one_index == player_two_index:
-		player_two_index = (player_one_index + 1) % MatchSetup.ROSTER.size()
+		player_two_index = (player_one_index + 1) % MatchSetup.STARTERS
 	MatchSetup.player_one_index = player_one_index
 	MatchSetup.player_two_index = player_two_index
 	MatchSetup.player_one_is_ai = player_one_is_ai
@@ -395,6 +408,7 @@ func _build() -> void:
 		row.add_child(card)
 		card.set_compact(_compact)
 		card.setup(index, _characters[index])
+		card.set_unlocked(MatchSetup.is_unlocked(index))
 		card.chosen.connect(_on_card_chosen)
 		card.hovered.connect(_on_card_hovered)
 		_cards.append(card)

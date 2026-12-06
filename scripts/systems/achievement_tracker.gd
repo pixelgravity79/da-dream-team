@@ -113,7 +113,7 @@ func _on_match_over(winner: Fighter) -> void:
 		return
 	_unlock("first_win")
 	_progress("veteran", "win %d" % Achievements.progress("veteran"))
-	if winner.character_data != null:
+	if winner.character_data != null and MatchSetup.ROSTER.find(winner.character_data.resource_path) in range(MatchSetup.STARTERS):
 		_progress("all_fighters", winner.character_data.fighter_id)
 	if winner.current_hp >= winner.max_hp:
 		_unlock("flawless")
@@ -179,6 +179,9 @@ func _announce(id: String) -> void:
 	var entry := Achievements.find(id)
 	unlocked.emit(entry)
 	_queue.append(entry)
+	if Achievements.all_unlocked():
+		# That was the last one: Hat Expert joins the roster.
+		_queue.append({"header": "NEW FIGHTER UNLOCKED", "name": "Hat Expert"})
 	_show_next()
 
 

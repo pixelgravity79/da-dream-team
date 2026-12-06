@@ -2,8 +2,8 @@ extends Node2D
 ## Duel arena. Roster indexes come from the exports (used by tests and the
 ## standalone scene) unless the character select screen staged a MatchSetup.
 
-@export_range(0, 3) var player_one_roster_index: int = 0
-@export_range(0, 3) var player_two_roster_index: int = 1
+@export_range(0, 4) var player_one_roster_index: int = 0
+@export_range(0, 4) var player_two_roster_index: int = 1
 @export var player_one_is_ai: bool = false
 @export var player_two_is_ai: bool = true
 ## Cliff terrain (TerrainGenerator). -1 rolls a new layout every match and rematch;

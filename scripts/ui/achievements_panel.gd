@@ -139,9 +139,10 @@ func _build_stats() -> void:
 	var fighters := HBoxContainer.new()
 	fighters.add_theme_constant_override("separation", 8)
 	_body.add_child(fighters)
-	for roster_path in MatchSetup.ROSTER:
-		var data := load(roster_path) as CharacterData
-		if data != null:
+	for index in MatchSetup.ROSTER.size():
+		var data := MatchSetup.load_character(index)
+		# Locked fighters stay a surprise.
+		if data != null and MatchSetup.is_unlocked(index):
 			fighters.add_child(_fighter_tile(data))
 
 

@@ -59,7 +59,7 @@ func _draw() -> void:
 		draw_colored_polygon(piece, Color(1, 1, 1, 0.08))
 	draw_trophy(self, Vector2(44, rect.size.y * 0.5), 26.0, true)
 	var font := get_theme_default_font()
-	draw_string(font, Vector2(84, 30), "ACHIEVEMENT UNLOCKED", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, GOLD)
+	draw_string(font, Vector2(84, 30), str(_entry.get("header", "ACHIEVEMENT UNLOCKED")), HORIZONTAL_ALIGNMENT_LEFT, -1, 14, GOLD)
 	draw_string_outline(font, Vector2(84, 58), str(_entry.get("name", "")), HORIZONTAL_ALIGNMENT_LEFT, -1, 24, 5, INK)
 	draw_string(font, Vector2(84, 58), str(_entry.get("name", "")), HORIZONTAL_ALIGNMENT_LEFT, -1, 24, Color.WHITE)
 

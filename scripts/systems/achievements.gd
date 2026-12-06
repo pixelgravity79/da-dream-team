@@ -17,7 +17,7 @@ const LIST: Array[Dictionary] = [
 	{"id": "comeback", "name": "Comeback Kid", "text": "Win with 10% health or less."},
 	{"id": "bot_basher", "name": "Bot Basher", "text": "Beat a Hard bot."},
 	{"id": "long_distance", "name": "Long Distance", "text": "Win a match on two devices."},
-	{"id": "all_fighters", "name": "Master of All", "text": "Win with every fighter.", "goal": 4},
+	{"id": "all_fighters", "name": "Master of All", "text": "Win with all four starting fighters.", "goal": 4},
 	{"id": "globetrotter", "name": "Globetrotter", "text": "Play on every map.", "goal": 5},
 	{"id": "veteran", "name": "Veteran", "text": "Win 10 matches.", "goal": 10},
 ]
@@ -43,6 +43,11 @@ static func goal(id: String) -> int:
 static func is_unlocked(id: String) -> bool:
 	_ensure_loaded()
 	return _unlocked.has(id)
+
+
+## Every achievement earned (this unlocks Hat Expert).
+static func all_unlocked() -> bool:
+	return unlocked_count() >= LIST.size()
 
 
 static func unlocked_count() -> int:

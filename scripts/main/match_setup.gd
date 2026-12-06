@@ -11,7 +11,12 @@ const ROSTER: Array[String] = [
 	"res://resources/roster/nova_spark.tres",
 	"res://resources/roster/rico_skater.tres",
 	"res://resources/roster/captain_barnaby.tres",
+	"res://resources/roster/hat_expert.tres",
 ]
+## The fighters everyone starts with (the rest are unlocked). Master of All counts these.
+const STARTERS := 4
+## Hat Expert (roster 4) unlocks once every achievement is earned.
+const HAT_EXPERT := 4
 
 const SELECT_SCENE := "res://scenes/main/character_select.tscn"
 const ARENA_SCENE := "res://scenes/main/arena.tscn"
@@ -30,6 +35,11 @@ static var rng_seed: int = 1
 ## The map's look (a concrete MapTheme.Id; select resolves "Random") and the CPU skill.
 static var map_theme: int = 0
 static var ai_difficulty: AIProfile.Difficulty = AIProfile.Difficulty.NORMAL
+
+
+## True if this device may pick roster `index`.
+static func is_unlocked(index: int) -> bool:
+	return index < STARTERS or Achievements.all_unlocked()
 
 
 static func load_character(index: int) -> CharacterData:
