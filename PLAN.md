@@ -483,3 +483,18 @@ The return now ends in a cartoon splat (`Fighter._play_return`, `splat_scale`, `
   - Inputs use 18 px text, so iPhone does not zoom, and have proper autocomplete hints, so password managers work.
   - Submit and Back return the values (or null) to a Godot callback. The card then removes itself and refocuses the canvas.
   - Desktop keeps Godot's own text boxes.
+
+## Sign-in screen polish
+
+- **Card.** `ProfilePanel` now matches the menus:
+  - a striped navy card with a glowing gold border (like the victory card);
+  - the title on a slanted ink ribbon with a gold edge ("WHO'S PLAYING?", "NEW PLAYER", "CREATE ACCOUNT", "SIGN IN ONLINE");
+  - a round red close button.
+- **Player cards (`ProfileTile`).** They are drawn like roster cards: the player's face on a striped panel in their fighter's colour, the name on an ink ribbon, and a lift on hover.
+  - The signed-in player gets a pulsing gold border and a check badge.
+  - NEW PLAYER is a dashed gold outline with a big plus.
+- **Groups.** Backup and Online account sit in tinted boxes with heading tabs (`_section`).
+- **Buttons and fields.** Buttons are chunky and press into a thick ink edge, like the lobby keypad. Text boxes have a thick ink bottom edge that turns gold while typing.
+- **Face picker.** Round fighter photos (`FaceButton`), gold with a check when chosen.
+- **Phone card.** The `NativeForm` card has the same look: stripes, a glowing gold border, a slanted ribbon title, and chunky buttons that press down.
+- **Fix.** Reopening the panel right after one closes no longer finds the closing one.

@@ -559,7 +559,7 @@ func show_profiles() -> ProfilePanel:
 	if not Profiles.enabled:
 		return null
 	for child in get_children():
-		if child is ProfilePanel:
+		if child is ProfilePanel and not child.is_queued_for_deletion():
 			return child as ProfilePanel
 	_play(UiSfx.Cue.SWITCH)
 	var panel := ProfilePanel.new(_compact)

@@ -46,7 +46,9 @@ const JS := """
 	if (!document.getElementById('bm-form-style')) {
 		var style = document.createElement('style');
 		style.id = 'bm-form-style';
-		style.textContent = '#bm-form input::placeholder { color: #5f6878; opacity: 1; }';
+		style.textContent = '#bm-form input::placeholder { color: #5f6878; opacity: 1; }' +
+			'#bm-form button { transition: transform .05s; }' +
+			'#bm-form button:active { transform: translateY(4px); border-bottom-width: 3px !important; }';
 		document.head.appendChild(style);
 	}
 	var wrap = document.createElement('div');
@@ -55,16 +57,22 @@ const JS := """
 		'display:flex;justify-content:center;align-items:flex-start;padding:max(10px, env(safe-area-inset-top)) 12px 12px;' +
 		'font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;-webkit-user-select:text;user-select:text;';
 	var card = document.createElement('form');
-	card.style.cssText = 'width:min(560px,100%);background:#212638;border:4px solid #ffd133;border-radius:18px;' +
-		'padding:14px 16px;box-sizing:border-box;color:#fff;box-shadow:0 8px 24px rgba(0,0,0,.45);';
+	// Like the game's cards: striped navy, a glowing gold border.
+	card.style.cssText = 'width:min(580px,100%);border:5px solid #ffd133;border-radius:22px;' +
+		'background:repeating-linear-gradient(115deg, rgba(255,255,255,0.035) 0 20px, rgba(255,255,255,0) 20px 54px), #1f2438;' +
+		'padding:12px 16px 16px;box-sizing:border-box;color:#fff;text-align:center;' +
+		'box-shadow:0 0 18px rgba(255,209,51,0.4), 0 10px 26px rgba(0,0,0,.5);';
+	// The title on a slanted ink ribbon, like "VICTORY!".
 	var title = document.createElement('div');
 	title.textContent = spec.title;
-	title.style.cssText = 'font-size:20px;font-weight:800;color:#bf9aff;margin-bottom:4px;letter-spacing:.5px;';
+	title.style.cssText = 'display:inline-block;transform:skewX(-12deg);background:#141a26;border:3px solid #ffd133;' +
+		'border-radius:10px;padding:3px 26px;margin:0 auto 8px;font-size:22px;font-weight:900;color:#ffd133;' +
+		'letter-spacing:.5px;text-shadow:0 2px 0 #141a26;';
 	card.appendChild(title);
 	if (spec.note) {
 		var note = document.createElement('div');
 		note.textContent = spec.note;
-		note.style.cssText = 'font-size:14px;color:#cdd3e6;margin-bottom:8px;';
+		note.style.cssText = 'font-size:14px;font-weight:600;color:#d1d6e8;margin-bottom:6px;';
 		card.appendChild(note);
 	}
 	var inputs = [];
@@ -80,21 +88,22 @@ const JS := """
 		input.autocomplete = f.type === 'password' ? (f.id === 'password' && spec.submit !== 'SIGN IN' ? 'new-password' : 'current-password') : (f.id === 'username' ? 'username' : 'off');
 		input.dataset.id = f.id;
 		// 16px or more, or iPhone zooms the page in.
-		input.style.cssText = 'display:block;width:100%;box-sizing:border-box;font-size:18px;padding:10px 12px;margin:6px 0;' +
-			'border:3px solid #141a26;border-radius:12px;background:#fff;color:#141a26;outline:none;';
+		input.style.cssText = 'display:block;width:100%;box-sizing:border-box;font-size:18px;font-weight:600;padding:10px 14px;margin:7px 0;' +
+			'border:3px solid #141a26;border-bottom-width:6px;border-radius:12px;background:#fff;color:#141a26;outline:none;';
 		input.onfocus = function () { input.style.borderColor = '#ffd133'; };
 		input.onblur = function () { input.style.borderColor = '#141a26'; };
 		card.appendChild(input);
 		inputs.push(input);
 	});
 	var row = document.createElement('div');
-	row.style.cssText = 'display:flex;gap:10px;justify-content:center;margin-top:10px;';
+	row.style.cssText = 'display:flex;gap:12px;justify-content:center;margin-top:12px;';
 	function button(text, bg, fg, kind) {
 		var b = document.createElement('button');
 		b.type = kind;
 		b.textContent = text;
-		b.style.cssText = 'font-size:17px;font-weight:700;padding:10px 18px;border-radius:12px;border:3px solid #141a26;' +
-			'background:' + bg + ';color:' + fg + ';min-width:130px;';
+		// Chunky buttons that press down into a thick ink edge, like the lobby keypad.
+		b.style.cssText = 'font-size:17px;font-weight:800;padding:10px 20px;border-radius:14px;border:3px solid #141a26;' +
+			'border-bottom-width:7px;background:' + bg + ';color:' + fg + ';min-width:130px;';
 		return b;
 	}
 	var back = button('< BACK', '#e8eaf0', '#141a26', 'button');
