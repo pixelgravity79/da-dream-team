@@ -3,8 +3,9 @@ extends Node
 ##
 ## Everyone: a whoosh when a weapon is thrown, a punchy thump for body hits (each hit,
 ## headshot and landing has a low sub-thump and a little saturation for weight), a hollow
-## "bonk" for headshots, a dull thud for the ground (and bodies landing), a fanfare when a
-## match ends, and a slide whistle for falling off a cliff.
+## "bonk" for headshots, a dull thud for the ground (and bodies landing), a boom-and-crash
+## knockout sting and a full victory fanfare (VictoryMusic) when a match ends, and a
+## slide whistle for falling off a cliff.
 ##
 ## Each weapon has its own voice:
 ##   Scientist (clone)        rocket burst for the dash, a springy "boing" when it hits
@@ -40,9 +41,6 @@ const AMBIENCE_LOOP := 4.0
 const AMBIENCE_DB := -21.0
 ## Sounds play this much slower at the slowest moment of the slow-motion finisher.
 const SLOW_SOUND := 0.6
-## Fanfare notes (Hz) and when each starts (fraction of the cue).
-const WIN_NOTES := [523.25, 659.25, 783.99, 1046.5]
-const WIN_STARTS := [0.0, 0.14, 0.28, 0.42]
 ## Icy bell partials (Hz): inharmonic, so they ring like glass rather than a note.
 const ICE_PARTIALS := [2093.0, 2794.0, 3520.0, 4699.0, 5588.0]
 ## The wind loop: length (s), and its loudness at no wind / full wind (dB).
@@ -60,6 +58,7 @@ var _time := 0.0
 var ambience: AudioStreamPlayer
 var _ambience_theme := -1
 var _was_slow := false
+var victory_music: VictoryMusic
 
 
 func _ready() -> void:
@@ -77,6 +76,8 @@ func _ready() -> void:
 	wind_voice.volume_db = WIND_QUIET_DB
 	add_child(wind_voice)
 	wind_voice.play()
+	victory_music = VictoryMusic.new()
+	add_child(victory_music)
 	ambience = AudioStreamPlayer.new()
 	ambience.volume_db = AMBIENCE_DB
 	add_child(ambience)
@@ -243,7 +244,8 @@ func _on_match_over(_winner: Fighter) -> void:
 	# The victory card pops in a moment later (real time, not slowed).
 	get_tree().create_timer(VictoryOverlay.CARD_AT, true, false, true).timeout.connect(func() -> void:
 		if is_inside_tree():
-			_play(Cue.SPARKLE))
+			_play(Cue.SPARKLE)
+			victory_music.play())
 
 
 func _on_fell(_fighter: Fighter) -> void:
@@ -251,6 +253,8 @@ func _on_fell(_fighter: Fighter) -> void:
 
 
 func _on_match_started(roster: Array) -> void:
+	if victory_music != null and victory_music.player != null:
+		victory_music.player.stop()
 	if ambience != null:
 		_start_ambience()
 	for fighter: Fighter in roster:
@@ -317,17 +321,13 @@ static func synthesize(cue: Cue) -> AudioStreamWAV:
 				phase += TAU * (lerpf(1300.0, 260.0, pow(t, 0.8)) + 18.0 * sin(TAU * 7.0 * t * duration)) / RATE
 				sample_value = 0.5 * sin(phase) * minf(1.0, t * 30.0) * (1.0 - smoothstep(0.75, 1.0, t))
 			Cue.WIN:
-				for n in WIN_NOTES.size():
-					var start: float = WIN_STARTS[n]
-					if t < start:
-						continue
-					var since := (t - start) * duration
-					var length := 0.5 if n == WIN_NOTES.size() - 1 else 0.16
-					if since > length:
-						continue
-					var envelope := minf(1.0, since * 120.0) * (1.0 - since / length)
-					var tone := TAU * float(WIN_NOTES[n]) * since
-					sample_value += 0.45 * envelope * (sin(tone) + 0.3 * sin(tone * 3.0))
+				# The knockout sting: a deep boom with a crash (the fanfare follows with the
+				# victory card, see VictoryMusic).
+				phase += TAU * lerpf(120.0, 36.0, minf(t * 2.5, 1.0)) / RATE
+				var white := noise.randf_range(-1, 1)
+				filtered = lerpf(filtered, white, 0.3)
+				var crash := 0.5 * (white - filtered) * exp(-local * 3.5)
+				sample_value = tanh(1.6 * (1.1 * sin(phase) * exp(-local * 3.2) + crash + 0.4 * white * exp(-local * 120.0)))
 			Cue.QUACK:
 				# A nasal "quack": a buzzy tone sliding down, with a quick wobble.
 				var pitch := lerpf(560.0, 320.0, t) * (1.0 + 0.06 * sin(TAU * 30.0 * local))

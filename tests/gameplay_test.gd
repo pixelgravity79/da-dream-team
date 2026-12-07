@@ -171,6 +171,13 @@ func _test_hit_effects() -> void:
 		for k in range(0, stream.data.size() - 1, 64):
 			loudest = maxi(loudest, absi(stream.data.decode_s16(k)))
 		sounds_ok = sounds_ok and stream.data.size() > 2000 and loudest > 3000
+	var fanfare := VictoryMusic.new()
+	var fanfare_stream := fanfare.finish()
+	var fanfare_peak := 0
+	for k in range(0, fanfare_stream.data.size() - 1, 2):
+		fanfare_peak = maxi(fanfare_peak, absi(fanfare_stream.data.decode_s16(k)))
+	_check(absf(fanfare_stream.data.size() / 2.0 / VictoryMusic.RATE - VictoryMusic.LENGTH) < 0.01 and fanfare_peak > 12000 and fanfare_peak < 32700, "the victory fanfare is a full, loud, unclipped %.1f s" % VictoryMusic.LENGTH)
+	fanfare.free()
 	var hit_voices := {}
 	for type in WeaponData.SpecialType.values():
 		hit_voices[sfx.hit_cue_for(type)] = true
