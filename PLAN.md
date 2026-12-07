@@ -523,9 +523,10 @@ The return now ends in a cartoon splat (`Fighter._play_return`, `splat_scale`, `
 ## Sound sweep: immersion
 
 - **`GameAudio` (autoload, `scripts/systems/game_audio.gd`).**
-  - **Menu music:** a cheerful synthesized loop (C–G–Am–F, 124 bpm, 8 bars) with a bass, a plucked arpeggio, a bell melody and soft drums. It plays on the select and lobby screens and fades out in the arena. It is made 6000 samples per frame at start-up, so nothing stalls (about 0.35 s in total), and plays on a "Music" bus.
+  - **Menu music:** a cheerful synthesized loop (C–G–Am–F, 124 bpm, 8 bars) with a bass, a plucked arpeggio, a bell melody and soft drums. It plays on the select and lobby screens and fades out in the arena. It is made 6000 samples per frame at start-up, so nothing stalls (about 0.35 s in total).
+  - **No extra audio buses.** Adding a "Music" bus at runtime silenced all sound in the web build. Music muting is now done on the music player (`music_allowed()`), and "all off" mutes the Master bus. A test checks `AudioServer.bus_count == 1`. `tools/live_audio_probe.js` in the session scratchpad measured the web output: the old build peaked at 0.93, the broken one at 0, and the fixed one at 0.76.
   - **Button clicks:** a soft click for every button press, unless the screen played its own UiSfx cue in that frame (`UiSfx.last_frame`), so nothing doubles.
-  - **Sound setting:** `GameSettings.sound_level` (2 = all on, 1 = music off, 0 = all off) mutes the Master and Music buses. The speaker button (`GameUI.sound_button`) cycles it; it sits top-right on the select screen (left of FULL SCREEN) and in the pause menu.
+  - **Sound setting:** `GameSettings.sound_level` (2 = all on, 1 = music off, 0 = all off). The speaker button (`GameUI.sound_button`) cycles it; it sits top-right on the select screen (left of FULL SCREEN) and in the pause menu.
 - **`ArenaSfx` additions.**
   - Each map has a seamless 4 s ambience loop (`synthesize_ambience`), started on `match_started`: birds over a breeze (Sunny Peaks), a dry breeze (Desert), a snowy hush (Frozen), crickets (Night), and a rumble with crackles (Lava).
   - Throw pitch and volume follow throw speed. Hit volume and pitch follow damage.
