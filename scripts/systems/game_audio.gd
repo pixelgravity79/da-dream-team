@@ -27,6 +27,7 @@ const RIFF_B := [
 	587.33, -1, 659.25, 783.99, 987.77, -1, 880.0, 783.99,
 ]
 const MUSIC_DB := -13.0
+const MAKE_BUDGET_MS := 9
 const MENU_SCENES := [MatchSetup.SELECT_SCENE, MatchSetup.LOBBY_SCENE]
 
 var music: AudioStreamPlayer
@@ -88,7 +89,11 @@ func _process(delta: float) -> void:
 	if music == null:
 		return
 	if not _ready_to_play:
-		_make_some_music()
+		# Up to MAKE_BUDGET_MS of music-making a frame, so it starts soon on fast devices
+		# without stalling slow ones.
+		var until := Time.get_ticks_usec() + MAKE_BUDGET_MS * 1000
+		while not _ready_to_play and Time.get_ticks_usec() < until:
+			_make_some_music()
 		return
 	var scene := get_tree().current_scene
 	var in_menu := scene != null and MENU_SCENES.has(scene.scene_file_path) and music_allowed()
@@ -122,7 +127,7 @@ func _on_button_pressed() -> void:
 
 ## Makes the next slice of the loop; plays it once it is all made.
 func _make_some_music() -> void:
-	var end := mini(_made + 2500, _total)
+	var end := mini(_made + 800, _total)
 	var beat := 60.0 / BPM
 	var eighth := beat * 0.5
 	var sixteenth := beat * 0.25
