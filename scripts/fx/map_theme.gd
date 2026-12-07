@@ -81,5 +81,5 @@ static func palette(id: int) -> Dictionary:
 				"forest_back": Color("#73a99b"), "forest_front": Color("#538c82"), "tree": Color("#538c82"),
 				"rock": Color("#b98263"), "strata": Color("#9f684e"), "wall": Color("#875440"),
 				"top": Color("#4d9268"), "lip": Color("#bce481"), "mist": Color("#d3e8ee"),
-				"trees": "pine", "sky": "",
+				"trees": "pine", "sky": "birds",
 			}
