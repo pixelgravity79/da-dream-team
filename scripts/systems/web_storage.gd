@@ -68,11 +68,21 @@ static func pick_text_file(handler: Callable) -> void:
 	window.beanieMastersUploaded = _upload_callback
 	JavaScriptBridge.eval("""
 		(function () {
+			// The input must be in the page: some browsers (iPhone Safari among them) only
+			// open the picker for an attached input.
+			var old = document.getElementById('beanie-masters-upload');
+			if (old) { old.remove(); }
 			var input = document.createElement('input');
+			input.id = 'beanie-masters-upload';
 			input.type = 'file';
 			input.accept = '.json,application/json,text/plain';
+			input.style.position = 'fixed';
+			input.style.left = '-1000px';
+			input.style.opacity = '0';
+			document.body.appendChild(input);
 			input.onchange = function () {
 				var file = input.files && input.files[0];
+				input.remove();
 				if (!file) { return; }
 				var reader = new FileReader();
 				reader.onload = function () { window.beanieMastersUploaded(String(reader.result)); };
