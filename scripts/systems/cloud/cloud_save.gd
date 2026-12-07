@@ -2,10 +2,11 @@ extends Node
 ## Online accounts (autoload "Cloud"): a username and password, with the player's
 ## trophies and stats saved online so they come back on any device.
 ##
-## Built on Supabase: its auth API for accounts (the username becomes a made-up email
-## address, USERNAME@EMAIL_DOMAIN, so nobody needs a real email), and one database table,
-## `progress`, with a row per account holding the player's name, face and a backup
-## (Profiles.export_backup()). Row-level security lets each account touch only its own row.
+## Built on Supabase's auth API alone: accounts (the username becomes a made-up email
+## address, USERNAME@EMAIL_DOMAIN, so nobody needs a real email), and each account's own
+## user metadata holding the player's name, face and a backup (Profiles.export_backup()).
+## Only the signed-in account can read or change its metadata, and no database table is
+## needed, so setting up the project is just two clicks.
 ##
 ## A local player (Profiles) linked to an account keeps the account's username and a
 ## refresh token (never the password), so the game signs them in again by itself. Their
@@ -96,11 +97,7 @@ func sign_in(username: String, password: String) -> void:
 			finished.emit(false, "Wrong username or password.")
 		return
 	var session: Dictionary = reply["body"]
-	var user_id := str(session.get("user", {}).get("id", ""))
-	var online := await _request("/rest/v1/progress?user_id=eq.%s&select=*" % user_id, HTTPClient.METHOD_GET, null, str(session["access_token"]))
-	var row: Dictionary = {}
-	if online["code"] < 300 and online["body"] is Array and not (online["body"] as Array).is_empty():
-		row = online["body"][0]
+	var row := _saved_progress(session)
 	var player_name := str(row.get("name", username))
 	var id := Profiles.find_by_account(clean_username(username))
 	if id == "":
@@ -150,18 +147,28 @@ func _push_now() -> bool:
 		return false
 	var session: Dictionary = renewed["body"]
 	Profiles.set_account(Profiles.current_id(), str(player.get("account", "")), str(session.get("refresh_token", refresh)))
-	var user_id := str(session.get("user", {}).get("id", ""))
 	var access := str(session["access_token"])
 	# Two-way: merge what other devices saved first, so no device overwrites another's.
-	var online := await _request("/rest/v1/progress?user_id=eq.%s&select=*" % user_id, HTTPClient.METHOD_GET, null, access)
-	if online["code"] < 300 and online["body"] is Array and not (online["body"] as Array).is_empty():
-		var remote: Variant = (online["body"] as Array)[0].get("data", {})
-		if remote is Dictionary:
-			Profiles.merge_backup(remote)
+	var remote := _saved_progress(session)
+	if remote.get("data") is Dictionary:
+		Profiles.merge_backup(remote["data"])
 	var data: Variant = JSON.parse_string(Profiles.export_backup())
-	var body := {"user_id": user_id, "name": player.get("name", ""), "avatar": player.get("avatar", 0), "data": data}
-	var saved := await _request("/rest/v1/progress?on_conflict=user_id", HTTPClient.METHOD_POST, body, access, ["Prefer: resolution=merge-duplicates,return=minimal"])
-	return saved["code"] < 300
+	var progress := {"name": player.get("name", ""), "avatar": player.get("avatar", 0), "data": data}
+	var saved := await _request("/auth/v1/user", HTTPClient.METHOD_PUT, {"data": {"progress": progress}}, access)
+	return saved["code"] > 0 and saved["code"] < 300
+
+
+## The progress an account last saved ({name, avatar, data}), from its session's user
+## metadata ({} if none yet).
+static func _saved_progress(session: Dictionary) -> Dictionary:
+	var user: Variant = session.get("user", {})
+	if not (user is Dictionary):
+		return {}
+	var metadata: Variant = (user as Dictionary).get("user_metadata", {})
+	if not (metadata is Dictionary):
+		return {}
+	var progress: Variant = (metadata as Dictionary).get("progress", {})
+	return progress if progress is Dictionary else {}
 
 
 static func _ok_session(reply: Dictionary) -> bool:

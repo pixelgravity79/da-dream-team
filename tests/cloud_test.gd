@@ -70,7 +70,7 @@ func _run() -> void:
 	var other_rows: Dictionary = await _rows()
 	var other: Dictionary = other_rows.values()[0]
 	other["data"]["achievements"]["unlocked"]["sky_diver"] = 1.0
-	await _put_row(other)
+	await _put_row({"user_id": other_rows.keys()[0], "progress": other})
 	Achievements.unlock("power_play")
 	cloud.push_soon()
 	await create_timer(3.0).timeout

@@ -9,8 +9,8 @@ hidden until the project exists. It takes about 5 minutes.
 - A made-up sign-in address per account (`username@players.beaniemasters.example.com`):
   nobody needs a real email, and no emails are sent.
 - The password is handled by Supabase (stored scrambled); the game never saves it.
-- Each account's player name, face choice, trophies and stats.
-- Security rules let each account read and change only its own row.
+- Each account's player name, face choice, trophies and stats, kept in that account's own
+  data (Supabase only lets the signed-in account read or change it).
 
 ## Steps
 
@@ -22,38 +22,22 @@ hidden until the project exists. It takes about 5 minutes.
    - Turn **Confirm email** **off**. The sign-in addresses are made up, so confirmation
      emails could never arrive.
    - Make sure **Allow new users to sign up** is on.
-3. Open the **SQL Editor**, paste this, and click **Run**:
-
-   ```sql
-   create table public.progress (
-     user_id uuid primary key references auth.users(id) on delete cascade,
-     name text not null default '',
-     avatar int not null default 0,
-     data jsonb not null default '{}'::jsonb,
-     updated_at timestamptz not null default now()
-   );
-   alter table public.progress enable row level security;
-   create policy "read own progress" on public.progress
-     for select using (auth.uid() = user_id);
-   create policy "add own progress" on public.progress
-     for insert with check (auth.uid() = user_id);
-   create policy "update own progress" on public.progress
-     for update using (auth.uid() = user_id) with check (auth.uid() = user_id);
-   ```
-
-4. Open **Project Settings → API** and copy two things:
+3. That's all on the Supabase side. There's no table or SQL to set up: each account
+   keeps its own progress in its account data, which only that account can read or change.
+4. Open **Project Settings → API Keys** and copy two things:
    - **Project URL** (looks like `https://abcdefgh.supabase.co`)
-   - The **anon public** key (a long text starting with `eyJ`)
+   - The **publishable** key (starts with `sb_publishable_`; older projects call it the
+     **anon public** key, starting with `eyJ`)
 
-   These two are meant to be inside games and apps, and the security rules above protect
-   the data. **Never share the `service_role` key** or the database password.
+   These two are meant to be inside games and apps. **Never share the secret /
+   `service_role` key** or the database password.
 
 5. Give those two values to whoever updates the game. They go into
    `scripts/systems/cloud/cloud_config.gd`:
 
    ```gdscript
    const SUPABASE_URL := "https://abcdefgh.supabase.co"
-   const SUPABASE_ANON_KEY := "eyJ..."
+   const SUPABASE_ANON_KEY := "sb_publishable_..."
    ```
 
    After the next deploy, the "Who's playing?" screen shows **CREATE ACCOUNT** and
@@ -61,7 +45,7 @@ hidden until the project exists. It takes about 5 minutes.
 
 ## Testing without Supabase
 
-`tests/cloud_mock_server.py` is a small stand-in for the Supabase endpoints:
+`tests/cloud_mock_server.py` is a small stand-in for the Supabase auth endpoints:
 
 ```sh
 python3 tests/cloud_mock_server.py 18765 &
