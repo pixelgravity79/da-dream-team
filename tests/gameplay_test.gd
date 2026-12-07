@@ -193,10 +193,11 @@ func _test_hit_effects() -> void:
 	sky.flock_started.connect(func(size: int, _right: bool) -> void: flocks[0] += size)
 	sky.start_flock()
 	var started := sky.birds.size()
+	var announced: int = flocks[0]
 	var first_x := float(sky.birds[0]["x"])
 	for step in 30:
 		sky._update_birds(0.1)
-	_check(started >= 1 and flocks[0] == started and absf(float(sky.birds[0]["x"]) - first_x) > 0.05, "a flock flies across the sky and tells the sound it is passing")
+	_check(started >= 1 and announced == started and absf(float(sky.birds[0]["x"]) - first_x) > 0.05, "a flock flies across the sky and tells the sound it is passing")
 	for step in 600:
 		sky._update_birds(0.1)
 	_check(sky.birds.size() < 14, "flocks leave the screen and are cleared (%d birds in the air)" % sky.birds.size())
