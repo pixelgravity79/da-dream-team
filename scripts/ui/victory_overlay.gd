@@ -242,11 +242,10 @@ func _draw_confetti() -> void:
 # --- Building -----------------------------------------------------------------------
 
 func _card_box() -> StyleBoxFlat:
-	var box := CartoonStyle.panel(Color(0.99, 0.98, 0.95), INK, 24, 6)
-	box.border_color = INK
-	box.shadow_color = Color(_accent, 0.55)
-	box.shadow_size = 22
-	box.shadow_offset = Vector2.ZERO
+	# The game's navy card, glowing in the winner's colour.
+	var box := GameUI.card_style(_accent, 6)
+	box.shadow_color = Color(_accent, 0.6)
+	box.shadow_size = 24
 	return box
 
 
@@ -260,12 +259,13 @@ func _build() -> void:
 	_card.mouse_filter = Control.MOUSE_FILTER_STOP
 	_card.custom_minimum_size = Vector2(440 if _compact else 520, 0)
 	_card.add_theme_stylebox_override("panel", _card_box())
+	_card.draw.connect(GameUI.draw_stripes.bind(_card))
 	_card.visible = false
 	center.add_child(_card)
 	var margin := MarginContainer.new()
 	for side in ["margin_left", "margin_right"]:
 		margin.add_theme_constant_override(side, 18)
-	margin.add_theme_constant_override("margin_top", 4)
+	margin.add_theme_constant_override("margin_top", 14)
 	margin.add_theme_constant_override("margin_bottom", 14)
 	_card.add_child(margin)
 	var column := VBoxContainer.new()
@@ -280,8 +280,10 @@ func _build() -> void:
 	ribbon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var ribbon_box := StyleBoxFlat.new()
 	ribbon_box.bg_color = INK
-	ribbon_box.set_corner_radius_all(8)
-	ribbon_box.skew = Vector2(-0.25, 0)
+	ribbon_box.border_color = GOLD
+	ribbon_box.set_border_width_all(3)
+	ribbon_box.set_corner_radius_all(10)
+	ribbon_box.skew = Vector2(-0.22, 0)
 	ribbon_box.content_margin_left = 26
 	ribbon_box.content_margin_right = 26
 	ribbon_box.content_margin_top = 2
@@ -308,23 +310,17 @@ func _build() -> void:
 
 	_detail = Label.new()
 	_detail.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	CartoonStyle.style_label(_detail, 15 if _compact else 17, Color(0.28, 0.32, 0.4))
+	CartoonStyle.style_label(_detail, 15 if _compact else 17, GameUI.SOFT, 4)
 	column.add_child(_detail)
 
 	_buttons = HBoxContainer.new()
 	_buttons.alignment = BoxContainer.ALIGNMENT_CENTER
 	_buttons.add_theme_constant_override("separation", 12)
 	column.add_child(_buttons)
-	var rematch := Button.new()
-	rematch.text = "Rematch"
-	rematch.custom_minimum_size = Vector2(170 if _compact else 190, 50 if _compact else 56)
-	CartoonStyle.style_button(rematch, GOLD, INK, INK, 20 if _compact else 22, 14)
+	var rematch := GameUI.chunky_button("REMATCH", GOLD, INK, 20 if _compact else 22, Vector2(170 if _compact else 190, 52 if _compact else 58))
 	rematch.pressed.connect(func() -> void: rematch_pressed.emit())
 	_buttons.add_child(rematch)
-	var change := Button.new()
-	change.text = "Change Fighters"
-	change.custom_minimum_size = Vector2(190 if _compact else 210, 50 if _compact else 56)
-	CartoonStyle.style_button(change, Color(0.93, 0.3, 0.26), INK, Color.WHITE, 18 if _compact else 20, 14)
+	var change := GameUI.chunky_button("CHANGE FIGHTERS", GameUI.RED, Color.WHITE, 18 if _compact else 20, Vector2(200 if _compact else 230, 52 if _compact else 58))
 	change.pressed.connect(func() -> void: change_pressed.emit())
 	_buttons.add_child(change)
 
