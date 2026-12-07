@@ -161,6 +161,9 @@ func _account_section() -> void:
 
 ## The online account form: username and password (and the password again, to create).
 func show_account_form(creating: bool) -> void:
+	if NativeForm.wanted():
+		_native_account_form(creating)
+		return
 	_clear()
 	_account_creating = creating
 	_close_button.visible = Profiles.has_current()
@@ -203,19 +206,47 @@ func _field(placeholder: String, secret: bool) -> LineEdit:
 
 ## Sends the account form to the online save.
 func submit_account() -> void:
-	var cloud := _cloud()
-	if cloud == null or _username_edit == null:
+	if _username_edit == null:
 		return
-	if _account_creating and _confirm_edit != null and _confirm_edit.text != _password_edit.text:
+	send_account(_username_edit.text, _password_edit.text, _confirm_edit.text if _confirm_edit != null else _password_edit.text)
+
+
+## Sends a username and password (and the password again, when creating).
+func send_account(username: String, password: String, confirm: String) -> void:
+	var cloud := _cloud()
+	if cloud == null:
+		return
+	if _account_creating and confirm != password:
 		_say("The two passwords don't match.", Color(1.0, 0.65, 0.55))
 		return
 	_say("Talking to the online save...", Color(0.85, 0.88, 0.95))
 	if not cloud.finished.is_connected(_on_cloud_finished):
 		cloud.finished.connect(_on_cloud_finished, CONNECT_ONE_SHOT)
 	if _account_creating:
-		cloud.create_account(_username_edit.text, _password_edit.text)
+		cloud.create_account(username, password)
 	else:
-		cloud.sign_in(_username_edit.text, _password_edit.text)
+		cloud.sign_in(username, password)
+
+
+## Phones: the account form in the browser's own text boxes (NativeForm), with the
+## player list showing behind it.
+func _native_account_form(creating: bool) -> void:
+	_account_creating = creating
+	show_players()
+	var fields := [
+		{"id": "username", "label": "Username (letters and numbers)", "type": "text", "max": 16},
+		{"id": "password", "label": "Password (at least 6 characters)", "type": "password", "max": 64},
+	]
+	if creating:
+		fields.append({"id": "confirm", "label": "Password again", "type": "password", "max": 64})
+	NativeForm.show(
+		"CREATE AN ONLINE ACCOUNT" if creating else "SIGN IN ONLINE",
+		"Pick a username and a password you'll remember." if creating else "",
+		fields,
+		"CREATE ACCOUNT" if creating else "SIGN IN",
+		func(values: Variant) -> void:
+			if values is Dictionary and is_inside_tree():
+				send_account(str(values.get("username", "")), str(values.get("password", "")), str(values.get("confirm", values.get("password", "")))))
 
 
 func _on_cloud_finished(ok: bool, message: String) -> void:
@@ -285,7 +316,23 @@ func show_new_player() -> void:
 	_body.add_child(actions)
 	actions.add_child(_button("< BACK", Color(1, 1, 1, 0.9), INK, show_players))
 	actions.add_child(_button("LET'S GO!", GOLD, INK, create_player))
-	_name_edit.grab_focus.call_deferred()
+	if NativeForm.wanted():
+		# Phones: tapping the name box opens the browser's own text box.
+		_name_edit.editable = false
+		_name_edit.placeholder_text = "Tap to type your name"
+		_name_edit.gui_input.connect(func(event: InputEvent) -> void:
+			if (event is InputEventScreenTouch or event is InputEventMouseButton) and event.is_pressed():
+				_ask_name_natively())
+		_ask_name_natively.call_deferred()
+	else:
+		_name_edit.grab_focus.call_deferred()
+
+
+func _ask_name_natively() -> void:
+	var current := _name_edit.text if _name_edit != null else ""
+	NativeForm.show("YOUR NAME", "", [{"id": "name", "label": "Type your name", "type": "text", "max": Profiles.NAME_LIMIT, "value": current}], "OK", func(values: Variant) -> void:
+		if values is Dictionary and _name_edit != null and is_instance_valid(_name_edit):
+			_name_edit.text = Profiles.clean_name(str(values.get("name", ""))) if str(values.get("name", "")).strip_edges() != "" else "")
 
 
 ## Makes the player from the form, signs them in and closes.
