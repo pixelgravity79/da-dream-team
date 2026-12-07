@@ -156,6 +156,10 @@ func _record_match(winner: Fighter) -> void:
 		PlayerStats.set_value("streak", 0.0)
 	PlayerStats.add("seconds", _seconds)
 	PlayerStats.save()
+	# Online account: save this match's progress there too.
+	var cloud := get_node_or_null("/root/Cloud")
+	if cloud != null:
+		cloud.push_soon()
 
 
 func _exit_tree() -> void:

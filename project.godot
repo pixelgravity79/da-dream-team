@@ -11,6 +11,7 @@ config/features=PackedStringArray("4.3", "GL Compatibility")
 
 DeviceAdapter="*res://scripts/systems/device/device_adapter.gd"
 NetSession="*res://scripts/net/net_session.gd"
+Cloud="*res://scripts/systems/cloud/cloud_save.gd"
 
 [display]
 window/size/viewport_width=1280
