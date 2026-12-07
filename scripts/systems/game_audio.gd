@@ -34,7 +34,6 @@ var _music_level := 0.0
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
-	_ensure_buses()
 	apply_setting()
 	get_tree().node_added.connect(_on_node_added)
 	if DisplayServer.get_name() == "headless":
@@ -45,20 +44,23 @@ func _ready() -> void:
 	_click.max_polyphony = 3
 	add_child(_click)
 	music = AudioStreamPlayer.new()
-	music.bus = "Music"
 	music.volume_db = -80.0
 	add_child(music)
 	_total = roundi(BARS * 4 * 60.0 / BPM * RATE)
 	_pcm.resize(_total * 2)
 
 
-## Music and sound-effect buses follow the saved setting.
+## The saved setting: everything muted at 0 (the Master bus); the music player itself
+## goes quiet below 2. (No extra audio buses: adding one at start-up silenced all sound
+## on the web.)
 func apply_setting() -> void:
 	var level := GameSettings.sound_level()
-	AudioServer.set_bus_mute(0, level == 0)
-	var music_bus := AudioServer.get_bus_index("Music")
-	if music_bus >= 0:
-		AudioServer.set_bus_mute(music_bus, level < 2)
+	if AudioServer.is_bus_mute(0) != (level == 0):
+		AudioServer.set_bus_mute(0, level == 0)
+
+
+func music_allowed() -> bool:
+	return GameSettings.sound_level() >= 2
 
 
 ## Cycles all on -> music off -> all off. Returns the new level.
@@ -69,14 +71,6 @@ func cycle_setting() -> int:
 	return level
 
 
-func _ensure_buses() -> void:
-	if AudioServer.get_bus_index("Music") < 0:
-		AudioServer.add_bus()
-		var index := AudioServer.bus_count - 1
-		AudioServer.set_bus_name(index, "Music")
-		AudioServer.set_bus_send(index, "Master")
-
-
 func _process(delta: float) -> void:
 	if music == null:
 		return
@@ -84,7 +78,7 @@ func _process(delta: float) -> void:
 		_make_some_music()
 		return
 	var scene := get_tree().current_scene
-	var in_menu := scene != null and MENU_SCENES.has(scene.scene_file_path)
+	var in_menu := scene != null and MENU_SCENES.has(scene.scene_file_path) and music_allowed()
 	_music_target = 1.0 if in_menu else 0.0
 	_music_level = move_toward(_music_level, _music_target, delta / (0.6 if in_menu else 1.2))
 	if _music_level <= 0.001:
