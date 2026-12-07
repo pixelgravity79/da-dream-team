@@ -56,7 +56,7 @@ func _draw() -> void:
 	var shine := PackedVector2Array([Vector2(x, 4), Vector2(x + 30, 4), Vector2(x + 10, rect.size.y - 4), Vector2(x - 20, rect.size.y - 4)])
 	var clipped := Geometry2D.intersect_polygons(shine, PackedVector2Array([Vector2(4, 4), Vector2(rect.size.x - 4, 4), Vector2(rect.size.x - 4, rect.size.y - 4), Vector2(4, rect.size.y - 4)]))
 	for piece in clipped:
-		draw_colored_polygon(piece, Color(1, 1, 1, 0.08))
+		Smooth.fill(self, piece, Color(1, 1, 1, 0.08))
 	draw_trophy(self, Vector2(44, rect.size.y * 0.5), 26.0, true)
 	var font := get_theme_default_font()
 	draw_string(font, Vector2(84, 30), str(_entry.get("header", "ACHIEVEMENT UNLOCKED")), HORIZONTAL_ALIGNMENT_LEFT, -1, 14, GOLD)
@@ -78,8 +78,8 @@ static func draw_trophy(item: CanvasItem, center: Vector2, size: float, earned: 
 	# Cup, stem, base.
 	var cup := PackedVector2Array([c + Vector2(-12, -13) * s, c + Vector2(12, -13) * s, c + Vector2(9, 0) * s, c + Vector2(3, 5) * s, c + Vector2(-3, 5) * s, c + Vector2(-9, 0) * s])
 	var outline := PackedVector2Array([c + Vector2(-14.5, -15.5) * s, c + Vector2(14.5, -15.5) * s, c + Vector2(11.5, 1.5) * s, c + Vector2(4.5, 7.5) * s, c + Vector2(-4.5, 7.5) * s, c + Vector2(-11.5, 1.5) * s])
-	item.draw_colored_polygon(outline, INK)
-	item.draw_colored_polygon(cup, gold)
+	Smooth.fill(item, outline, INK)
+	Smooth.fill(item, cup, gold)
 	item.draw_rect(Rect2(c + Vector2(-4, 4) * s, Vector2(8, 7) * s), INK)
 	item.draw_rect(Rect2(c + Vector2(-2, 4) * s, Vector2(4, 6) * s), dark)
 	item.draw_rect(Rect2(c + Vector2(-10, 10) * s, Vector2(20, 7) * s), INK)

@@ -287,8 +287,8 @@ func _draw() -> void:
 	var shadow := _panel_points(0.0)
 	for i in shadow.size():
 		shadow[i] += Vector2(0, 6)
-	draw_colored_polygon(shadow, Color(0, 0, 0, 0.25))
-	draw_colored_polygon(_panel_points(5.0 if _active else 4.0), Color.WHITE if _active else INK)
+	Smooth.fill(self, shadow, Color(0, 0, 0, 0.25))
+	Smooth.fill(self, _panel_points(5.0 if _active else 4.0), Color.WHITE if _active else INK)
 	var points := _panel_points(0.0)
 	var top := base.lightened(0.12)
 	var bottom := base.darkened(0.3)
@@ -302,7 +302,7 @@ func _draw() -> void:
 		])
 		var clipped := Geometry2D.intersect_polygons(poly, points)
 		for piece in clipped:
-			draw_colored_polygon(piece, stripe)
+			Smooth.fill(self, piece, stripe)
 		x += 46.0
 	if _active:
 		var glow := 0.5 + 0.5 * sin(_time * 4.0)
@@ -323,7 +323,7 @@ func _draw_stage() -> void:
 	for i in rays:
 		var a := _time * 0.35 + TAU * i / rays
 		var spread := TAU / rays * 0.28
-		_stage.draw_colored_polygon(PackedVector2Array([
+		Smooth.fill(_stage, PackedVector2Array([
 			ray_center,
 			ray_center + Vector2.from_angle(a - spread) * reach,
 			ray_center + Vector2.from_angle(a + spread) * reach,
@@ -342,7 +342,7 @@ func _draw_ellipse(at: Vector2, radius: Vector2, color: Color) -> void:
 	for i in 32:
 		var a := TAU * i / 32.0
 		points.append(at + Vector2(cos(a) * radius.x, sin(a) * radius.y))
-	_stage.draw_colored_polygon(points, color)
+	Smooth.fill(_stage, points, color)
 
 
 ## Three rating bars of five pips each, filling up when a new fighter is shown.
@@ -395,16 +395,16 @@ class StatBars:
 					rect.position + Vector2(skew - 2, -2), Vector2(rect.end.x + 2, rect.position.y - 2),
 					rect.end + Vector2(-skew + 2, 2), Vector2(rect.position.x - 2, rect.end.y + 2),
 				])
-				draw_colored_polygon(outline, INK)
+				Smooth.fill(self, outline, INK)
 				var empty := PackedVector2Array([
 					rect.position + Vector2(skew, 0), Vector2(rect.end.x, rect.position.y),
 					rect.end - Vector2(skew, 0), Vector2(rect.position.x, rect.end.y),
 				])
-				draw_colored_polygon(empty, Color(1, 1, 1, 0.18))
+				Smooth.fill(self, empty, Color(1, 1, 1, 0.18))
 				var fill := clampf(_shown[i] - p, 0.0, 1.0)
 				if fill > 0.0:
 					var wide := (rect.size.x - skew) * fill
-					draw_colored_polygon(PackedVector2Array([
+					Smooth.fill(self, PackedVector2Array([
 						rect.position + Vector2(skew, 0), rect.position + Vector2(skew + wide, 0),
 						Vector2(rect.position.x + wide, rect.end.y), Vector2(rect.position.x, rect.end.y),
 					]), FighterStats.COLORS[i])

@@ -266,7 +266,7 @@ func _build_overlay() -> void:
 		while x < card.size.x:
 			var stripe := PackedVector2Array([Vector2(x, card.size.y), Vector2(x + 22, card.size.y), Vector2(x + 22 + card.size.y * 0.5, 0), Vector2(x + card.size.y * 0.5, 0)])
 			for piece in Geometry2D.intersect_polygons(stripe, inner):
-				card.draw_colored_polygon(piece, Color(1, 1, 1, 0.035))
+				Smooth.fill(card, piece, Color(1, 1, 1, 0.035))
 			x += 54.0)
 	center.add_child(card)
 	_card_column = VBoxContainer.new()

@@ -553,3 +553,22 @@ The return now ends in a cartoon splat (`Fighter._play_return`, `splat_scale`, `
   - Beanie Expert: light-blue skate shoes on a thick gum sole.
   - Hat Expert: red high-tops with white soles, toe caps, an ankle patch and laces.
 - **Tests:** idle feet never lift; on a slope the downhill foot steps down for either facing.
+
+## Sharper graphics
+
+- **Why things looked low-resolution:** the game already draws at the screen's full resolution (a 3x phone gets a 2532x1170 canvas), but its edges were rough:
+  - Godot fills shapes without antialiasing, so scenery, terrain and weapon fills had stair-stepped edges. 2D MSAA has no effect in the Compatibility renderer the web build uses (tested).
+  - Godot's antialiased lines and circles blur by about one drawing unit. At 6x that is 6 of a 2.6-wide outline's 16 px, and wherever the camera or a menu draws things large, outlines go soft.
+- **`Smooth`** (`scripts/fx/smooth.gd`) fixes both:
+  - `fill` and `circle` feather each edge with an antialiased outline about one screen pixel wide (`edge_width` reads the drawing's real scale).
+  - `stroke`, `ring` and `arc` turn a line into its own outline shape (`Geometry2D.offset_polyline`/`offset_polygon`) and fill that, so it stays crisp at any zoom. Rings are filled as two halves, so neither half has a hole.
+  - See-through shapes keep the old drawing: an extra edge would show as a darker ring on them.
+  - Measured at 6x: edges went from 3-6 px of blur to 1 px.
+- **Where it is used:** every filled shape in the scenery, weapons, fighters and menus, and every outline, circle and arc in the fighters and weapons.
+- **Cost:** a fighter redraw takes 0.35 ms instead of 0.1 ms. Only the fighter who is aiming redraws each frame.
+- **Weapon detail:**
+  - The electric orb has a glow, a shaded core, a shine, an outlined bolt and sparks.
+  - The snowflake has crystal veins, diamond tips, an inner hexagon and a sparkle.
+  - The beanie has knit stitches, shading, a ribbed cuff with highlights and a fluffy pom-pom.
+  - The rocket ball has shading and a lit window.
+  - Curves use more points.

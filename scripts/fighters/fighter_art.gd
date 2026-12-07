@@ -89,10 +89,10 @@ func _init() -> void:
 ## rounds of corner cutting; 0 keeps them sharp, e.g. for a lightning bolt).
 func _patch(points: PackedVector2Array, fill: Color, smooth: int = 3) -> PackedVector2Array:
 	var shape := rounded(points, smooth)
-	draw_colored_polygon(shape, fill)
+	Smooth.fill(self, shape, fill)
 	var ring := shape.duplicate()
 	ring.append(shape[0])
-	draw_polyline(ring, INK, 2.6, true)
+	Smooth.stroke(self, ring, INK, 2.6)
 	return shape
 
 
@@ -116,10 +116,10 @@ static func rounded(points: PackedVector2Array, rounds: int) -> PackedVector2Arr
 func _shade(shape: PackedVector2Array, left: float, right: float, light: Color, dark: Color) -> void:
 	var lit := PackedVector2Array([Vector2(-200, -400), Vector2(left, -400), Vector2(left, 400), Vector2(-200, 400)])
 	for piece in Geometry2D.intersect_polygons(shape, lit):
-		draw_colored_polygon(piece, light)
+		Smooth.fill(self, piece, light)
 	var shadow := PackedVector2Array([Vector2(right, -400), Vector2(200, -400), Vector2(200, 400), Vector2(right, 400)])
 	for piece in Geometry2D.intersect_polygons(shape, shadow):
-		draw_colored_polygon(piece, dark)
+		Smooth.fill(self, piece, dark)
 
 
 func _draw() -> void:
@@ -164,11 +164,11 @@ func _draw() -> void:
 		_shade(shape, leg[0] + 4.0, leg[1] - 4.0, pants.lightened(0.1), pants.darkened(0.2))
 		var outline := shape.duplicate()
 		outline.append(shape[0])
-		draw_polyline(outline, INK, 2.6, true)
+		Smooth.stroke(self, outline, INK, 2.6)
 		if hat_expert:
 			# A pale stitched seam down each jean leg.
 			var seam_x: float = (leg[0] + leg[1]) * 0.5 + 2.0
-			draw_line(Vector2(seam_x, -32), Vector2(seam_x, -9), Color(0.55, 0.68, 0.88, 0.6), 1.2, true)
+			Smooth.stroke(self, PackedVector2Array([Vector2(seam_x, -32), Vector2(seam_x, -9)]), Color(0.55, 0.68, 0.88, 0.6), 1.2)
 	_draw_shoes(id, body, trim)
 	# The body: a rounded bean, wider at the shoulders, shaded so it reads as round.
 	var torso := _patch(PackedVector2Array(TORSO_POINTS), body)
@@ -176,7 +176,7 @@ func _draw() -> void:
 	# The outline again over the shading.
 	var ring := torso.duplicate()
 	ring.append(torso[0])
-	draw_polyline(ring, INK, 2.6, true)
+	Smooth.stroke(self, ring, INK, 2.6)
 	if face == null:
 		_draw_vector_head(id, skin, body, trim)
 		_draw_costume_body(id, body, trim)
@@ -187,19 +187,19 @@ func _draw() -> void:
 	# A rounded sleeve from a round shoulder to a round hand.
 	draw_set_transform(Vector2(6, -78), arm_angle, Vector2.ONE)
 	var sleeve := body.lightened(0.06) if hat_expert else body.darkened(0.12)
-	draw_circle(Vector2.ZERO, 7.2, INK, true, -1, true)
-	draw_line(Vector2.ZERO, Vector2(19, 2), INK, 13.5, true)
-	draw_circle(Vector2(19, 2), 6.7, INK, true, -1, true)
-	draw_circle(Vector2.ZERO, 5.0, sleeve, true, -1, true)
-	draw_line(Vector2.ZERO, Vector2(19, 2), sleeve, 9.5, true)
-	draw_circle(Vector2(19, 2), 4.7, sleeve, true, -1, true)
-	draw_line(Vector2(1, -2.5), Vector2(17, -1.5), Color(1, 1, 1, 0.18), 2.5, true)
+	Smooth.circle(self, Vector2.ZERO, 7.2, INK)
+	Smooth.stroke(self, PackedVector2Array([Vector2.ZERO, Vector2(19, 2)]), INK, 13.5)
+	Smooth.circle(self, Vector2(19, 2), 6.7, INK)
+	Smooth.circle(self, Vector2.ZERO, 5.0, sleeve)
+	Smooth.stroke(self, PackedVector2Array([Vector2.ZERO, Vector2(19, 2)]), sleeve, 9.5)
+	Smooth.circle(self, Vector2(19, 2), 4.7, sleeve)
+	Smooth.stroke(self, PackedVector2Array([Vector2(1, -2.5), Vector2(17, -1.5)]), Color(1, 1, 1, 0.18), 2.5)
 	if hat_expert:
 		# A ribbed cuff at the wrist.
-		draw_line(Vector2(15.5, 2), Vector2(19.5, 2), INK, 11.0, true)
-		draw_line(Vector2(16, 2), Vector2(19, 2), body.lightened(0.22), 8.0, true)
-	draw_circle(Vector2(23, 2), 6.8, INK, true, -1, true)
-	draw_circle(Vector2(23, 2), 4.9, skin, true, -1, true)
+		Smooth.stroke(self, PackedVector2Array([Vector2(15.5, 2), Vector2(19.5, 2)]), INK, 11.0)
+		Smooth.stroke(self, PackedVector2Array([Vector2(16, 2), Vector2(19, 2)]), body.lightened(0.22), 8.0)
+	Smooth.circle(self, Vector2(23, 2), 6.8, INK)
+	Smooth.circle(self, Vector2(23, 2), 4.9, skin)
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 
@@ -219,7 +219,7 @@ func _ellipse(center: Vector2, radius: Vector2, color: Color) -> void:
 	for i in 20:
 		var t := TAU * i / 20.0
 		points.append(center + Vector2(cos(t) * radius.x, sin(t) * radius.y))
-	draw_colored_polygon(points, color)
+	Smooth.fill(self, points, color)
 
 
 const WHITE_SOLE := Color(0.96, 0.96, 0.93)
@@ -264,7 +264,7 @@ func _laces(color: Color) -> void:
 	# Short crossings over the tongue.
 	for k in 3:
 		var at := Vector2(1.0 + k * 2.4, -10.5 + k * 1.1)
-		draw_line(at + Vector2(-1.2, -0.8), at + Vector2(1.2, 0.8), color, 1.3, true)
+		Smooth.stroke(self, PackedVector2Array([at + Vector2(-1.2, -0.8), at + Vector2(1.2, 0.8)]), color, 1.3)
 
 
 func _boot(buckle: Color) -> void:
@@ -278,9 +278,9 @@ func _boot(buckle: Color) -> void:
 	_patch([Vector2(-10, -4), Vector2(-2, -4), Vector2(-2.5, 1.5), Vector2(-9.5, 1.5)], Color(0.28, 0.17, 0.1), 1)
 	_patch([Vector2(-2, -3.5), Vector2(15, -3.5), Vector2(14.5, -0.5), Vector2(-2, -0.5)], Color(0.28, 0.17, 0.1), 1)
 	# Polish shine on the toe and the shaft, and a gold buckle strap.
-	draw_arc(Vector2(10, -4.5), 2.6, PI * 1.15, PI * 1.5, 5, Color(1, 1, 1, 0.4), 1.3, true)
-	draw_line(Vector2(-5.5, -19), Vector2(-5.5, -12), Color(1, 1, 1, 0.3), 1.8, true)
-	draw_line(Vector2(-8.5, -15), Vector2(3.5, -15), INK, 3.2, true)
+	Smooth.arc(self, Vector2(10, -4.5), 2.6, PI * 1.15, PI * 1.5, Color(1, 1, 1, 0.4), 1.3)
+	Smooth.stroke(self, PackedVector2Array([Vector2(-5.5, -19), Vector2(-5.5, -12)]), Color(1, 1, 1, 0.3), 1.8)
+	Smooth.stroke(self, PackedVector2Array([Vector2(-8.5, -15), Vector2(3.5, -15)]), INK, 3.2)
 	draw_rect(Rect2(Vector2(-1.5, -17), Vector2(4, 4)), buckle, true)
 	draw_rect(Rect2(Vector2(-1.5, -17), Vector2(4, 4)), INK, false, 1.0)
 
@@ -288,9 +288,9 @@ func _boot(buckle: Color) -> void:
 func _lab_sneaker(stripe: Color) -> void:
 	_sneaker(Color(0.95, 0.96, 0.97), Color(0.78, 0.8, 0.84))
 	# A toe cap seam, two green side stripes and grey laces.
-	draw_arc(Vector2(10, -3), 5.0, PI * 1.05, PI * 1.55, 6, Color(0.62, 0.66, 0.72), 1.3, true)
+	Smooth.arc(self, Vector2(10, -3), 5.0, PI * 1.05, PI * 1.55, Color(0.62, 0.66, 0.72), 1.3)
 	for k in 2:
-		draw_line(Vector2(-6.0 + k * 3.5, -4.5), Vector2(-2.0 + k * 3.5, -11.0), stripe, 1.8, true)
+		Smooth.stroke(self, PackedVector2Array([Vector2(-6.0 + k * 3.5, -4.5), Vector2(-2.0 + k * 3.5, -11.0)]), stripe, 1.8)
 	_laces(Color(0.55, 0.6, 0.68))
 
 
@@ -298,9 +298,9 @@ func _tech_runner(glow: Color) -> void:
 	var upper := Color(0.13, 0.16, 0.3)
 	_sneaker(upper, Color(0.12, 0.13, 0.2), -12.0)
 	# A glowing line along the sole and a lightning bolt on the side.
-	draw_line(Vector2(-9.5, -1.2), Vector2(14, -1.2), Color(glow, 0.35), 4.0, true)
-	draw_line(Vector2(-9.5, -1.2), Vector2(14, -1.2), glow, 1.6, true)
-	draw_polyline(PackedVector2Array([Vector2(-5, -10), Vector2(-1, -7.5), Vector2(-3, -6.5), Vector2(2, -4.5)]), glow, 1.5, true)
+	Smooth.stroke(self, PackedVector2Array([Vector2(-9.5, -1.2), Vector2(14, -1.2)]), Color(glow, 0.35), 4.0)
+	Smooth.stroke(self, PackedVector2Array([Vector2(-9.5, -1.2), Vector2(14, -1.2)]), glow, 1.6)
+	Smooth.stroke(self, PackedVector2Array([Vector2(-5, -10), Vector2(-1, -7.5), Vector2(-3, -6.5), Vector2(2, -4.5)]), glow, 1.5)
 	_laces(Color(0.6, 0.85, 1.0, 0.8))
 
 
@@ -313,21 +313,21 @@ func _skate_shoe(upper: Color) -> void:
 	)
 	_shade(shape, -4.0, 8.0, upper.lightened(0.12), upper.darkened(0.12))
 	_patch([Vector2(-10.5, -5), Vector2(15.5, -5), Vector2(15, 1.5), Vector2(-10.5, 1.5)], Color(0.8, 0.56, 0.32), 1)
-	draw_line(Vector2(-10, -2), Vector2(15, -2), Color(0.62, 0.4, 0.2, 0.7), 1.0, true)
+	Smooth.stroke(self, PackedVector2Array([Vector2(-10, -2), Vector2(15, -2)]), Color(0.62, 0.4, 0.2, 0.7), 1.0)
 	# A white side stripe swooping back, and a toe cap.
-	draw_polyline(PackedVector2Array([Vector2(-8, -6.5), Vector2(-3, -7), Vector2(1, -9.5)]), WHITE_SOLE, 2.4, true)
-	draw_arc(Vector2(11, -4.5), 4.0, PI * 1.05, PI * 1.6, 6, upper.darkened(0.3), 1.3, true)
+	Smooth.stroke(self, PackedVector2Array([Vector2(-8, -6.5), Vector2(-3, -7), Vector2(1, -9.5)]), WHITE_SOLE, 2.4)
+	Smooth.arc(self, Vector2(11, -4.5), 4.0, PI * 1.05, PI * 1.6, upper.darkened(0.3), 1.3)
 	_laces(WHITE_SOLE)
 
 
 func _high_top(red: Color) -> void:
 	_sneaker(red, WHITE_SOLE, -17.0)
 	# A white toe cap, a round ankle patch and white laces.
-	draw_arc(Vector2(10, -3), 5.0, PI * 1.0, PI * 1.6, 6, WHITE_SOLE, 2.2, true)
-	draw_circle(Vector2(-4.5, -12), 2.6, WHITE_SOLE, true, -1, true)
+	Smooth.arc(self, Vector2(10, -3), 5.0, PI * 1.0, PI * 1.6, WHITE_SOLE, 2.2)
+	Smooth.circle(self, Vector2(-4.5, -12), 2.6, WHITE_SOLE)
 	draw_circle(Vector2(-4.5, -12), 2.6, INK, false, 1.0, true)
 	for k in 3:
-		draw_line(Vector2(-0.5 + k * 2.2, -15.0 + k * 2.0), Vector2(2.5 + k * 2.2, -13.5 + k * 2.0), WHITE_SOLE, 1.5, true)
+		Smooth.stroke(self, PackedVector2Array([Vector2(-0.5 + k * 2.2, -15.0 + k * 2.0), Vector2(2.5 + k * 2.2, -13.5 + k * 2.0)]), WHITE_SOLE, 1.5)
 
 
 func _draw_photo_head(face: Texture2D) -> void:
@@ -337,7 +337,7 @@ func _draw_photo_head(face: Texture2D) -> void:
 	for i in PHOTO_OUTLINE_SEGMENTS + 1:
 		var t := TAU * float(i) / PHOTO_OUTLINE_SEGMENTS
 		ring.append(PHOTO_HEAD_CENTER + Vector2(cos(t), sin(t)) * (half - Vector2(0.6, 0.6)))
-	draw_polyline(ring, INK, 2.4, true)
+	Smooth.stroke(self, ring, INK, 2.4)
 
 
 ## Vector head, eye, and everything worn on the head (hats, visor, beard).
@@ -357,7 +357,7 @@ func _draw_vector_head(id: String, skin: Color, body: Color, trim: Color) -> voi
 		],
 		skin
 	)
-	draw_circle(Vector2(10, -111), 2.5, INK, true, -1, true)
+	Smooth.circle(self, Vector2(10, -111), 2.5, INK)
 	match id:
 		"chef_bruno":
 			_patch(
@@ -376,10 +376,10 @@ func _draw_vector_head(id: String, skin: Color, body: Color, trim: Color) -> voi
 				],
 				CREAM
 			)
-			draw_line(Vector2(-15, -124), Vector2(16, -123), STEEL, 2, true)
-			draw_arc(Vector2(10, -97), 5, PI, TAU, 10, INK, 3, true)
+			Smooth.stroke(self, PackedVector2Array([Vector2(-15, -124), Vector2(16, -123)]), STEEL, 2)
+			Smooth.arc(self, Vector2(10, -97), 5, PI, TAU, INK, 3)
 		"nova_spark":
-			draw_line(Vector2(-17, -112), Vector2(20, -113), Color(trim, 0.28), 19, true)
+			Smooth.stroke(self, PackedVector2Array([Vector2(-17, -112), Vector2(20, -113)]), Color(trim, 0.28), 19)
 			_patch(
 				[
 					Vector2(-19, -118),
@@ -391,7 +391,7 @@ func _draw_vector_head(id: String, skin: Color, body: Color, trim: Color) -> voi
 				],
 				trim
 			)
-			draw_line(Vector2(5, -115), Vector2(14, -115), Color.WHITE, 2, true)
+			Smooth.stroke(self, PackedVector2Array([Vector2(5, -115), Vector2(14, -115)]), Color.WHITE, 2)
 		"rico_skater":
 			_patch(
 				[
@@ -420,8 +420,8 @@ func _draw_vector_head(id: String, skin: Color, body: Color, trim: Color) -> voi
 				],
 				body.darkened(0.4)
 			)
-			draw_line(Vector2(-17, -124), Vector2(18, -125), trim, 3, true)
-			draw_circle(Vector2(4, -133), 3, trim, true, -1, true)
+			Smooth.stroke(self, PackedVector2Array([Vector2(-17, -124), Vector2(18, -125)]), trim, 3)
+			Smooth.circle(self, Vector2(4, -133), 3, trim)
 			_patch(
 				[
 					Vector2(-19, -110),
@@ -445,12 +445,12 @@ func _draw_costume_body(id: String, body: Color, trim: Color) -> void:
 		"chef_bruno":
 			# Scientist's lab coat: shirt in the V-neck, lapels, seam, buttons, pens in a pocket.
 			_patch([Vector2(-8, -88), Vector2(8, -88), Vector2(0, -68)], trim, 1)
-			draw_polyline(PackedVector2Array([Vector2(-11, -88), Vector2(0, -66), Vector2(11, -88)]), INK, 2.4, true)
-			draw_line(Vector2(0, -66), Vector2(0, -36), INK, 2.0, true)
+			Smooth.stroke(self, PackedVector2Array([Vector2(-11, -88), Vector2(0, -66), Vector2(11, -88)]), INK, 2.4)
+			Smooth.stroke(self, PackedVector2Array([Vector2(0, -66), Vector2(0, -36)]), INK, 2.0)
 			for button_y in [-58, -47]:
-				draw_circle(Vector2(4, button_y), 1.8, INK, true, -1, true)
-			draw_line(Vector2(-14, -64), Vector2(-14, -57), Color("#3f7ee8"), 2.6, true)
-			draw_line(Vector2(-10, -63), Vector2(-10, -57), Color("#e2483d"), 2.6, true)
+				Smooth.circle(self, Vector2(4, button_y), 1.8, INK)
+			Smooth.stroke(self, PackedVector2Array([Vector2(-14, -64), Vector2(-14, -57)]), Color("#3f7ee8"), 2.6)
+			Smooth.stroke(self, PackedVector2Array([Vector2(-10, -63), Vector2(-10, -57)]), Color("#e2483d"), 2.6)
 			_patch([Vector2(-17, -59), Vector2(-6, -59), Vector2(-6, -50), Vector2(-16, -50)], body.darkened(0.06), 2)
 		"nova_spark":
 			_patch(
@@ -470,8 +470,8 @@ func _draw_costume_body(id: String, body: Color, trim: Color) -> void:
 				[Vector2(-21, -90), Vector2(-7, -88), Vector2(11, -90), Vector2(5, -76), Vector2(-9, -74)],
 				body.darkened(0.32)
 			)
-			draw_line(Vector2(-5, -77), Vector2(-7, -64), CREAM, 2, true)
-			draw_line(Vector2(1, -78), Vector2(3, -68), CREAM, 2, true)
+			Smooth.stroke(self, PackedVector2Array([Vector2(-5, -77), Vector2(-7, -64)]), CREAM, 2)
+			Smooth.stroke(self, PackedVector2Array([Vector2(1, -78), Vector2(3, -68)]), CREAM, 2)
 			_patch(
 				[Vector2(-9, -53), Vector2(7, -53), Vector2(13, -43), Vector2(-14, -43)], body.darkened(0.18), 1
 			)
@@ -483,21 +483,21 @@ func _draw_costume_body(id: String, body: Color, trim: Color) -> void:
 				PackedVector2Array([Vector2(-40, -42), Vector2(40, -42), Vector2(40, 0), Vector2(-40, 0)])
 			)
 			for piece in band:
-				draw_colored_polygon(piece, body.lightened(0.16))
-			draw_line(Vector2(-22, -42), Vector2(20, -42), INK, 1.6, true)
+				Smooth.fill(self, piece, body.lightened(0.16))
+			Smooth.stroke(self, PackedVector2Array([Vector2(-22, -42), Vector2(20, -42)]), INK, 1.6)
 			for x in range(-16, 18, 5):
-				draw_line(Vector2(x, -40), Vector2(x, -35), body.darkened(0.2), 1.0, true)
-			draw_line(Vector2(-1, -86), Vector2(-1, -42), Color(0.72, 0.75, 0.82), 1.8, true)
+				Smooth.stroke(self, PackedVector2Array([Vector2(x, -40), Vector2(x, -35)]), body.darkened(0.2), 1.0)
+			Smooth.stroke(self, PackedVector2Array([Vector2(-1, -86), Vector2(-1, -42)]), Color(0.72, 0.75, 0.82), 1.8)
 			_patch([Vector2(-3.5, -78), Vector2(1.5, -78), Vector2(1, -70), Vector2(-3, -70)], Color(0.78, 0.8, 0.86), 1)
 			for string in [[-6.0, -84.0, -7.5, -64.0], [4.0, -84.0, 5.5, -66.0]]:
-				draw_line(Vector2(string[0], string[1]), Vector2(string[2], string[3]), CREAM, 1.8, true)
-				draw_circle(Vector2(string[2], string[3] + 1.5), 1.8, Color(0.78, 0.8, 0.86), true, -1, true)
+				Smooth.stroke(self, PackedVector2Array([Vector2(string[0], string[1]), Vector2(string[2], string[3])]), CREAM, 1.8)
+				Smooth.circle(self, Vector2(string[2], string[3] + 1.5), 1.8, Color(0.78, 0.8, 0.86))
 			_patch(
 				[Vector2(-14, -60), Vector2(12, -60), Vector2(16, -45), Vector2(-17, -45)], body.lightened(0.1), 2
 			)
-			draw_line(Vector2(-11, -59), Vector2(-16, -46), INK, 1.4, true)
-			draw_line(Vector2(9, -59), Vector2(15, -46), INK, 1.4, true)
-			draw_line(Vector2(-1, -60), Vector2(-1, -45), Color(0.72, 0.75, 0.82), 1.8, true)
+			Smooth.stroke(self, PackedVector2Array([Vector2(-11, -59), Vector2(-16, -46)]), INK, 1.4)
+			Smooth.stroke(self, PackedVector2Array([Vector2(9, -59), Vector2(15, -46)]), INK, 1.4)
+			Smooth.stroke(self, PackedVector2Array([Vector2(-1, -60), Vector2(-1, -45)]), Color(0.72, 0.75, 0.82), 1.8)
 		"captain_barnaby":
 			for y in [-70, -59, -48]:
-				draw_circle(Vector2(-6, y), 2.6, trim, true, -1, true)
+				Smooth.circle(self, Vector2(-6, y), 2.6, trim)
