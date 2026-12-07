@@ -41,6 +41,7 @@ var _map_button: Button
 var _random_card: RandomCard
 var _trophy_button: Button
 var _profile_button: Button
+var _sound_button: Button
 ## A random pick is shuffling through the fighters (other picks wait for it).
 var _shuffling := false
 var _bots_button: Button
@@ -272,6 +273,7 @@ func _process(delta: float) -> void:
 	# Entering or leaving full screen (e.g. the back gesture) shows or hides the button.
 	if _fullscreen_button != null:
 		_fullscreen_button.visible = DeviceProfile.can_offer_fullscreen()
+		_place_sound_button()
 	if _online:
 		_read_network()
 
@@ -610,6 +612,14 @@ func _update_frame_ratio() -> void:
 
 ## Top corners, clear of the centred title: a full-screen button on touch devices whose
 ## browser supports it, or the home-screen tip on iPhone.
+func _place_sound_button() -> void:
+	if _sound_button == null:
+		return
+	var right := -186.0 if _fullscreen_button != null and _fullscreen_button.visible else -10.0
+	_sound_button.offset_right = right
+	_sound_button.offset_left = right - 52.0
+
+
 func _build_device_corner() -> void:
 	_fullscreen_button = Button.new()
 	_fullscreen_button.text = "FULL SCREEN"
@@ -623,6 +633,13 @@ func _build_device_corner() -> void:
 	_fullscreen_button.pressed.connect(DeviceProfile.request_fullscreen)
 	_fullscreen_button.visible = DeviceProfile.can_offer_fullscreen()
 	add_child(_fullscreen_button)
+	# The sound switch, in the top-right corner (left of FULL SCREEN when that shows).
+	_sound_button = GameUI.sound_button()
+	_sound_button.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	_sound_button.offset_top = 6.0
+	_sound_button.offset_bottom = 46.0
+	add_child(_sound_button)
+	_place_sound_button()
 
 	if DeviceProfile.suggest_home_screen():
 		_home_screen_tip = Label.new()

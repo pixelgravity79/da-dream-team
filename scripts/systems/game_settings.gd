@@ -9,6 +9,8 @@ static var _blood := true
 ## The map picked on the select screen (MapTheme.Id, or MapTheme.RANDOM) and bot skill.
 static var _map := 0
 static var _difficulty := 1
+## Sound: 2 = everything on, 1 = sound effects only (music off), 0 = all off.
+static var _sound := 2
 static var _loaded := false
 
 
@@ -45,6 +47,17 @@ static func set_ai_difficulty(difficulty: int) -> void:
 	save()
 
 
+static func sound_level() -> int:
+	_ensure_loaded()
+	return _sound
+
+
+static func set_sound_level(level: int) -> void:
+	_ensure_loaded()
+	_sound = clampi(level, 0, 2)
+	save()
+
+
 ## Re-reads the file (tests use this to check what was saved).
 static func reread() -> void:
 	_loaded = false
@@ -56,6 +69,7 @@ static func save() -> void:
 	config.set_value("effects", "blood", _blood)
 	config.set_value("match", "map", _map)
 	config.set_value("match", "difficulty", _difficulty)
+	config.set_value("audio", "sound", _sound)
 	WebStorage.save_config(config, PATH)
 
 
@@ -68,3 +82,4 @@ static func _ensure_loaded() -> void:
 		_blood = bool(config.get_value("effects", "blood", true))
 		_map = clampi(int(config.get_value("match", "map", 0)), MapTheme.RANDOM, MapTheme.count() - 1)
 		_difficulty = clampi(int(config.get_value("match", "difficulty", 1)), 0, 2)
+		_sound = clampi(int(config.get_value("audio", "sound", 2)), 0, 2)

@@ -128,3 +128,43 @@ static func style_chunky(button: Button, bg: Color, font_color: Color, font_size
 		button.remove_theme_color_override("font_outline_color")
 		button.add_theme_constant_override("outline_size", 0)
 	button.add_theme_font_size_override("font_size", font_size)
+
+
+## The sound switch: a speaker (with waves and a note when everything is on, waves only
+## when music is off, a red cross when all is off). Each press moves on to the next.
+static func sound_button(size_px: Vector2 = Vector2(48, 40)) -> Button:
+	var button := Button.new()
+	button.custom_minimum_size = size_px
+	button.size = size_px
+	button.tooltip_text = "Sound: all on / music off / all off"
+	CartoonStyle.style_button(button, Color(0.13, 0.15, 0.24), INK, Color.WHITE, 12, 12)
+	button.draw.connect(func() -> void: draw_sound_icon(button, GameSettings.sound_level()))
+	button.pressed.connect(func() -> void:
+		var audio := button.get_node_or_null("/root/GameAudio")
+		if audio != null:
+			audio.cycle_setting()
+		else:
+			GameSettings.set_sound_level((GameSettings.sound_level() + 2) % 3)
+		button.queue_redraw())
+	return button
+
+
+static func draw_sound_icon(item: Control, level: int) -> void:
+	var c := item.size * 0.5 + Vector2(-5, 0)
+	var on := level > 0
+	var color := Color.WHITE if on else Color(0.6, 0.63, 0.72)
+	item.draw_colored_polygon(PackedVector2Array([
+		c + Vector2(-9, -4), c + Vector2(-4, -4), c + Vector2(3, -10), c + Vector2(3, 10), c + Vector2(-4, 4), c + Vector2(-9, 4),
+	]), color)
+	if level >= 1:
+		item.draw_arc(c + Vector2(4, 0), 6.0, -0.9, 0.9, 10, color, 2.2, true)
+		item.draw_arc(c + Vector2(4, 0), 11.0, -0.9, 0.9, 12, color, 2.2, true)
+	if level == 2:
+		var n := c + Vector2(17, 3)
+		item.draw_circle(n, 2.6, GOLD, true, -1, true)
+		item.draw_line(n + Vector2(2.2, 0), n + Vector2(2.2, -10), GOLD, 1.8, true)
+		item.draw_line(n + Vector2(2.2, -10), n + Vector2(6, -8), GOLD, 1.8, true)
+	if level == 0:
+		item.draw_line(c + Vector2(7, -6), c + Vector2(17, 6), RED, 3.0, true)
+		item.draw_line(c + Vector2(17, -6), c + Vector2(7, 6), RED, 3.0, true)
+

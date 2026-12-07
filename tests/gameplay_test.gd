@@ -175,9 +175,17 @@ func _test_hit_effects() -> void:
 	for type in WeaponData.SpecialType.values():
 		hit_voices[sfx.hit_cue_for(type)] = true
 	_check(not hit_voices.has(-1) and hit_voices.size() == WeaponData.SpecialType.size(), "every weapon sounds different when it hits someone")
-	_check(sounds_ok and cue_count == 16 and (sfx.VOLUMES as Array).size() == cue_count, "all 16 arena sounds synthesize and are audible (each weapon has its own)")
+	_check(sounds_ok and cue_count == 19 and (sfx.VOLUMES as Array).size() == cue_count, "all 19 arena sounds synthesize and are audible (each weapon has its own)")
 	var wind: AudioStreamWAV = sfx.synthesize_wind()
 	var seam := absi(wind.data.decode_s16(0) - wind.data.decode_s16(wind.data.size() - 2))
+	var ambience_ok := true
+	for theme in MapTheme.count():
+		var bed: AudioStreamWAV = sfx.synthesize_ambience(theme)
+		var loudest := 0
+		for k in range(0, bed.data.size() - 1, 64):
+			loudest = maxi(loudest, absi(bed.data.decode_s16(k)))
+		ambience_ok = ambience_ok and bed.loop_mode == AudioStreamWAV.LOOP_FORWARD and loudest > 1500
+	_check(ambience_ok, "every map has its own looping ambience")
 	_check(wind.loop_mode == AudioStreamWAV.LOOP_FORWARD and wind.loop_end * 2 == wind.data.size() and seam < 4000, "the wind loops without a click at the seam")
 
 
@@ -735,6 +743,7 @@ func _check_select_screen() -> void:
 	_check_finisher_prediction()
 	_check_profiles()
 	_check_pause_menu()
+	_check_sound_switch()
 	var bar := HealthBar.new()
 	root.add_child(bar)
 	bar.max_value = 100.0
@@ -1075,4 +1084,22 @@ func _check_pause_menu() -> void:
 	online.call("_on_match_started", [])
 	_check(online.ask_state == PauseMenu.Ask.NONE and not online.is_open(), "a rematch clears a request that was still waiting")
 	fake.queue_free()
+
+
+func _check_sound_switch() -> void:
+	var audio := root.get_node_or_null("GameAudio")
+	var saved := GameSettings.sound_level()
+	_check(audio != null and AudioServer.get_bus_index("Music") >= 0, "the game has a music bus and a sound manager")
+	GameSettings.set_sound_level(2)
+	audio.apply_setting()
+	var music := AudioServer.get_bus_index("Music")
+	_check(not AudioServer.is_bus_mute(0) and not AudioServer.is_bus_mute(music), "all sound on: nothing muted")
+	audio.cycle_setting()
+	_check(not AudioServer.is_bus_mute(0) and AudioServer.is_bus_mute(music) and GameSettings.sound_level() == 1, "first tap: music off, sound effects on")
+	audio.cycle_setting()
+	_check(AudioServer.is_bus_mute(0) and GameSettings.sound_level() == 0, "second tap: all sound off")
+	GameSettings.reread()
+	_check(GameSettings.sound_level() == 0, "the sound setting is saved")
+	GameSettings.set_sound_level(saved)
+	audio.apply_setting()
 

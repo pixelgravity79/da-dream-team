@@ -299,6 +299,22 @@ func _build_overlay() -> void:
 	_buttons.alignment = BoxContainer.ALIGNMENT_CENTER
 	_buttons.add_theme_constant_override("separation", 12)
 	_card_column.add_child(_buttons)
+	# The sound switch, under the buttons.
+	var sound_row := HBoxContainer.new()
+	sound_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	sound_row.add_theme_constant_override("separation", 8)
+	_card_column.add_child(sound_row)
+	var sound := GameUI.sound_button(Vector2(56, 44))
+	sound_row.add_child(sound)
+	var sound_label := Label.new()
+	CartoonStyle.style_label(sound_label, 15, SOFT, 4)
+	sound_label.text = _sound_text()
+	sound.pressed.connect(func() -> void: sound_label.text = _sound_text())
+	sound_row.add_child(sound_label)
+
+
+static func _sound_text() -> String:
+	return ["SOUND OFF", "MUSIC OFF", "SOUND ON"][GameSettings.sound_level()]
 
 
 func _say(text: String, color: Color = SOFT) -> void:

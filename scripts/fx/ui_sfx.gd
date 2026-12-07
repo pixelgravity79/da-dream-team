@@ -25,7 +25,13 @@ func _ready() -> void:
 		voices.append(voice)
 
 
+## The frame a UiSfx cue last played (GameAudio skips its button click then, so a
+## screen's own sound is not doubled).
+static var last_frame := -1
+
+
 func play(cue: Cue) -> void:
+	last_frame = Engine.get_process_frames()
 	if cue < voices.size():
 		voices[cue].play()
 
