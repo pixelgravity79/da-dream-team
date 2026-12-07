@@ -1,7 +1,8 @@
 extends Node
 ## Arena sound effects, all synthesized at startup (no audio files).
 ##
-## Everyone: a whoosh when a weapon is thrown, a punchy thump for body hits, a hollow
+## Everyone: a whoosh when a weapon is thrown, a punchy thump for body hits (each hit,
+## headshot and landing has a low sub-thump and a little saturation for weight), a hollow
 ## "bonk" for headshots, a dull thud for the ground (and bodies landing), a fanfare when a
 ## match ends, and a slide whistle for falling off a cliff.
 ##
@@ -296,16 +297,21 @@ static func synthesize(cue: Cue) -> AudioStreamWAV:
 				filtered = lerpf(filtered, noise.randf_range(-1, 1), 0.12)
 				filtered_2 = lerpf(filtered_2, filtered, 0.2)
 				var click := filtered * exp(-local * 260.0)
-				sample_value = (0.9 * sin(phase) * pow(1.0 - t, 2.6) + 1.2 * filtered_2 * exp(-local * 30.0) + 0.6 * click) * minf(1.0, t * 90.0)
+				phase_2 += TAU * lerpf(90.0, 38.0, sqrt(t)) / RATE
+				var sub := 0.8 * sin(phase_2) * exp(-local * 14.0)
+				sample_value = 0.95 * tanh(1.7 * ((0.9 * sin(phase) * pow(1.0 - t, 2.6) + 1.2 * filtered_2 * exp(-local * 30.0) + 0.8 * click + sub) * minf(1.0, t * 90.0)))
 			Cue.HEAD:
 				# A hollow "bonk": a quick downward pitch bend with a bright overtone.
 				phase += TAU * lerpf(680.0, 300.0, sqrt(t)) / RATE
-				sample_value = (0.7 * sin(phase) + 0.28 * sin(phase * 2.7) + 0.1 * sin(phase * 4.1)) * pow(1.0 - t, 2.2) * minf(1.0, t * 80.0)
+				phase_2 += TAU * lerpf(130.0, 50.0, sqrt(t)) / RATE
+				var thud := 0.6 * sin(phase_2) * exp(-local * 18.0)
+				sample_value = tanh(1.5 * ((0.7 * sin(phase) + 0.28 * sin(phase * 2.7) + 0.1 * sin(phase * 4.1)) * pow(1.0 - t, 2.2) + thud) * minf(1.0, t * 80.0))
 			Cue.GROUND:
 				# Low, muffled noise: heavy filtering and a fast decay.
 				filtered = lerpf(filtered, noise.randf_range(-1, 1), 0.08)
 				phase += TAU * 70.0 / RATE
-				sample_value = (2.4 * filtered + 0.35 * sin(phase)) * pow(1.0 - t, 2.5) * minf(1.0, t * 60.0)
+				phase_2 += TAU * lerpf(85.0, 40.0, t) / RATE
+				sample_value = tanh(1.4 * (2.4 * filtered + 0.35 * sin(phase) + 0.6 * sin(phase_2) * exp(-local * 16.0)) * pow(1.0 - t, 2.5) * minf(1.0, t * 60.0))
 			Cue.FALL:
 				# A cartoon slide whistle, dropping in pitch with a little wobble.
 				phase += TAU * (lerpf(1300.0, 260.0, pow(t, 0.8)) + 18.0 * sin(TAU * 7.0 * t * duration)) / RATE

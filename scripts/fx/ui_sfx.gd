@@ -1,14 +1,15 @@
 class_name UiSfx
 extends Node
-## Menu sounds, synthesized at start like ArenaSfx: a soft tick when the pointer moves
+## Menu sounds, synthesized at start like ArenaSfx, with a low thump under each for
+## punch: a soft tick when the pointer moves
 ## onto a fighter, a pop for a pick, a two-note blip for switching players, and a
 ## whoosh-and-boom for FIGHT!
 
 enum Cue { HOVER, PICK, SWITCH, FIGHT }
 
 const RATE := 22050
-const DURATIONS := [0.05, 0.18, 0.14, 0.75]
-const VOLUMES := [-24.0, -9.0, -14.0, -5.0]
+const DURATIONS := [0.05, 0.2, 0.14, 1.1]
+const VOLUMES := [-22.0, -7.0, -12.0, -3.0]
 
 var voices: Array[AudioStreamPlayer] = []
 
@@ -58,22 +59,31 @@ static func synthesize(cue: Cue) -> AudioStreamWAV:
 			Cue.PICK:
 				# A rising "bloop" with a bright overtone.
 				phase += TAU * lerpf(420.0, 1180.0, sqrt(t)) / RATE
-				sample_value = (0.65 * sin(phase) + 0.2 * sin(phase * 2.0)) * pow(1.0 - t, 1.6) * minf(1.0, t * 60.0)
+				low_phase += TAU * lerpf(160.0, 55.0, sqrt(t)) / RATE
+				var thump := 0.7 * sin(low_phase) * exp(-local * 22.0)
+				sample_value = tanh(1.5 * ((0.65 * sin(phase) + 0.2 * sin(phase * 2.0)) * pow(1.0 - t, 1.6) * minf(1.0, t * 60.0) + thump))
 			Cue.SWITCH:
 				var note := 660.0 if local < 0.06 else 880.0
 				phase += TAU * note / RATE
 				var since := local if local < 0.06 else local - 0.06
-				sample_value = 0.45 * (sin(phase) + 0.25 * sin(phase * 3.0)) * exp(-since * 38.0) * minf(1.0, since * 400.0)
+				low_phase += TAU * 110.0 / RATE
+				sample_value = 0.45 * (sin(phase) + 0.25 * sin(phase * 3.0)) * exp(-since * 38.0) * minf(1.0, since * 400.0) + 0.3 * sin(low_phase) * exp(-local * 40.0)
 			Cue.FIGHT:
-				# A rising noise whoosh into a low boom with a bright stab on top.
-				filtered = lerpf(filtered, noise.randf_range(-1, 1), lerpf(0.05, 0.5, minf(t * 3.0, 1.0)))
-				var whoosh := 1.4 * filtered * smoothstep(0.0, 0.25, t) * (1.0 - smoothstep(0.25, 0.4, t))
+				# A rising noise whoosh into a big distorted boom, a power-chord stab and a
+				# crash ringing out.
+				var white := noise.randf_range(-1, 1)
+				filtered = lerpf(filtered, white, lerpf(0.05, 0.6, minf(t * 3.5, 1.0)))
+				var whoosh := 1.4 * filtered * smoothstep(0.0, 0.2, t) * (1.0 - smoothstep(0.2, 0.27, t))
 				var hit := maxf(0.0, local - 0.28)
-				low_phase += TAU * lerpf(110.0, 42.0, minf(hit * 2.0, 1.0)) / RATE
-				phase += TAU * 523.25 / RATE
-				var boom := 0.9 * sin(low_phase) * exp(-hit * 5.0) if local >= 0.28 else 0.0
-				var stab := 0.25 * (sin(phase) + sin(phase * 1.26) + sin(phase * 1.5)) * exp(-hit * 7.0) if local >= 0.28 else 0.0
-				sample_value = whoosh + boom + stab
+				var hit_on := 1.0 if local >= 0.28 else 0.0
+				low_phase += TAU * lerpf(150.0, 38.0, minf(hit * 3.0, 1.0)) / RATE
+				phase += TAU * 220.0 / RATE
+				var boom := 1.3 * sin(low_phase) * exp(-hit * 3.5) * hit_on
+				var saw_1 := 2.0 * fposmod(phase / TAU, 1.0) - 1.0
+				var saw_2 := 2.0 * fposmod(phase * 1.498 / TAU, 1.0) - 1.0
+				var stab := 0.3 * (saw_1 + saw_2 + 0.5 * sin(phase * 2.0)) * exp(-hit * 4.0) * hit_on
+				var crash := 0.35 * (white - filtered) * exp(-hit * 3.0) * hit_on
+				sample_value = tanh(1.6 * (whoosh + boom + stab + crash)) * 0.95
 		pcm.encode_s16(i * 2, roundi(clampf(sample_value, -1.0, 1.0) * 32767.0))
 	var stream := AudioStreamWAV.new()
 	stream.format = AudioStreamWAV.FORMAT_16_BITS
