@@ -194,7 +194,11 @@ func _request(path: String, method: int, payload: Variant, access_token: String 
 	var http := HTTPRequest.new()
 	http.timeout = 15.0
 	add_child(http)
-	var headers := PackedStringArray(["apikey: " + anon_key, "Content-Type: application/json", "Authorization: Bearer " + (access_token if access_token != "" else anon_key)])
+	# The publishable key goes in `apikey`; Authorization only carries a signed-in user's
+	# token (new-style sb_publishable_ keys are not tokens).
+	var headers := PackedStringArray(["apikey: " + anon_key, "Content-Type: application/json"])
+	if access_token != "":
+		headers.append("Authorization: Bearer " + access_token)
 	for header in extra_headers:
 		headers.append(str(header))
 	var error := http.request(base_url + path, headers, method, JSON.stringify(payload) if payload != null else "")
