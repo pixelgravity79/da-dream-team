@@ -178,6 +178,29 @@ func _test_hit_effects() -> void:
 		fanfare_peak = maxi(fanfare_peak, absi(fanfare_stream.data.decode_s16(k)))
 	_check(absf(fanfare_stream.data.size() / 2.0 / VictoryMusic.RATE - VictoryMusic.LENGTH) < 0.01 and fanfare_peak > 12000 and fanfare_peak < 32700, "the victory fanfare is a full, loud, unclipped %.1f s" % VictoryMusic.LENGTH)
 	fanfare.free()
+	var birds_ok := true
+	for kind in BirdSong.Kind.size():
+		var call := BirdSong.synthesize(kind)
+		var call_peak := 0
+		for k in range(0, call.data.size() - 1, 2):
+			call_peak = maxi(call_peak, absi(call.data.decode_s16(k)))
+		birds_ok = birds_ok and call.data.size() > 4000 and call_peak > 8000 and call_peak < 32700
+	_check(birds_ok, "every birdsong call (songs, whistle, trill, chirps) is audible and unclipped")
+	_check(str(MapTheme.palette(MapTheme.Id.PEAKS)["sky"]) == "birds", "Sunny Peaks has birds in its sky")
+	var sky := SkyDecor.new()
+	sky.setup("birds", false)
+	var flocks := [0]
+	sky.flock_started.connect(func(size: int, _right: bool) -> void: flocks[0] += size)
+	sky.start_flock()
+	var started := sky.birds.size()
+	var first_x := float(sky.birds[0]["x"])
+	for step in 30:
+		sky._update_birds(0.1)
+	_check(started >= 1 and flocks[0] == started and absf(float(sky.birds[0]["x"]) - first_x) > 0.05, "a flock flies across the sky and tells the sound it is passing")
+	for step in 600:
+		sky._update_birds(0.1)
+	_check(sky.birds.size() < 14, "flocks leave the screen and are cleared (%d birds in the air)" % sky.birds.size())
+	sky.free()
 	var hit_voices := {}
 	for type in WeaponData.SpecialType.values():
 		hit_voices[sfx.hit_cue_for(type)] = true

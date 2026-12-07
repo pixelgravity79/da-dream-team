@@ -20,7 +20,8 @@ extends Node
 ## Wind: a looping gust that gets louder and higher as the wind gets stronger, silent in
 ## calm air, with a slow swell so it never sounds like a steady hiss.
 ##
-## Feel: each map has its own quiet ambience (birds on Sunny Peaks, a dry breeze in the
+## Feel: each map has its own quiet ambience (a breeze and songbirds on Sunny Peaks,
+## with chirps as flocks fly over, see BirdSong; a dry breeze in the
 ## desert, a snowy hush, crickets at night, rumbling and crackling lava). Throws sound
 ## stronger the harder they are thrown, hits louder the more they hurt, a chime says when
 ## it's your turn, the slow-motion finisher swooshes in and slows every sound down, and
@@ -59,6 +60,7 @@ var ambience: AudioStreamPlayer
 var _ambience_theme := -1
 var _was_slow := false
 var victory_music: VictoryMusic
+var bird_song: BirdSong
 
 
 func _ready() -> void:
@@ -78,6 +80,8 @@ func _ready() -> void:
 	wind_voice.play()
 	victory_music = VictoryMusic.new()
 	add_child(victory_music)
+	bird_song = BirdSong.new()
+	add_child(bird_song)
 	ambience = AudioStreamPlayer.new()
 	ambience.volume_db = AMBIENCE_DB
 	add_child(ambience)
@@ -126,11 +130,20 @@ func _follow_slow_motion() -> void:
 ## The map's ambience, started when the match starts (the arena has set its map by then).
 func _start_ambience() -> void:
 	var theme := int(get_parent().get("map_theme")) if get_parent() != null else 0
+	_follow_birds(theme)
 	if theme == _ambience_theme and ambience.playing:
 		return
 	_ambience_theme = theme
 	ambience.stream = synthesize_ambience(theme)
 	ambience.play()
+
+
+## Sunny Peaks has songbirds, and chirps when a flock flies across its sky.
+func _follow_birds(theme: int) -> void:
+	bird_song.set_active(theme == MapTheme.Id.PEAKS)
+	var decor := get_parent().get_node_or_null("SkyLayer/SkyDecor") as SkyDecor
+	if decor != null and not decor.flock_started.is_connected(bird_song.flock_passing):
+		decor.flock_started.connect(bird_song.flock_passing)
 
 
 func _on_turn_started(fighter: Fighter, _turn: int) -> void:
@@ -475,8 +488,6 @@ static func synthesize_ambience(theme: int) -> AudioStreamWAV:
 	var low := 0.0
 	var band := 0.0
 	var chirp_at := 0.3
-	var chirp_f := 3000.0
-	var chirp_len := 0.12
 	for i in raw.size():
 		var local := float(i) / RATE
 		var white := noise.randf_range(-1, 1)
@@ -505,16 +516,10 @@ static func synthesize_ambience(theme: int) -> AudioStreamWAV:
 				if since >= 0.0 and since < 0.03:
 					value += 0.32 * white * exp(-since * 160.0)
 			_:
-				# Sunny Peaks: a soft breeze with birds chirping now and then.
-				value = 0.9 * low
-				if local > chirp_at + chirp_len + 0.05 and noise.randf() < 0.00012:
-					chirp_at = local
-					chirp_f = noise.randf_range(2600.0, 3600.0)
-					chirp_len = noise.randf_range(0.08, 0.16)
-				var since := local - chirp_at
-				if since >= 0.0 and since < chirp_len:
-					var sweep := chirp_f * (1.0 + 0.35 * sin(PI * since / chirp_len)) * (1.0 + 0.04 * sin(TAU * 45.0 * since))
-					value += 0.22 * sin(TAU * sweep * since) * sin(PI * since / chirp_len)
+				# Sunny Peaks: a soft breeze through the grass and trees (the birds are
+				# BirdSong, so they don't repeat with the loop).
+				value = 0.9 * low * (0.8 + 0.2 * sin(TAU * local / AMBIENCE_LOOP * 2.0))
+				value += 0.05 * (white - band) * (0.5 + 0.5 * sin(TAU * local / AMBIENCE_LOOP * 3.0))
 		raw[i] = value
 	var pcm := PackedByteArray()
 	pcm.resize(count * 2)
