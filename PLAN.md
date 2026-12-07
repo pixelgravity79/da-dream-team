@@ -519,3 +519,16 @@ The return now ends in a cartoon splat (`Fighter._play_return`, `splat_scale`, `
 
   These were the last screens in the old white or flat style.
 - **Fix.** The online pause menu clears a waiting "change fighters" request when a new match or rematch starts.
+
+## Sound sweep: immersion
+
+- **`GameAudio` (autoload, `scripts/systems/game_audio.gd`).**
+  - **Menu music:** a cheerful synthesized loop (C–G–Am–F, 124 bpm, 8 bars) with a bass, a plucked arpeggio, a bell melody and soft drums. It plays on the select and lobby screens and fades out in the arena. It is made 6000 samples per frame at start-up, so nothing stalls (about 0.35 s in total), and plays on a "Music" bus.
+  - **Button clicks:** a soft click for every button press, unless the screen played its own UiSfx cue in that frame (`UiSfx.last_frame`), so nothing doubles.
+  - **Sound setting:** `GameSettings.sound_level` (2 = all on, 1 = music off, 0 = all off) mutes the Master and Music buses. The speaker button (`GameUI.sound_button`) cycles it; it sits top-right on the select screen (left of FULL SCREEN) and in the pause menu.
+- **`ArenaSfx` additions.**
+  - Each map has a seamless 4 s ambience loop (`synthesize_ambience`), started on `match_started`: birds over a breeze (Sunny Peaks), a dry breeze (Desert), a snowy hush (Frozen), crickets (Night), and a rumble with crackles (Lava).
+  - Throw pitch and volume follow throw speed. Hit volume and pitch follow damage.
+  - TURN: a two-note chime when a local human's turn starts.
+  - SLOW: a swoosh when the finisher slow motion starts, with `AudioServer.playback_speed_scale` down to 0.6 at the slowest (reset on exit).
+  - SPARKLE: a pop and bells when the victory card appears.
