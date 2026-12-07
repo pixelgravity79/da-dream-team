@@ -30,7 +30,7 @@ func _draw() -> void:
 			_cloud(Vector2(560, 86), 1.2)
 			_cloud(Vector2(840, 205), 0.55)
 		Layer.PEAKS:
-			draw_colored_polygon(
+			Smooth.fill(self, 
 				[
 					Vector2(0, 440),
 					Vector2(100, 368),
@@ -46,7 +46,7 @@ func _draw() -> void:
 				],
 				_c("peak")
 			)
-			draw_colored_polygon(
+			Smooth.fill(self, 
 				[
 					Vector2(354, 213),
 					Vector2(321, 303),
@@ -57,7 +57,7 @@ func _draw() -> void:
 				],
 				_c("peak_shade")
 			)
-			draw_colored_polygon(
+			Smooth.fill(self, 
 				[
 					Vector2(297, 273),
 					Vector2(354, 213),
@@ -70,11 +70,11 @@ func _draw() -> void:
 				],
 				_c("peak_cap")
 			)
-			draw_colored_polygon(
+			Smooth.fill(self, 
 				[Vector2(829, 316), Vector2(801, 388), Vector2(820, 376), Vector2(960, 440)], _c("peak_shade").lightened(0.03)
 			)
 		Layer.FOREST:
-			draw_colored_polygon(
+			Smooth.fill(self, 
 				[
 					Vector2(0, 511),
 					Vector2(116, 465),
@@ -94,7 +94,7 @@ func _draw() -> void:
 				var y := 540.0 + 17.0 * sin(x * TAU / 960.0)
 				var height := 21.0 + fmod(i * 13.0, 28.0)
 				_tree(i, x, y, height)
-			draw_colored_polygon(
+			Smooth.fill(self, 
 				[
 					Vector2(0, 536),
 					Vector2(240, 553),
@@ -145,12 +145,12 @@ func _tree(i: int, x: float, y: float, height: float) -> void:
 			draw_line(Vector2(x, y - h * 0.55), Vector2(x - 10, y - h * 0.85), color, 3.0, true)
 			draw_line(Vector2(x, y - h * 0.4), Vector2(x + 11, y - h * 0.7), color, 3.0, true)
 		_:
-			draw_colored_polygon(
+			Smooth.fill(self, 
 				[Vector2(x - 15, y), Vector2(x, y - height), Vector2(x + 15, y), Vector2(x + 15, 580), Vector2(x - 15, 580)],
 				color
 			)
 			if str(palette.get("trees", "")) == "snowpine":
-				draw_colored_polygon([Vector2(x - 6, y - height * 0.6), Vector2(x, y - height), Vector2(x + 6, y - height * 0.6)], Color.WHITE)
+				Smooth.fill(self, [Vector2(x - 6, y - height * 0.6), Vector2(x, y - height), Vector2(x + 6, y - height * 0.6)], Color.WHITE)
 
 
 ## Draws the cliffs along `surface`: mist in the chasm, sandstone rock with strata, shaded
@@ -163,7 +163,7 @@ func _ground() -> void:
 	var body := top.duplicate()
 	body.append(Vector2(top[top.size() - 1].x, TerrainGenerator.BOTTOM_Y))
 	body.append(Vector2(top[0].x, TerrainGenerator.BOTTOM_Y))
-	draw_colored_polygon(body, _c("rock"))
+	Smooth.fill(self, body, _c("rock"))
 	_draw_strata(top)
 	for i in top.size() - 1:
 		var p := top[i]
@@ -171,7 +171,7 @@ func _ground() -> void:
 		if _is_wall(p, q):
 			# Shade a strip just inside the wall face (outward normal points into the open).
 			var inward := -(q - p).orthogonal().normalized() * 16.0
-			draw_colored_polygon(PackedVector2Array([p, q, q + inward, p + inward]), _c("wall"))
+			Smooth.fill(self, PackedVector2Array([p, q, q + inward, p + inward]), _c("wall"))
 	for i in top.size() - 1:
 		var p := top[i]
 		var q := top[i + 1]
@@ -181,7 +181,7 @@ func _ground() -> void:
 		# The grass stands a little above the ground line, so feet sink into it instead of
 		# balancing on its edge (GRASS_RISE).
 		var rise := Vector2(0, -GRASS_RISE)
-		draw_colored_polygon(PackedVector2Array([p + rise, q + rise, q + Vector2(0, depth), p + Vector2(0, depth)]), _c("top"))
+		Smooth.fill(self, PackedVector2Array([p + rise, q + rise, q + Vector2(0, depth), p + Vector2(0, depth)]), _c("top"))
 		draw_line(p + rise + Vector2(0, 3.5), q + rise + Vector2(0, 3.5), _c("lip"), 7.0, true)
 		# A grass tuft hangs over each cliff edge.
 		if i + 2 < top.size() and _is_wall(q, top[i + 2]) and top[i + 2].y > q.y:
@@ -196,7 +196,7 @@ func _is_wall(p: Vector2, q: Vector2) -> bool:
 
 func _tuft(edge: Vector2, toward: float) -> void:
 	var points := PackedVector2Array([edge + Vector2(-toward * 6.0, 0), edge + Vector2(toward * 9.0, 2.0), edge + Vector2(toward * 3.0, 16.0), edge + Vector2(-toward * 2.0, 10.0)])
-	draw_colored_polygon(points, _c("top"))
+	Smooth.fill(self, points, _c("top"))
 
 
 ## Haze filling each deep stretch of chasm, fading in toward the bottom.

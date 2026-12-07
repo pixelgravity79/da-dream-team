@@ -531,7 +531,7 @@ func _draw_blood_icon() -> void:
 	var color := Color(0.85, 0.12, 0.14) if on else Color(0.55, 0.58, 0.66)
 	var ring := drop.duplicate()
 	ring.append(drop[0])
-	_blood_button.draw_colored_polygon(drop, color)
+	Smooth.fill(_blood_button, drop, color)
 	_blood_button.draw_polyline(ring, INK, 2.0, true)
 	_blood_button.draw_circle(c + Vector2(-3, 1), 2.0, Color(1, 1, 1, 0.5), true, -1, true)
 	if not on:

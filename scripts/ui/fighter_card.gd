@@ -162,7 +162,7 @@ func _draw() -> void:
 	var step := 26.0
 	var x := -size.y
 	while x < size.x:
-		draw_colored_polygon(PackedVector2Array([
+		Smooth.fill(self, PackedVector2Array([
 			Vector2(x, rect.end.y), Vector2(x + 12.0, rect.end.y),
 			Vector2(x + 12.0 + size.y, rect.position.y), Vector2(x + size.y, rect.position.y),
 		]), stripe)

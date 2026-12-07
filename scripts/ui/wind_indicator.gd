@@ -69,7 +69,7 @@ func _draw() -> void:
 	draw_line(tail, base, ink, width + 4.0, true)
 	var outline := tip.duplicate()
 	outline.append(tip[0])
-	draw_colored_polygon(tip, tint)
+	Smooth.fill(self, tip, tint)
 	draw_polyline(outline, ink, 3.0, true)
 	draw_line(tail, base + along * 1.5, tint, width, true)
 	draw_circle(tail, width * 0.5 + 2.0, ink, true, -1, true)

@@ -508,7 +508,7 @@ func _draw_card_stripes(card: Control) -> void:
 			Vector2(x + 22.0 + card.size.y * 0.5, 0), Vector2(x + card.size.y * 0.5, 0),
 		])
 		for piece in Geometry2D.intersect_polygons(stripe, inner):
-			card.draw_colored_polygon(piece, Color(1, 1, 1, 0.035))
+			Smooth.fill(card, piece, Color(1, 1, 1, 0.035))
 		x += 54.0
 
 
@@ -590,7 +590,7 @@ class ProfileTile:
 		while x < size.x:
 			var stripe := PackedVector2Array([Vector2(x, rect.end.y), Vector2(x + 12, rect.end.y), Vector2(x + 12 + rect.size.y, rect.position.y), Vector2(x + rect.size.y, rect.position.y)])
 			for piece in Geometry2D.intersect_polygons(stripe, inner):
-				draw_colored_polygon(piece, Color(_accent.lightened(0.2), 0.28))
+				Smooth.fill(self, piece, Color(_accent.lightened(0.2), 0.28))
 			x += 26.0
 		var ribbon_h := 30.0 if compact else 34.0
 		var face_center := Vector2(rect.get_center().x, rect.position.y + (rect.size.y - ribbon_h) * 0.5 + 2)

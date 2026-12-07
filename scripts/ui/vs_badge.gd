@@ -49,6 +49,6 @@ static func draw_burst(item: CanvasItem, center: Vector2, radius: float, turn: f
 		var r := radius if i % 2 == 0 else radius * 0.7
 		outer.append(center + Vector2.from_angle(a) * (r + 5.0))
 		inner.append(center + Vector2.from_angle(a) * r)
-	item.draw_colored_polygon(outer, INK)
-	item.draw_colored_polygon(inner, color)
+	Smooth.fill(item, outer, INK)
+	Smooth.fill(item, inner, color)
 	item.draw_circle(center, radius * 0.56, color.lightened(0.3))

@@ -135,7 +135,7 @@ func _draw() -> void:
 		for i in rays:
 			var a := _time * 0.25 + TAU * i / rays
 			var spread := TAU / rays * 0.3
-			draw_colored_polygon(PackedVector2Array([
+			Smooth.fill(self, PackedVector2Array([
 				center,
 				center + Vector2.from_angle(a - spread) * reach,
 				center + Vector2.from_angle(a + spread) * reach,
@@ -191,7 +191,7 @@ func _ellipse(item: CanvasItem, at: Vector2, radius: Vector2, color: Color) -> v
 	for i in 32:
 		var a := TAU * i / 32.0
 		points.append(at + Vector2(cos(a) * radius.x, sin(a) * radius.y))
-	item.draw_colored_polygon(points, color)
+	Smooth.fill(item, points, color)
 
 
 # --- Confetti -----------------------------------------------------------------------

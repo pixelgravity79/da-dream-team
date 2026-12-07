@@ -64,4 +64,4 @@ func _draw() -> void:
 		])
 		var chunk := _colors[i]
 		chunk.a = alpha
-		draw_colored_polygon(poly, chunk)
+		Smooth.fill(self, poly, chunk)

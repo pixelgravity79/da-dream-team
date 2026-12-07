@@ -513,8 +513,8 @@ class SlantPanel:
 		var outline := PackedVector2Array([Vector2(SLANT - 5, -5), Vector2(w + 6, -5), Vector2(w - SLANT + 5, h + 5), Vector2(-6, h + 5)])
 		for p in points:
 			shadow.append(p + Vector2(0, 8))
-		draw_colored_polygon(shadow, Color(0, 0, 0, 0.28))
-		draw_colored_polygon(outline, INK)
+		Smooth.fill(self, shadow, Color(0, 0, 0, 0.28))
+		Smooth.fill(self, outline, INK)
 		var top := accent.lightened(0.1)
 		var bottom := accent.darkened(0.32)
 		draw_polygon(points, PackedColorArray([top, top, bottom, bottom]))
@@ -522,7 +522,7 @@ class SlantPanel:
 		while x < w:
 			var stripe := PackedVector2Array([Vector2(x, h), Vector2(x + 18.0, h), Vector2(x + 18.0 + h * 0.5, 0), Vector2(x + h * 0.5, 0)])
 			for piece in Geometry2D.intersect_polygons(stripe, points):
-				draw_colored_polygon(piece, Color(1, 1, 1, 0.07))
+				Smooth.fill(self, piece, Color(1, 1, 1, 0.07))
 			x += 46.0
 
 

@@ -80,11 +80,11 @@ func _draw() -> void:
 	var shift_l := lerpf(-view.x * 0.7, 0.0, left_in)
 	var shift_r := lerpf(view.x * 0.7, 0.0, right_in)
 	var slant := view.y * 0.18
-	draw_colored_polygon(PackedVector2Array([
+	Smooth.fill(self, PackedVector2Array([
 		Vector2(shift_l - 40, 0), Vector2(view.x * 0.5 + slant + shift_l, 0),
 		Vector2(view.x * 0.5 - slant + shift_l, view.y), Vector2(shift_l - 40, view.y),
 	]), P1_COLOR)
-	draw_colored_polygon(PackedVector2Array([
+	Smooth.fill(self, PackedVector2Array([
 		Vector2(view.x * 0.5 + slant + shift_r, 0), Vector2(view.x + 40 + shift_r, 0),
 		Vector2(view.x + 40 + shift_r, view.y), Vector2(view.x * 0.5 - slant + shift_r, view.y),
 	]), P2_COLOR)

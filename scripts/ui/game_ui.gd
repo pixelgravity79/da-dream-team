@@ -45,7 +45,7 @@ static func draw_stripes(panel: Control) -> void:
 			Vector2(x + 22.0 + panel.size.y * 0.5, 0), Vector2(x + panel.size.y * 0.5, 0),
 		])
 		for piece in Geometry2D.intersect_polygons(stripe, inner):
-			panel.draw_colored_polygon(piece, Color(1, 1, 1, 0.035))
+			Smooth.fill(panel, piece, Color(1, 1, 1, 0.035))
 		x += 54.0
 
 
@@ -153,7 +153,7 @@ static func draw_sound_icon(item: Control, level: int) -> void:
 	var c := item.size * 0.5 + Vector2(-5, 0)
 	var on := level > 0
 	var color := Color.WHITE if on else Color(0.6, 0.63, 0.72)
-	item.draw_colored_polygon(PackedVector2Array([
+	Smooth.fill(item, PackedVector2Array([
 		c + Vector2(-9, -4), c + Vector2(-4, -4), c + Vector2(3, -10), c + Vector2(3, 10), c + Vector2(-4, 4), c + Vector2(-9, 4),
 	]), color)
 	if level >= 1:

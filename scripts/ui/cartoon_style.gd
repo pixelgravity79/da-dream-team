@@ -61,12 +61,12 @@ static func draw_backdrop(item: CanvasItem, size: Vector2) -> void:
 	_backdrop_cloud(item, Vector2(size.x * 0.4, 58), 0.72)
 	_backdrop_cloud(item, Vector2(size.x * 0.62, 108), 0.84)
 	var ground_y := size.y - 72.0
-	item.draw_colored_polygon(PackedVector2Array([
+	Smooth.fill(item, PackedVector2Array([
 		Vector2(0, ground_y),
 		Vector2(size.x * 0.16, ground_y - 34),
 		Vector2(size.x * 0.34, ground_y),
 	]), Color(0.36, 0.76, 0.4))
-	item.draw_colored_polygon(PackedVector2Array([
+	Smooth.fill(item, PackedVector2Array([
 		Vector2(size.x * 0.7, ground_y),
 		Vector2(size.x * 0.84, ground_y - 26),
 		Vector2(size.x, ground_y),
@@ -115,9 +115,9 @@ static func draw_versus_backdrop(item: CanvasItem, view: Vector2, time: float) -
 	# The slash down the middle, starting under the title.
 	var top := view.y * 0.14
 	var at_top := lerpf(mid + lean, mid - lean, top / view.y)
-	item.draw_colored_polygon(PackedVector2Array([
+	Smooth.fill(item, PackedVector2Array([
 		Vector2(at_top - 9, top), Vector2(at_top + 9, top), Vector2(mid - lean + 9, view.y), Vector2(mid - lean - 9, view.y),
 	]), Color(0.08, 0.1, 0.16, 0.85))
-	item.draw_colored_polygon(PackedVector2Array([
+	Smooth.fill(item, PackedVector2Array([
 		Vector2(at_top - 4, top), Vector2(at_top + 4, top), Vector2(mid - lean + 4, view.y), Vector2(mid - lean - 4, view.y),
 	]), Color(1, 1, 1, 0.9))

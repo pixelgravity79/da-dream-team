@@ -37,7 +37,7 @@ func _draw() -> void:
 	while x < size.x:
 		var poly := PackedVector2Array([Vector2(x, rect.end.y), Vector2(x + 12.0, rect.end.y), Vector2(x + 12.0 + rect.size.y, rect.position.y), Vector2(x + rect.size.y, rect.position.y)])
 		for piece in Geometry2D.intersect_polygons(poly, PackedVector2Array([rect.position, Vector2(rect.end.x, rect.position.y), rect.end, Vector2(rect.position.x, rect.end.y)])):
-			draw_colored_polygon(piece, stripe)
+			Smooth.fill(self, piece, stripe)
 		x += 26.0
 	var font := get_theme_default_font()
 	# A big bobbing "?".
