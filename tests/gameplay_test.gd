@@ -178,6 +178,8 @@ func _test_hit_effects() -> void:
 		fanfare_peak = maxi(fanfare_peak, absi(fanfare_stream.data.decode_s16(k)))
 	_check(absf(fanfare_stream.data.size() / 2.0 / VictoryMusic.RATE - VictoryMusic.LENGTH) < 0.01 and fanfare_peak > 12000 and fanfare_peak < 32700, "the victory fanfare is a full, loud, unclipped %.1f s" % VictoryMusic.LENGTH)
 	fanfare.free()
+	var menu_loop := load(MenuMusic.PATH) as AudioStreamWAV
+	_check(menu_loop != null and menu_loop.loop_mode == AudioStreamWAV.LOOP_FORWARD and absf(menu_loop.get_length() - 32.0 * 60.0 / MenuMusic.BPM) < 0.05, "the menu music is a baked, looping file, ready the moment the game opens (%.2f s)" % (menu_loop.get_length() if menu_loop != null else 0.0))
 	var birds_ok := true
 	for kind in BirdSong.Kind.size():
 		var call := BirdSong.synthesize(kind)
