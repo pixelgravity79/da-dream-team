@@ -61,6 +61,21 @@ static func favorite_fighter() -> String:
 	return best
 
 
+## Every counter, for a backup.
+static func snapshot() -> Dictionary:
+	_ensure_loaded()
+	return _values.duplicate(true)
+
+
+## Merges a backup in, keeping the larger value of each counter (so restoring an older
+## backup never lowers anything). Saves.
+static func restore(data: Dictionary) -> void:
+	_ensure_loaded()
+	for key in data:
+		_values[str(key)] = maxf(value(str(key)), float(data[key]))
+	save()
+
+
 static func reset() -> void:
 	_values.clear()
 	_loaded = true
@@ -76,7 +91,7 @@ static func reread() -> void:
 static func save() -> void:
 	var config := ConfigFile.new()
 	config.set_value("stats", "values", _values)
-	config.save(path)
+	WebStorage.save_config(config, path)
 
 
 static func _ensure_loaded() -> void:
@@ -85,5 +100,5 @@ static func _ensure_loaded() -> void:
 	_loaded = true
 	_values = {}
 	var config := ConfigFile.new()
-	if config.load(path) == OK:
+	if WebStorage.load_config(config, path):
 		_values = config.get_value("stats", "values", {})

@@ -56,7 +56,7 @@ static func save() -> void:
 	config.set_value("effects", "blood", _blood)
 	config.set_value("match", "map", _map)
 	config.set_value("match", "difficulty", _difficulty)
-	config.save(PATH)
+	WebStorage.save_config(config, PATH)
 
 
 static func _ensure_loaded() -> void:
@@ -64,7 +64,7 @@ static func _ensure_loaded() -> void:
 		return
 	_loaded = true
 	var config := ConfigFile.new()
-	if config.load(PATH) == OK:
+	if WebStorage.load_config(config, PATH):
 		_blood = bool(config.get_value("effects", "blood", true))
 		_map = clampi(int(config.get_value("match", "map", 0)), MapTheme.RANDOM, MapTheme.count() - 1)
 		_difficulty = clampi(int(config.get_value("match", "difficulty", 1)), 0, 2)

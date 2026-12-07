@@ -41,6 +41,7 @@ var _finished: bool = false
 
 func _initialize() -> void:
 	# Never touch the player's own achievements.
+	Profiles.enabled = false
 	Achievements.path = "user://test_achievements.cfg"
 	PlayerStats.path = "user://test_stats.cfg"
 	PlayerStats.reset()

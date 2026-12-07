@@ -445,3 +445,19 @@ The return now ends in a cartoon splat (`Fighter._play_return`, `splat_scale`, `
   - **Wind:** a seamless 3 s loop of filtered noise with gusts. Its volume and pitch follow |wind level| / levels, it is silent in calm air, and a slow real-time swell keeps it from sounding like a steady hiss.
 - **Hits sound like the weapon.** When someone is hit, `ArenaSfx._on_hit` plays the attacker's weapon sound (`hit_cue_for`: clone boing, zap, ice shatter, woolly thump, quack) 1.5 dB louder, or 3 dB on a headshot. The body thump or headshot bonk plays 7 dB quieter underneath. This covers direct hits, split bolts and shockwave splash; `_on_impact` now only voices ground impacts.
 
+
+## Players (sign-in), backups and safer saving
+
+- **Why progress gets lost.** Progress lives in the browser's storage for the site. It is lost by clearing site data, by private tabs, by switching browsers or between the iPhone home-screen app and Safari, and by Safari deleting a site's storage after about 7 days without a visit.
+- **Players (`scripts/systems/profiles.gd`, `user://profiles.cfg`).** "Who's playing?": each player has a name (up to 12 letters), a face (a starter's photo), and their own achievements and stats files (`user://profile_<id>_achievements.cfg` / `_stats.cfg`).
+  - The device remembers who signed in last; `Profiles.apply()` in the select screen's `_ready` points `Achievements.path` and `PlayerStats.path` at them.
+  - The first player adopts any progress saved before sign-in existed.
+  - `Profiles.enabled = false` in tests, and tests use their own `path` / `file_prefix`.
+- **UI (`scripts/ui/profile_panel.gd`).** It opens by itself the first time (it cannot be closed until someone signs in). It has player tiles (tap to sign in), NEW PLAYER (name and face), REMOVE (tap twice), and on the web SAVE BACKUP / LOAD BACKUP.
+  - The select screen's top-left now reads: a blood-drop toggle, the player button (face and name), and the trophy button.
+- **Backups.** `Profiles.export_backup()` is JSON (`format: beanie-masters-backup`) with the name, face, `Achievements.snapshot()` and `PlayerStats.snapshot()`.
+  - `import_backup()` restores over the same-named player, or as a new one. It merges: earned stays earned, and counters keep the larger value.
+  - On the web the backup is downloaded as a file and loaded back through a file picker (`WebStorage.download_text` / `pick_text_file`).
+- **Safer saving (`scripts/systems/web_storage.gd`).** All settings, profile, achievement and stats saves go through `WebStorage.save_config` / `load_config`.
+  - On the web each save is also copied to localStorage, and a missing file is restored from that copy.
+  - The game asks for persistent storage (`navigator.storage.persist()`) at start-up.

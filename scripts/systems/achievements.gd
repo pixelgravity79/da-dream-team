@@ -85,6 +85,29 @@ static func add_progress(id: String, key: String) -> bool:
 	return keys.size() >= goal(id) and unlock(id)
 
 
+## Everything earned, for a backup.
+static func snapshot() -> Dictionary:
+	_ensure_loaded()
+	return {"unlocked": _unlocked.duplicate(true), "progress": _progress.duplicate(true)}
+
+
+## Merges a backup in: anything earned in either stays earned. Saves.
+static func restore(data: Dictionary) -> void:
+	_ensure_loaded()
+	var unlocked: Dictionary = data.get("unlocked", {})
+	for id in unlocked:
+		if not find(str(id)).is_empty() and not _unlocked.has(id):
+			_unlocked[str(id)] = unlocked[id]
+	var progress: Dictionary = data.get("progress", {})
+	for id in progress:
+		var keys: Array = _progress.get(str(id), [])
+		for key in progress[id]:
+			if not keys.has(key):
+				keys.append(key)
+		_progress[str(id)] = keys
+	save()
+
+
 ## Clears everything (tests, or a future "reset" button).
 static func reset() -> void:
 	_unlocked.clear()
@@ -103,7 +126,7 @@ static func save() -> void:
 	var config := ConfigFile.new()
 	config.set_value("achievements", "unlocked", _unlocked)
 	config.set_value("achievements", "progress", _progress)
-	config.save(path)
+	WebStorage.save_config(config, path)
 
 
 static func _ensure_loaded() -> void:
@@ -113,6 +136,6 @@ static func _ensure_loaded() -> void:
 	_unlocked = {}
 	_progress = {}
 	var config := ConfigFile.new()
-	if config.load(path) == OK:
+	if WebStorage.load_config(config, path):
 		_unlocked = config.get_value("achievements", "unlocked", {})
 		_progress = config.get_value("achievements", "progress", {})

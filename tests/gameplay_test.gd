@@ -38,6 +38,7 @@ var _kb_touchdowns: int = 0
 
 func _initialize() -> void:
 	# Never touch the player's own achievements.
+	Profiles.enabled = false
 	Achievements.path = "user://test_achievements.cfg"
 	PlayerStats.path = "user://test_stats.cfg"
 	PlayerStats.reset()
@@ -732,6 +733,7 @@ func _check_select_screen() -> void:
 	_check_random_and_achievements()
 	_check_hat_expert()
 	_check_finisher_prediction()
+	_check_profiles()
 	var bar := HealthBar.new()
 	root.add_child(bar)
 	bar.max_value = 100.0
@@ -987,4 +989,42 @@ func _check_finisher_prediction() -> void:
 	for shot in shots:
 		shot.free()
 	arena.queue_free()
+
+
+## Sign-in, separate progress per player, old progress adopted, and backups.
+func _check_profiles() -> void:
+	var saved_paths := [Achievements.path, PlayerStats.path]
+	Profiles.path = "user://test_profiles.cfg"
+	Profiles.file_prefix = "user://test_profile_"
+	DirAccess.remove_absolute(Profiles.path)
+	Profiles.reread()
+	Profiles.enabled = true
+	_check(not Profiles.has_current(), "nobody is signed in on a new device")
+	var first := Profiles.create("  Brendan the Great  ", 1)
+	_check(Profiles.current()["name"] == "Brendan the" and Profiles.current()["avatar"] == 1, "a new player is signed in, with the name trimmed to 12 letters")
+	Achievements.unlock("first_win")
+	PlayerStats.add("wins", 3.0)
+	PlayerStats.save()
+	var second := Profiles.create("Sis", 2)
+	_check(Achievements.unlocked_count() == 0 and PlayerStats.value("wins") == 0.0, "each player has their own trophies and stats")
+	Profiles.sign_in(first)
+	_check(Achievements.is_unlocked("first_win") and PlayerStats.value("wins") == 3.0, "signing back in brings your progress back")
+	Profiles.reread()
+	_check(Profiles.current_id() == first and Profiles.players().size() == 2, "the device remembers who signed in last")
+	var backup := Profiles.export_backup()
+	Profiles.remove(first)
+	_check(not Profiles.has_current() and Profiles.players().size() == 1, "a player can be removed")
+	_check(Profiles.import_backup(backup) == "Brendan the" and Achievements.is_unlocked("first_win") and PlayerStats.value("wins") == 3.0, "a backup brings a removed player back with their trophies and stats")
+	_check(Profiles.import_backup("not a backup") == "", "other files are refused")
+	PlayerStats.add("wins", 2.0)
+	PlayerStats.save()
+	Profiles.import_backup(backup)
+	_check(PlayerStats.value("wins") == 5.0, "restoring an older backup never lowers anything")
+	for player: Dictionary in Profiles.players():
+		Profiles.remove(player["id"])
+	Profiles.enabled = false
+	Achievements.path = saved_paths[0]
+	Achievements.reread()
+	PlayerStats.path = saved_paths[1]
+	PlayerStats.reread()
 

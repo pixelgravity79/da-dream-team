@@ -40,12 +40,16 @@ var _blood_button: Button
 var _map_button: Button
 var _random_card: RandomCard
 var _trophy_button: Button
+var _profile_button: Button
 ## A random pick is shuffling through the fighters (other picks wait for it).
 var _shuffling := false
 var _bots_button: Button
 
 
 func _ready() -> void:
+	# Whoever signed in last on this device (their trophies, stats and unlocks).
+	Profiles.apply()
+	WebStorage.request_persistence()
 	player_one_index = clampi(MatchSetup.player_one_index, 0, MatchSetup.ROSTER.size() - 1)
 	player_two_index = clampi(MatchSetup.player_two_index, 0, MatchSetup.ROSTER.size() - 1)
 	player_one_is_ai = MatchSetup.player_one_is_ai
@@ -74,6 +78,9 @@ func _ready() -> void:
 	_refresh()
 	if _online:
 		_send_pick()
+	if Profiles.enabled and not Profiles.has_current():
+		# First time on this device: "Who's playing?"
+		show_profiles.call_deferred()
 
 
 func assign_roster_index(index: int) -> void:
@@ -470,24 +477,20 @@ func _build() -> void:
 	create_tween().tween_property(self, "modulate", Color.WHITE, 0.3)
 
 
-## Top-left: the blood switch, saved on this device (GameSettings).
+## Top-left: the blood switch (saved on this device, GameSettings), who's playing (the
+## signed-in player's face and name), and the trophy button.
 func _build_settings_corner() -> void:
-	_blood_button = Button.new()
-	_blood_button.set_anchors_preset(Control.PRESET_TOP_LEFT)
-	_blood_button.offset_left = 10.0
-	_blood_button.offset_right = 160.0
-	_blood_button.offset_top = 6.0
-	_blood_button.offset_bottom = 46.0
+	_blood_button = _corner_button(10.0, 56.0)
+	_blood_button.tooltip_text = "Blood on / off"
 	_blood_button.pressed.connect(toggle_blood)
-	add_child(_blood_button)
+	_blood_button.draw.connect(_draw_blood_icon)
 	_refresh_blood_button()
-	# Next to it: the trophy button for the achievements list.
-	_trophy_button = Button.new()
-	_trophy_button.set_anchors_preset(Control.PRESET_TOP_LEFT)
-	_trophy_button.offset_left = 168.0
-	_trophy_button.offset_right = 262.0
-	_trophy_button.offset_top = 6.0
-	_trophy_button.offset_bottom = 46.0
+	_profile_button = _corner_button(62.0, 198.0)
+	_profile_button.tooltip_text = "Who's playing?"
+	CartoonStyle.style_button(_profile_button, Color(0.13, 0.15, 0.24), INK, Color.WHITE, 12, 12)
+	_profile_button.pressed.connect(show_profiles)
+	_profile_button.draw.connect(_draw_profile_button)
+	_trophy_button = _corner_button(204.0, 298.0)
 	CartoonStyle.style_button(_trophy_button, Color(0.13, 0.15, 0.24), INK, Color.WHITE, 12, 12)
 	_trophy_button.pressed.connect(show_achievements)
 	_trophy_button.draw.connect(func() -> void:
@@ -498,7 +501,80 @@ func _build_settings_corner() -> void:
 		var width := font.get_string_size(count, HORIZONTAL_ALIGNMENT_LEFT, -1, 17).x
 		var x := 52.0 + (_trophy_button.size.x - 52.0 - 10.0 - width) * 0.5
 		_trophy_button.draw_string(font, Vector2(x, 27), count, HORIZONTAL_ALIGNMENT_LEFT, -1, 17, Color.WHITE))
-	add_child(_trophy_button)
+
+
+func _corner_button(left: float, right: float) -> Button:
+	var button := Button.new()
+	button.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	button.offset_left = left
+	button.offset_right = right
+	button.offset_top = 6.0
+	button.offset_bottom = 46.0
+	add_child(button)
+	return button
+
+
+## A blood drop: red when blood is on, grey and crossed out when it is off.
+func _draw_blood_icon() -> void:
+	var on := GameSettings.blood_enabled()
+	var c := _blood_button.size * 0.5 + Vector2(0, 2)
+	var drop := PackedVector2Array([c + Vector2(0, -13)])
+	for i in 13:
+		var a := -PI * 0.15 + PI * 1.3 * float(i) / 12.0
+		drop.append(c + Vector2(cos(a), sin(a)) * 8.0 + Vector2(0, 2))
+	var color := Color(0.85, 0.12, 0.14) if on else Color(0.55, 0.58, 0.66)
+	var ring := drop.duplicate()
+	ring.append(drop[0])
+	_blood_button.draw_colored_polygon(drop, color)
+	_blood_button.draw_polyline(ring, INK, 2.0, true)
+	_blood_button.draw_circle(c + Vector2(-3, 1), 2.0, Color(1, 1, 1, 0.5), true, -1, true)
+	if not on:
+		_blood_button.draw_line(c + Vector2(-12, -12), c + Vector2(12, 12), INK, 4.0, true)
+		_blood_button.draw_line(c + Vector2(-12, -12), c + Vector2(12, 12), Color(0.93, 0.3, 0.26), 2.4, true)
+
+
+## The signed-in player's face and name ("SIGN IN" if nobody yet).
+func _draw_profile_button() -> void:
+	var player := Profiles.current()
+	var font := _profile_button.get_theme_default_font()
+	if player.is_empty():
+		_profile_button.draw_string(font, Vector2(14, 27), "SIGN IN", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(1.0, 0.82, 0.2))
+		return
+	var face: Texture2D = MatchSetup.load_character(int(player.get("avatar", 0))).face_texture
+	if face != null:
+		_profile_button.draw_texture_rect(face, Rect2(6, 4, 26, 32), false)
+	var name_text := str(player["name"])
+	var size_px := 16
+	while size_px > 11 and font.get_string_size(name_text, HORIZONTAL_ALIGNMENT_LEFT, -1, size_px).x > _profile_button.size.x - 46.0:
+		size_px -= 1
+	_profile_button.draw_string(font, Vector2(38, 26), name_text, HORIZONTAL_ALIGNMENT_LEFT, _profile_button.size.x - 44.0, size_px, Color.WHITE)
+
+
+## "Who's playing?": sign in, make a player, back up or restore progress.
+func show_profiles() -> ProfilePanel:
+	if not Profiles.enabled:
+		return null
+	for child in get_children():
+		if child is ProfilePanel:
+			return child as ProfilePanel
+	_play(UiSfx.Cue.SWITCH)
+	var panel := ProfilePanel.new(_compact)
+	panel.changed.connect(_on_profile_changed)
+	add_child(panel)
+	return panel
+
+
+## A different player signed in (or restored a backup): their unlocks and trophy count.
+func _on_profile_changed() -> void:
+	for card in _cards:
+		card.set_unlocked(MatchSetup.is_unlocked(card.roster_index))
+	if not MatchSetup.is_unlocked(player_one_index):
+		player_one_index = 0 if player_two_index != 0 else 1
+	if not MatchSetup.is_unlocked(player_two_index):
+		player_two_index = 1 if player_one_index != 1 else 0
+	_refresh()
+	_profile_button.queue_redraw()
+	_trophy_button.queue_redraw()
 
 
 ## Opens the achievements list over the screen.
@@ -516,8 +592,8 @@ func toggle_blood() -> void:
 
 func _refresh_blood_button() -> void:
 	var on := GameSettings.blood_enabled()
-	_blood_button.text = "BLOOD: ON" if on else "BLOOD: OFF"
-	CartoonStyle.style_button(_blood_button, Color(0.78, 0.1, 0.12) if on else Color(0.9, 0.92, 0.96), INK, Color.WHITE if on else INK, 16, 12)
+	CartoonStyle.style_button(_blood_button, Color(1, 1, 1, 0.95) if on else Color(0.82, 0.85, 0.9), INK, INK, 12, 12)
+	_blood_button.queue_redraw()
 
 
 ## Landscape screens use their full shape; anything narrower than 16:10 is boxed to 16:10.
