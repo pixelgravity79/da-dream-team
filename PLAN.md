@@ -523,23 +523,11 @@ The return now ends in a cartoon splat (`Fighter._play_return`, `splat_scale`, `
 ## Sound sweep: immersion
 
 - **`GameAudio` (autoload, `scripts/systems/game_audio.gd`).**
-  - **Menu music (action loop):** a driving synthesized track (A minor–F–C–G, a chord per bar, 150 bpm, 16 bars) plays on the select and lobby screens and fades out in the arena.
-    - Parts: a four-on-the-floor kick with a click, a snare and clap on 2 and 4, sixteenth hats with open off-beats, a filtered saw bass pumping in octaves, off-beat chord stabs, and a square lead riff that climbs higher in the second half.
-    - Movement: a crash opens each half, and the eighth bar of each half has a snare roll and a noise riser. Everything but the drums ducks under the kick, and soft saturation keeps it loud without clipping.
-    - Cost: it is made in 800-sample slices for up to 9 ms a frame at start-up, so it starts sooner on fast devices without stalling slow ones. It takes about 0.7 s of work in total on desktop.
-  - **Sunny Peaks birds:**
-    - Sky: small flocks (1-6 birds in a loose V) cross the sky every 6-14 s, flapping and sometimes gliding. They are drawn by `SkyDecor` (sky style "birds") behind the clouds and peaks, below the HUD.
-    - Sound (`BirdSong`): songbirds sing every 2.5-7 s. The calls are three caroling songs, a "tee-yoo" whistle and a falling trill, each at a random pitch and loudness. Each passing flock also chirps a few times.
-    - How the calls are made: whistled tones with an integrated pitch (smooth sweeps), a fast warble, a faint harmonic, swelling syllables and a short outdoor echo.
-    - Cost: the calls are made one per frame the first time Sunny Peaks is played, then kept for the session.
-    - The old looping chirps were removed from the map's breeze.
-  - **Victory fanfare (`VictoryMusic`):** a short, epic trumpet fanfare with a drum roll (4 s), which starts when the victory card pops in.
-    - Order: a snare roll swells for 0.9 s. A bass drum and crash kick off a heroic trumpet call (C, G-C-E, G held, E-G). A second short roll leads into a big held high C.
-    - Brass: two trumpets in harmony, slightly detuned, with a low brass note under the last chord. Each trumpet note scoops in, brightens as it gets louder, and has a breath puff and vibrato on long notes.
-    - A hall echo (0.11 s and 0.23 s repeats) rings it out.
-    - The knockout itself plays a deep boom-and-crash sting.
-    - The fanfare is made in small slices (about 2 ms a frame) during the match, kept for the session, and stopped on a rematch.
-  - **Punch:** menu picks and switches have a low thump under them. FIGHT! is a whoosh into a distorted boom with a power-chord stab and a crash. Body hits, headshots and landings in the arena have a sub-thump and saturation.
+  - **Menu music (chill hangout):** a lo-fi loop (84 bpm, swung, 8 bars, 22.9 s) on the select and lobby screens, faded out in the arena.
+    - Chords: Dm9, G13, Cmaj9, Am9 on an electric piano (sines with a bell-like attack and a slow tremolo).
+    - Rhythm: a round bass on the root with the fifth on the swung "and" of three, a soft boom-bap kick, a muffled snare on 2 and 4, and swung hats.
+    - Texture: a breathy tune in the second half, vinyl hiss and crackle, and a warm low-pass over everything.
+    - Cost: it is made in 800-sample slices for up to 9 ms a frame at start-up. The first half (no tune yet) loops on its own as soon as it is made, and the full loop takes over mid-play with no jump, because the first half is the same sound.
   - **No extra audio buses.** Adding a "Music" bus at runtime silenced all sound in the web build. Music muting is now done on the music player (`music_allowed()`), and "all off" mutes the Master bus. A test checks `AudioServer.bus_count == 1`. `tools/live_audio_probe.js` in the session scratchpad measured the web output: the old build peaked at 0.93, the broken one at 0, and the fixed one at 0.76.
   - **Button clicks:** a soft click for every button press, unless the screen played its own UiSfx cue in that frame (`UiSfx.last_frame`), so nothing doubles.
   - **Sound setting:** `GameSettings.sound_level` (2 = all on, 1 = music off, 0 = all off). The speaker button (`GameUI.sound_button`) cycles it; it sits top-right on the select screen (left of FULL SCREEN) and in the pause menu.
