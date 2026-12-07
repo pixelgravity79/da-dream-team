@@ -523,7 +523,11 @@ The return now ends in a cartoon splat (`Fighter._play_return`, `splat_scale`, `
 ## Sound sweep: immersion
 
 - **`GameAudio` (autoload, `scripts/systems/game_audio.gd`).**
-  - **Menu music:** a cheerful synthesized loop (C–G–Am–F, 124 bpm, 8 bars) with a bass, a plucked arpeggio, a bell melody and soft drums. It plays on the select and lobby screens and fades out in the arena. It is made 6000 samples per frame at start-up, so nothing stalls (about 0.35 s in total).
+  - **Menu music (action loop):** a driving synthesized track (A minor–F–C–G, a chord per bar, 150 bpm, 16 bars) plays on the select and lobby screens and fades out in the arena.
+    - Parts: a four-on-the-floor kick with a click, a snare and clap on 2 and 4, sixteenth hats with open off-beats, a filtered saw bass pumping in octaves, off-beat chord stabs, and a square lead riff that climbs higher in the second half.
+    - Movement: a crash opens each half, and the eighth bar of each half has a snare roll and a noise riser. Everything but the drums ducks under the kick, and soft saturation keeps it loud without clipping.
+    - Cost: it is made 2500 samples per frame at start-up, about 4 ms a frame on desktop and about 0.7 s in total.
+  - **Punch:** menu picks and switches have a low thump under them. FIGHT! is a whoosh into a distorted boom with a power-chord stab and a crash. Body hits, headshots and landings in the arena have a sub-thump and saturation.
   - **No extra audio buses.** Adding a "Music" bus at runtime silenced all sound in the web build. Music muting is now done on the music player (`music_allowed()`), and "all off" mutes the Master bus. A test checks `AudioServer.bus_count == 1`. `tools/live_audio_probe.js` in the session scratchpad measured the web output: the old build peaked at 0.93, the broken one at 0, and the fixed one at 0.76.
   - **Button clicks:** a soft click for every button press, unless the screen played its own UiSfx cue in that frame (`UiSfx.last_frame`), so nothing doubles.
   - **Sound setting:** `GameSettings.sound_level` (2 = all on, 1 = music off, 0 = all off). The speaker button (`GameUI.sound_button`) cycles it; it sits top-right on the select screen (left of FULL SCREEN) and in the pause menu.
