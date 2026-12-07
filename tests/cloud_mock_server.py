@@ -1,9 +1,10 @@
-"""A tiny stand-in for the Supabase endpoints the online accounts use, for tests/cloud_test.gd.
+"""A tiny stand-in for the Supabase auth endpoints the online accounts use, for
+tests/cloud_test.gd.
 
 Run: python3 tests/cloud_mock_server.py PORT
-Accounts and the `progress` table live in memory. Like Supabase, every call needs the
-apikey header, tokens belong to one user, and a user can only read or write their own row.
-GET /debug/rows shows the table (tests only).
+Accounts and their user metadata live in memory. Like Supabase, every call needs the
+apikey header, tokens belong to one user, and PUT /auth/v1/user changes only the caller's
+own metadata. GET/PUT /debug/rows read and write each account's saved progress (tests only).
 """
 import json, sys, uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -11,14 +12,15 @@ from urllib.parse import urlparse, parse_qs
 
 USERS = {}      # email -> {id, password}
 TOKENS = {}     # access or refresh token -> user id
-ROWS = {}       # user id -> row
+META = {}       # user id -> user_metadata
 
 
 def session(user_id):
     access, refresh = uuid.uuid4().hex, uuid.uuid4().hex
     TOKENS[access] = user_id
     TOKENS["r:" + refresh] = user_id
-    return {"access_token": access, "refresh_token": refresh, "token_type": "bearer", "user": {"id": user_id}}
+    return {"access_token": access, "refresh_token": refresh, "token_type": "bearer",
+            "user": {"id": user_id, "user_metadata": META.get(user_id, {})}}
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -44,21 +46,26 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         url = urlparse(self.path)
         if url.path == "/debug/rows":
-            return self.reply(200, ROWS)
+            # Each account's saved progress (its user_metadata.progress).
+            return self.reply(200, {uid: m.get("progress", {}) for uid, m in META.items()})
         if not self.headers.get("apikey"):
             return self.reply(401, {"message": "No API key"})
-        if url.path == "/rest/v1/progress":
-            user = self.caller()
-            want = parse_qs(url.query).get("user_id", [""])[0].replace("eq.", "")
-            rows = [ROWS[want]] if user == want and want in ROWS else []
-            return self.reply(200, rows)
         self.reply(404, {})
 
     def do_PUT(self):
-        if urlparse(self.path).path == "/debug/rows":
-            row = self.body()
-            ROWS[row["user_id"]] = row
+        url = urlparse(self.path)
+        data = self.body()
+        if url.path == "/debug/rows":
+            META.setdefault(data["user_id"], {})["progress"] = data["progress"]
             return self.reply(200, {})
+        if not self.headers.get("apikey"):
+            return self.reply(401, {"message": "No API key"})
+        if url.path == "/auth/v1/user":
+            user = self.caller()
+            if not user:
+                return self.reply(401, {"msg": "invalid JWT"})
+            META.setdefault(user, {}).update(data.get("data", {}))
+            return self.reply(200, {"id": user, "user_metadata": META[user]})
         self.reply(404, {})
 
     def do_POST(self):
@@ -87,12 +94,6 @@ class Handler(BaseHTTPRequestHandler):
                 if not user_id:
                     return self.reply(400, {"error_description": "Invalid Refresh Token"})
                 return self.reply(200, session(user_id))
-        if url.path == "/rest/v1/progress":
-            user = self.caller()
-            if not user or data.get("user_id") != user:
-                return self.reply(403, {"message": "new row violates row-level security policy"})
-            ROWS[user] = data
-            return self.reply(201, {})
         self.reply(404, {})
 
 

@@ -469,7 +469,8 @@ The return now ends in a cartoon splat (`Fighter._play_return`, `splat_scale`, `
 - **Accounts.** Supabase auth with email/password, where the username becomes `username@players.beaniemasters.example.com` (Confirm email turned off).
   - Usernames are 3–16 characters (letters, numbers, `_`); passwords are 6+ characters.
   - A local player stores only the account name and a refresh token, never the password.
-- **Data.** Table `progress` (user_id, name, avatar, data jsonb = a backup) with row-level security: each account sees and changes only its own row.
+- **Data.** Each account's own user metadata, `progress` = {name, avatar, data (a backup)}. It is read from the session's user on sign-in and refresh, and written with `PUT /auth/v1/user`. Only that account can read or change it, and no table or SQL is needed. The first version used a `progress` table, which needed SQL that was hard to paste on a phone.
+- **Project.** `https://jhakxxwazfxosxietvyg.supabase.co` with a publishable key (`sb_publishable_…`). The key goes in `apikey`, and `Authorization` carries only a signed-in user's token. Confirm email is off. Checked against the real project with the same requests: sign-up, save, wrong password, sign-in restore and refresh.
 - **Sync.** Every save first pulls the online copy and merges it (earned stays earned, counters keep the larger value), then upserts. Sign-in pulls and merges into a local player with that username (made if needed).
   - Saves happen after each match (`AchievementTracker`), when the select screen opens, and when signing in or creating an account.
 - **UI.** The ProfilePanel shows CREATE ACCOUNT / SIGN IN for an unlinked player, "ONLINE ACCOUNT: name – saves automatically" with SIGN OUT ONLINE for a linked one, and SIGN IN ONLINE on the first screen.
