@@ -86,6 +86,8 @@ var _angle := 0.0
 var _spin := 0.0
 var _angle_target := 0.0
 var _lying := false
+## How far down a leg reaches for lower ground under its shoe (px).
+const MAX_FOOT_DROP := 9.0
 var _get_up_from := 0.0
 var _get_up_time := 0.0
 ## Where the knockback started, and where the fighter's spot stays while the picture
@@ -717,6 +719,7 @@ func pose_throw() -> void:
 
 
 func _process(delta: float) -> void:
+	visuals.grounded = _motion == Motion.NONE and not is_defeated() and not _celebrating
 	if _motion != Motion.NONE:
 		_update_motion(delta)
 		return
@@ -748,4 +751,21 @@ func _process(delta: float) -> void:
 	visuals.arm_angle = _aim_pose + release * 0.85
 	_update_arm_hitbox()
 	visuals.rotation = facing * (release * 0.06 - recoil * 0.16)
-	visuals.position = Vector2(facing * (release * 3.0 - recoil * 5.0), -absf(sin(_idle_phase)) * 2.0)
+	# Feet stay planted: idle breathing is a slight stretch up from the feet, not a hop.
+	visuals.position = Vector2(facing * (release * 3.0 - recoil * 5.0), 0.0)
+	var breath := 0.012 * sin(_idle_phase * 2.0)
+	visuals.scale = Vector2(facing * (1.0 + 0.1 * _squash), 1.0 - 0.18 * _squash + breath)
+	visuals.foot_drop = _foot_drops(facing)
+
+
+## How far the ground sits below each shoe (back foot, front foot in art space), up to a
+## leg's reach, so on a slope the downhill foot steps down onto it.
+func _foot_drops(facing: float) -> Vector2:
+	if _surface.size() < 2:
+		return Vector2.ZERO
+	var drops := Vector2.ZERO
+	for k in 2:
+		var foot_x: float = -13.0 if k == 0 else 11.0
+		var ground := TerrainGenerator.surface_y(_surface, position.x + facing * foot_x)
+		drops[k] = clampf(ground - position.y, 0.0, MAX_FOOT_DROP)
+	return drops

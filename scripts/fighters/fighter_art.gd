@@ -60,6 +60,19 @@ var character: CharacterData:
 	set(value):
 		character = value
 		queue_redraw()
+## Standing on the ground: soft contact shadows under the shoes.
+var grounded := false:
+	set(value):
+		if value != grounded:
+			grounded = value
+			queue_redraw()
+## How far below the feet the ground is under each shoe (back foot, front foot), so on
+## a slope the downhill leg reaches down to it instead of dangling.
+var foot_drop := Vector2.ZERO:
+	set(value):
+		if value.distance_to(foot_drop) > 0.2:
+			foot_drop = value
+			queue_redraw()
 var arm_angle := 0.25:
 	set(value):
 		if not is_equal_approx(value, arm_angle):
@@ -137,9 +150,14 @@ func _draw() -> void:
 	# Hat Expert wears jeans; everyone else dark trousers.
 	var pants := Color(0.25, 0.37, 0.58) if hat_expert else INK.lightened(0.15)
 	# Two legs, each a rounded column (the tops hide under the body).
-	for leg in [[-18.0, -1.0], [1.0, 17.0]]:
+	if grounded:
+		# Soft contact shadows where the shoes meet the ground.
+		for foot in [[-13.0, foot_drop.x], [11.0, foot_drop.y]]:
+			_ellipse(Vector2(foot[0] + 2.0, 1.5 + foot[1]), Vector2(15.0, 3.6), Color(0.05, 0.08, 0.06, 0.28))
+			_ellipse(Vector2(foot[0] + 2.0, 1.5 + foot[1]), Vector2(10.0, 2.2), Color(0.05, 0.08, 0.06, 0.25))
+	for leg in [[-18.0, -1.0, foot_drop.x], [1.0, 17.0, foot_drop.y]]:
 		var shape := _patch(
-			[Vector2(leg[0] + 1.0, -46), Vector2(leg[1], -46), Vector2(leg[1] + 0.5, -6), Vector2(leg[0], -6)],
+			[Vector2(leg[0] + 1.0, -46), Vector2(leg[1], -46), Vector2(leg[1] + 0.5, -6 + leg[2]), Vector2(leg[0], -6 + leg[2])],
 			pants,
 			2
 		)
@@ -151,21 +169,7 @@ func _draw() -> void:
 			# A pale stitched seam down each jean leg.
 			var seam_x: float = (leg[0] + leg[1]) * 0.5 + 2.0
 			draw_line(Vector2(seam_x, -32), Vector2(seam_x, -9), Color(0.55, 0.68, 0.88, 0.6), 1.2, true)
-	if hat_expert:
-		_draw_sneakers(trim)
-	for foot in ([] if hat_expert else [-13, 11]):
-		var shoe := body.darkened(0.32)
-		_patch(
-			[
-				Vector2(foot - 8, -11),
-				Vector2(foot + 4, -11),
-				Vector2(foot + 13, -5),
-				Vector2(foot + 12, 1),
-				Vector2(foot - 9, 1)
-			],
-			shoe
-		)
-		draw_line(Vector2(foot - 5, -8), Vector2(foot + 3, -8), Color(1, 1, 1, 0.3), 2.0, true)
+	_draw_shoes(id, body, trim)
 	# The body: a rounded bean, wider at the shoulders, shaded so it reads as round.
 	var torso := _patch(PackedVector2Array(TORSO_POINTS), body)
 	_shade(torso, -15.0, 11.0, body.lightened(0.12), body.darkened(0.14))
@@ -210,22 +214,120 @@ func _draw_hood(body: Color) -> void:
 	_shade(hood, -20.0, 18.0, body.lightened(0.2), body.darkened(0.05))
 
 
-## Hat Expert's red high-top sneakers: white soles, a white toe cap and white laces.
-func _draw_sneakers(red: Color) -> void:
-	for foot in [-13, 11]:
-		_patch(
-			[Vector2(foot - 8, -14), Vector2(foot + 3, -14), Vector2(foot + 6, -8), Vector2(foot + 13, -5), Vector2(foot + 12, -2), Vector2(foot - 9, -2)],
-			red,
-			2
-		)
-		_patch(
-			[Vector2(foot - 10, -3), Vector2(foot + 13, -3), Vector2(foot + 13, 1), Vector2(foot - 10, 1)],
-			Color(0.97, 0.97, 0.95),
-			1
-		)
-		draw_circle(Vector2(foot + 9, -5), 2.6, Color(0.97, 0.97, 0.95), true, -1, true)
-		for k in 2:
-			draw_line(Vector2(foot - 3 + k * 3, -12), Vector2(foot - 1 + k * 3, -9), Color(0.97, 0.97, 0.95), 1.6, true)
+func _ellipse(center: Vector2, radius: Vector2, color: Color) -> void:
+	var points := PackedVector2Array()
+	for i in 20:
+		var t := TAU * i / 20.0
+		points.append(center + Vector2(cos(t) * radius.x, sin(t) * radius.y))
+	draw_colored_polygon(points, color)
+
+
+const WHITE_SOLE := Color(0.96, 0.96, 0.93)
+
+
+## Each fighter's own shoes, on both feet (each lowered to the ground under it):
+##   Beanie Master   glossy black captain's boots, a stacked heel and a gold buckle
+##   Scientist       clean white lab sneakers with green side stripes
+##   Electric Master dark tech runners with a glowing cyan sole and a lightning bolt
+##   Beanie Expert   light-blue skate shoes on a thick gum sole, with a white side stripe
+##   Hat Expert      red high-tops with white soles, toe caps and laces
+func _draw_shoes(id: String, body: Color, trim: Color) -> void:
+	for foot in [[-13.0, foot_drop.x], [11.0, foot_drop.y]]:
+		draw_set_transform(Vector2(foot[0], foot[1]), 0.0, Vector2.ONE)
+		match id:
+			"captain_barnaby": _boot(trim)
+			"chef_bruno": _lab_sneaker(trim)
+			"nova_spark": _tech_runner(trim)
+			"rico_skater": _skate_shoe(trim)
+			"hat_expert": _high_top(trim)
+			_: _sneaker(body.darkened(0.32), WHITE_SOLE)
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+
+## The common shoe: an upper with a rounded toe, on a sole. Returns the upper's shape.
+func _sneaker(upper: Color, sole: Color, top: float = -13.0, sole_depth: float = 4.5) -> PackedVector2Array:
+	var shape := _patch(
+		[Vector2(-8, top), Vector2(2, top), Vector2(5, -9), Vector2(12, -6.5), Vector2(14.5, -3), Vector2(-9.5, -3)],
+		upper,
+		2
+	)
+	_shade(shape, -4.0, 8.0, upper.lightened(0.12), upper.darkened(0.12))
+	_patch(
+		[Vector2(-10.5, -sole_depth + 1.0), Vector2(15, -sole_depth + 1.0), Vector2(14.5, 1.5), Vector2(-10.5, 1.5)],
+		sole,
+		1
+	)
+	return shape
+
+
+func _laces(color: Color) -> void:
+	# Short crossings over the tongue.
+	for k in 3:
+		var at := Vector2(1.0 + k * 2.4, -10.5 + k * 1.1)
+		draw_line(at + Vector2(-1.2, -0.8), at + Vector2(1.2, 0.8), color, 1.3, true)
+
+
+func _boot(buckle: Color) -> void:
+	var leather := Color(0.1, 0.1, 0.13)
+	_patch(
+		[Vector2(-8.5, -22), Vector2(3, -22), Vector2(4, -10), Vector2(12, -7), Vector2(14.5, -3), Vector2(-9.5, -3)],
+		leather,
+		2
+	)
+	# A stacked heel and a thin leather sole.
+	_patch([Vector2(-10, -4), Vector2(-2, -4), Vector2(-2.5, 1.5), Vector2(-9.5, 1.5)], Color(0.28, 0.17, 0.1), 1)
+	_patch([Vector2(-2, -3.5), Vector2(15, -3.5), Vector2(14.5, -0.5), Vector2(-2, -0.5)], Color(0.28, 0.17, 0.1), 1)
+	# Polish shine on the toe and the shaft, and a gold buckle strap.
+	draw_arc(Vector2(10, -4.5), 2.6, PI * 1.15, PI * 1.5, 5, Color(1, 1, 1, 0.4), 1.3, true)
+	draw_line(Vector2(-5.5, -19), Vector2(-5.5, -12), Color(1, 1, 1, 0.3), 1.8, true)
+	draw_line(Vector2(-8.5, -15), Vector2(3.5, -15), INK, 3.2, true)
+	draw_rect(Rect2(Vector2(-1.5, -17), Vector2(4, 4)), buckle, true)
+	draw_rect(Rect2(Vector2(-1.5, -17), Vector2(4, 4)), INK, false, 1.0)
+
+
+func _lab_sneaker(stripe: Color) -> void:
+	_sneaker(Color(0.95, 0.96, 0.97), Color(0.78, 0.8, 0.84))
+	# A toe cap seam, two green side stripes and grey laces.
+	draw_arc(Vector2(10, -3), 5.0, PI * 1.05, PI * 1.55, 6, Color(0.62, 0.66, 0.72), 1.3, true)
+	for k in 2:
+		draw_line(Vector2(-6.0 + k * 3.5, -4.5), Vector2(-2.0 + k * 3.5, -11.0), stripe, 1.8, true)
+	_laces(Color(0.55, 0.6, 0.68))
+
+
+func _tech_runner(glow: Color) -> void:
+	var upper := Color(0.13, 0.16, 0.3)
+	_sneaker(upper, Color(0.12, 0.13, 0.2), -12.0)
+	# A glowing line along the sole and a lightning bolt on the side.
+	draw_line(Vector2(-9.5, -1.2), Vector2(14, -1.2), Color(glow, 0.35), 4.0, true)
+	draw_line(Vector2(-9.5, -1.2), Vector2(14, -1.2), glow, 1.6, true)
+	draw_polyline(PackedVector2Array([Vector2(-5, -10), Vector2(-1, -7.5), Vector2(-3, -6.5), Vector2(2, -4.5)]), glow, 1.5, true)
+	_laces(Color(0.6, 0.85, 1.0, 0.8))
+
+
+func _skate_shoe(upper: Color) -> void:
+	# Flat and chunky: a low upper on a thick gum sole.
+	var shape := _patch(
+		[Vector2(-8, -12), Vector2(3, -12), Vector2(7, -8.5), Vector2(13.5, -7.5), Vector2(14.5, -4), Vector2(-9.5, -4)],
+		upper,
+		2
+	)
+	_shade(shape, -4.0, 8.0, upper.lightened(0.12), upper.darkened(0.12))
+	_patch([Vector2(-10.5, -5), Vector2(15.5, -5), Vector2(15, 1.5), Vector2(-10.5, 1.5)], Color(0.8, 0.56, 0.32), 1)
+	draw_line(Vector2(-10, -2), Vector2(15, -2), Color(0.62, 0.4, 0.2, 0.7), 1.0, true)
+	# A white side stripe swooping back, and a toe cap.
+	draw_polyline(PackedVector2Array([Vector2(-8, -6.5), Vector2(-3, -7), Vector2(1, -9.5)]), WHITE_SOLE, 2.4, true)
+	draw_arc(Vector2(11, -4.5), 4.0, PI * 1.05, PI * 1.6, 6, upper.darkened(0.3), 1.3, true)
+	_laces(WHITE_SOLE)
+
+
+func _high_top(red: Color) -> void:
+	_sneaker(red, WHITE_SOLE, -17.0)
+	# A white toe cap, a round ankle patch and white laces.
+	draw_arc(Vector2(10, -3), 5.0, PI * 1.0, PI * 1.6, 6, WHITE_SOLE, 2.2, true)
+	draw_circle(Vector2(-4.5, -12), 2.6, WHITE_SOLE, true, -1, true)
+	draw_circle(Vector2(-4.5, -12), 2.6, INK, false, 1.0, true)
+	for k in 3:
+		draw_line(Vector2(-0.5 + k * 2.2, -15.0 + k * 2.0), Vector2(2.5 + k * 2.2, -13.5 + k * 2.0), WHITE_SOLE, 1.5, true)
 
 
 func _draw_photo_head(face: Texture2D) -> void:
