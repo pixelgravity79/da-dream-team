@@ -1016,6 +1016,9 @@ func _check_profiles() -> void:
 	_check(not Profiles.has_current() and Profiles.players().size() == 1, "a player can be removed")
 	_check(Profiles.import_backup(backup) == "Brendan the" and Achievements.is_unlocked("first_win") and PlayerStats.value("wins") == 3.0, "a backup brings a removed player back with their trophies and stats")
 	_check(Profiles.import_backup("not a backup") == "", "other files are refused")
+	for player: Dictionary in Profiles.players():
+		Profiles.remove(player["id"])
+	_check(Profiles.import_backup(backup) == "Brendan the" and Profiles.has_current() and PlayerStats.value("wins") == 3.0, "a backup restores straight onto a new device, with nobody signed in")
 	PlayerStats.add("wins", 2.0)
 	PlayerStats.save()
 	Profiles.import_backup(backup)

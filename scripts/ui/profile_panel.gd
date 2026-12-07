@@ -105,6 +105,12 @@ func show_players() -> void:
 		hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		CartoonStyle.style_label(hint, 15 if _compact else 16, Color(0.85, 0.88, 0.95))
 		_body.add_child(hint)
+		if WebStorage.is_web():
+			# New device, or this browser forgot everything: bring a backup straight back.
+			var restore := HBoxContainer.new()
+			restore.alignment = BoxContainer.ALIGNMENT_CENTER
+			_body.add_child(restore)
+			restore.add_child(_button("LOAD BACKUP", Color(0.22, 0.52, 1.0), Color.WHITE, load_backup))
 
 
 ## The new-player form: a name and a face.
