@@ -85,6 +85,38 @@ static func rename(id: String, player_name: String, avatar: int) -> void:
 	save()
 
 
+## The local player linked to an online account (username), or "".
+static func find_by_account(account: String) -> String:
+	for player: Dictionary in players():
+		if str(player.get("account", "")) == account:
+			return player["id"]
+	return ""
+
+
+## A new local player for an online account, signed in. Returns their id.
+static func create_for_account(player_name: String, avatar: int, account: String) -> String:
+	var id := create(player_name, avatar)
+	set_account(id, account, "")
+	return id
+
+
+## Links (or with account "", unlinks) a player to an online account. Keeps the account's
+## refresh token so the game can sign in again by itself; never a password.
+static func set_account(id: String, account: String, refresh: String) -> void:
+	_ensure_loaded()
+	for player: Dictionary in _players:
+		if player["id"] == id:
+			player["account"] = account
+			player["refresh"] = refresh
+	save()
+
+
+## Merges backup data (a parsed backup) into the signed-in player's progress.
+static func merge_backup(data: Dictionary) -> void:
+	Achievements.restore(data.get("achievements", {}))
+	PlayerStats.restore(data.get("stats", {}))
+
+
 ## Removes a player and their progress. Signs out if it was the current one.
 static func remove(id: String) -> void:
 	_ensure_loaded()
@@ -149,8 +181,7 @@ static func import_backup(text: String) -> String:
 		_next_id += 1
 		_players.append({"id": id, "name": player_name, "avatar": clampi(int(data.get("avatar", 0)), 0, MatchSetup.STARTERS - 1)})
 	sign_in(id)
-	Achievements.restore(data.get("achievements", {}))
-	PlayerStats.restore(data.get("stats", {}))
+	merge_backup(data)
 	return player_name
 
 

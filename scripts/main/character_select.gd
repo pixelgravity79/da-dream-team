@@ -50,6 +50,10 @@ func _ready() -> void:
 	# Whoever signed in last on this device (their trophies, stats and unlocks).
 	Profiles.apply()
 	WebStorage.request_persistence()
+	# Signed in online: pick up anything earned on other devices.
+	var cloud := get_node_or_null("/root/Cloud")
+	if cloud != null and Profiles.enabled:
+		cloud.push_soon()
 	player_one_index = clampi(MatchSetup.player_one_index, 0, MatchSetup.ROSTER.size() - 1)
 	player_two_index = clampi(MatchSetup.player_two_index, 0, MatchSetup.ROSTER.size() - 1)
 	player_one_is_ai = MatchSetup.player_one_is_ai

@@ -19,6 +19,10 @@ var _name_edit: LineEdit
 var _avatar := 0
 var _avatar_buttons: Array[Button] = []
 var _remove_armed := false
+var _username_edit: LineEdit
+var _password_edit: LineEdit
+var _confirm_edit: LineEdit
+var _account_creating := false
 var _close_button: Button
 
 
@@ -92,6 +96,7 @@ func show_players() -> void:
 		var remove := _button("REMOVE %s" % str(Profiles.current()["name"]).to_upper(), Color(0.35, 0.38, 0.5), Color.WHITE, Callable())
 		remove.pressed.connect(_on_remove.bind(remove))
 		actions.add_child(remove)
+		_account_section()
 		var hint := Label.new()
 		hint.text = "Backups keep your trophies and stats safe if this browser forgets them (or to move to another device)."
 		hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -105,12 +110,128 @@ func show_players() -> void:
 		hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		CartoonStyle.style_label(hint, 15 if _compact else 16, Color(0.85, 0.88, 0.95))
 		_body.add_child(hint)
+		var restore := HBoxContainer.new()
+		restore.alignment = BoxContainer.ALIGNMENT_CENTER
+		restore.add_theme_constant_override("separation", 10)
+		_body.add_child(restore)
+		if _cloud_ready():
+			# Have an online account? Sign in and everything comes back.
+			restore.add_child(_button("SIGN IN ONLINE", Color(0.62, 0.4, 0.95), Color.WHITE, show_account_form.bind(false)))
 		if WebStorage.is_web():
 			# New device, or this browser forgot everything: bring a backup straight back.
-			var restore := HBoxContainer.new()
-			restore.alignment = BoxContainer.ALIGNMENT_CENTER
-			_body.add_child(restore)
 			restore.add_child(_button("LOAD BACKUP", Color(0.22, 0.52, 1.0), Color.WHITE, load_backup))
+
+
+## Online accounts (when the game has an online save set up, see CloudConfig).
+func _cloud_ready() -> bool:
+	var cloud := get_node_or_null("/root/Cloud")
+	return cloud != null and cloud.is_configured()
+
+
+func _cloud() -> Node:
+	return get_node_or_null("/root/Cloud")
+
+
+## The signed-in player's online account: linked (with SIGN OUT ONLINE) or not (with
+## CREATE ACCOUNT / SIGN IN).
+func _account_section() -> void:
+	if not _cloud_ready():
+		return
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 10)
+	_body.add_child(row)
+	var account := str(Profiles.current().get("account", ""))
+	if account != "":
+		var linked := Label.new()
+		linked.text = "ONLINE ACCOUNT: %s  -  saves automatically" % account
+		linked.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		CartoonStyle.style_label(linked, 15 if _compact else 16, Color(0.75, 0.6, 1.0), 4)
+		row.add_child(linked)
+		row.add_child(_button("SIGN OUT ONLINE", Color(0.35, 0.38, 0.5), Color.WHITE, _sign_out_online))
+	else:
+		var label := Label.new()
+		label.text = "SAVE ONLINE WITH A PASSWORD:"
+		label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		CartoonStyle.style_label(label, 15 if _compact else 16, Color(0.85, 0.88, 0.95), 4)
+		row.add_child(label)
+		row.add_child(_button("CREATE ACCOUNT", Color(0.62, 0.4, 0.95), Color.WHITE, show_account_form.bind(true)))
+		row.add_child(_button("SIGN IN", Color(0.45, 0.3, 0.75), Color.WHITE, show_account_form.bind(false)))
+
+
+## The online account form: username and password (and the password again, to create).
+func show_account_form(creating: bool) -> void:
+	_clear()
+	_account_creating = creating
+	_close_button.visible = Profiles.has_current()
+	var title := Label.new()
+	title.text = "CREATE AN ONLINE ACCOUNT" if creating else "SIGN IN ONLINE"
+	CartoonStyle.style_label(title, 20, Color(0.75, 0.6, 1.0), 5)
+	_body.add_child(title)
+	if creating:
+		var note := Label.new()
+		note.text = "Pick a username and a password you'll remember. Use them to sign in on any device."
+		note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		CartoonStyle.style_label(note, 14, Color(0.8, 0.83, 0.92))
+		_body.add_child(note)
+	_username_edit = _field("Username (letters and numbers)", false)
+	_password_edit = _field("Password (at least %d characters)" % 6, true)
+	if creating:
+		_confirm_edit = _field("Password again", true)
+	var actions := HBoxContainer.new()
+	actions.alignment = BoxContainer.ALIGNMENT_CENTER
+	actions.add_theme_constant_override("separation", 10)
+	_body.add_child(actions)
+	actions.add_child(_button("< BACK", Color(1, 1, 1, 0.9), INK, show_players))
+	actions.add_child(_button("CREATE ACCOUNT" if creating else "SIGN IN", GOLD, INK, submit_account))
+	_username_edit.grab_focus.call_deferred()
+
+
+func _field(placeholder: String, secret: bool) -> LineEdit:
+	var edit := LineEdit.new()
+	edit.placeholder_text = placeholder
+	edit.secret = secret
+	edit.custom_minimum_size = Vector2(0, 48)
+	edit.add_theme_font_size_override("font_size", 22)
+	edit.add_theme_stylebox_override("normal", CartoonStyle.panel(Color.WHITE, INK, 12, 3))
+	edit.add_theme_stylebox_override("focus", CartoonStyle.panel(Color.WHITE, GOLD, 12, 4))
+	edit.add_theme_color_override("font_color", INK)
+	edit.text_submitted.connect(func(_t: String) -> void: submit_account())
+	_body.add_child(edit)
+	return edit
+
+
+## Sends the account form to the online save.
+func submit_account() -> void:
+	var cloud := _cloud()
+	if cloud == null or _username_edit == null:
+		return
+	if _account_creating and _confirm_edit != null and _confirm_edit.text != _password_edit.text:
+		_say("The two passwords don't match.", Color(1.0, 0.65, 0.55))
+		return
+	_say("Talking to the online save...", Color(0.85, 0.88, 0.95))
+	if not cloud.finished.is_connected(_on_cloud_finished):
+		cloud.finished.connect(_on_cloud_finished, CONNECT_ONE_SHOT)
+	if _account_creating:
+		cloud.create_account(_username_edit.text, _password_edit.text)
+	else:
+		cloud.sign_in(_username_edit.text, _password_edit.text)
+
+
+func _on_cloud_finished(ok: bool, message: String) -> void:
+	if not is_inside_tree():
+		return
+	if ok:
+		changed.emit()
+		show_players()
+	_say(message, Color(0.7, 1.0, 0.75) if ok else Color(1.0, 0.65, 0.55))
+
+
+func _sign_out_online() -> void:
+	var cloud := _cloud()
+	if cloud != null:
+		cloud.finished.connect(_on_cloud_finished, CONNECT_ONE_SHOT)
+		cloud.sign_out()
 
 
 ## The new-player form: a name and a face.
@@ -290,6 +411,9 @@ func _clear() -> void:
 		child.queue_free()
 	_remove_armed = false
 	_name_edit = null
+	_username_edit = null
+	_password_edit = null
+	_confirm_edit = null
 	_avatar_buttons.clear()
 	_status.text = ""
 
