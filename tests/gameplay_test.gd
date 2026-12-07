@@ -68,6 +68,7 @@ func _process(delta: float) -> bool:
 				_phase = 2
 		2:
 			# Needs a running tree so the fighter and projectile get _ready.
+			_test_planted_feet()
 			_test_clone_throw()
 			_test_hit_effects()
 			_check_select_screen()
@@ -86,6 +87,27 @@ func _process(delta: float) -> bool:
 				_check_phone_layout()
 				_finish()
 	return false
+
+
+func _test_planted_feet() -> void:
+	var fighter := (load("res://scenes/fighters/fighter.tscn") as PackedScene).instantiate() as Fighter
+	root.add_child(fighter)
+	fighter.apply_character_data(MatchSetup.load_character(0))
+	fighter.spawn_x = 0.0
+	# Ground sloping down to the right: 0.3 px per px.
+	fighter.place_at_home(PackedVector2Array([Vector2(-200, 500), Vector2(200, 620)]))
+	fighter.facing_right = true
+	var lowest_lift := 0.0
+	for frame in 40:
+		fighter._process(0.05)
+		lowest_lift = minf(lowest_lift, fighter.visuals.position.y)
+	_check(is_zero_approx(lowest_lift), "standing idle, a fighter's feet never leave the ground (no hovering bob)")
+	var drops := fighter.visuals.foot_drop
+	_check(fighter.visuals.grounded and is_zero_approx(drops.x) and absf(drops.y - 3.3) < 0.2, "on a slope the downhill foot steps down to the ground (%.1f px), the uphill one stays put" % drops.y)
+	fighter.facing_right = false
+	fighter._process(0.05)
+	_check(fighter.visuals.foot_drop.x > 3.0 and is_zero_approx(fighter.visuals.foot_drop.y), "facing the other way, the other foot is the downhill one")
+	fighter.queue_free()
 
 
 func _test_clone_throw() -> void:

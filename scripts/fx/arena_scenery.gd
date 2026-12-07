@@ -2,6 +2,9 @@ extends Node2D
 ## Each repeating parallax layer paints one seamless 960 px tile, in the colours of the
 ## map's theme (MapTheme.palette, set by the arena).
 
+## The grass top stands this far above the ground line, so fighters' shoes sink into it.
+const GRASS_RISE := 4.0
+
 enum Layer { CLOUDS, PEAKS, FOREST, GROUND }
 @export var layer := Layer.PEAKS
 ## GROUND only: the walkable surface in this node's space, left to right (see TerrainGenerator).
@@ -175,8 +178,11 @@ func _ground() -> void:
 		if _is_wall(p, q):
 			continue
 		var depth := 20.0 + 6.0 * absf(sin(p.x * 0.05))
-		draw_colored_polygon(PackedVector2Array([p, q, q + Vector2(0, depth), p + Vector2(0, depth)]), _c("top"))
-		draw_line(p + Vector2(0, 3.5), q + Vector2(0, 3.5), _c("lip"), 7.0, true)
+		# The grass stands a little above the ground line, so feet sink into it instead of
+		# balancing on its edge (GRASS_RISE).
+		var rise := Vector2(0, -GRASS_RISE)
+		draw_colored_polygon(PackedVector2Array([p + rise, q + rise, q + Vector2(0, depth), p + Vector2(0, depth)]), _c("top"))
+		draw_line(p + rise + Vector2(0, 3.5), q + rise + Vector2(0, 3.5), _c("lip"), 7.0, true)
 		# A grass tuft hangs over each cliff edge.
 		if i + 2 < top.size() and _is_wall(q, top[i + 2]) and top[i + 2].y > q.y:
 			_tuft(q, 1.0)

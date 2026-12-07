@@ -538,3 +538,18 @@ The return now ends in a cartoon splat (`Fighter._play_return`, `splat_scale`, `
   - TURN: a two-note chime when a local human's turn starts.
   - SLOW: a swoosh when the finisher slow motion starts, with `AudioServer.playback_speed_scale` down to 0.6 at the slowest (reset on exit).
   - SPARKLE: a pop and bells when the victory card appears.
+
+## Planted feet and new shoes
+
+- **No more floating.** Fighters looked like they hovered for three reasons, all fixed:
+  - **Idle bob:** the idle animation lifted the whole body, feet included, 2 px. It is now a slight breathing stretch up from the feet, so the feet stay on the ground.
+  - **Grass edge:** the grass started exactly at the ground line, so soles balanced on its top edge. The grass top and its light lip now stand `GRASS_RISE` (4 px) above the ground line, so shoes sink into it. Collisions are unchanged.
+  - **Slopes:** on a slope the downhill foot dangled. Each leg now reaches down (up to `MAX_FOOT_DROP`, 9 px) to the ground under its own shoe (`Fighter._foot_drops`, `FighterArt.foot_drop`).
+- **Contact shadows:** soft shadows sit under each shoe while a fighter stands (`FighterArt.grounded`).
+- **Shoes per fighter** (`FighterArt._draw_shoes`):
+  - Beanie Master: glossy black captain's boots with a stacked heel and a gold buckle.
+  - Scientist: white lab sneakers with green stripes.
+  - Electric Master: dark tech runners with a glowing cyan sole and a lightning bolt.
+  - Beanie Expert: light-blue skate shoes on a thick gum sole.
+  - Hat Expert: red high-tops with white soles, toe caps, an ankle patch and laces.
+- **Tests:** idle feet never lift; on a slope the downhill foot steps down for either facing.
