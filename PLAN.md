@@ -498,3 +498,13 @@ The return now ends in a cartoon splat (`Fighter._play_return`, `splat_scale`, `
 - **Face picker.** Round fighter photos (`FaceButton`), gold with a check when chosen.
 - **Phone card.** The `NativeForm` card has the same look: stripes, a glowing gold border, a slanted ribbon title, and chunky buttons that press down.
 - **Fix.** Reopening the panel right after one closes no longer finds the closing one.
+
+## Pause menu
+
+- **Pause button (`scripts/ui/pause_menu.gd`).** A round pause button sits under the left health panel. The arena adds it to the HUD, and it is hidden once the match is over (the victory card has its own buttons). Escape toggles it.
+- **Offline (CPU, or two players on one device).** `get_tree().paused`, with RESUME, RESTART (`arena.rematch()`) and CHANGE FIGHTERS (`arena.leave_to_select()`). The menu uses `PROCESS_MODE_ALWAYS`, and the finisher slow motion waits while paused.
+- **Online.** Nothing pauses. The menu explains that both players must agree and offers ASK TO CHANGE FIGHTERS, which sends `{"t": "change_ask"}`.
+  - The other device pops up "CHANGE FIGHTERS?" with KEEP PLAYING (`{"t": "change_reply", "ok": false}`) or AGREE, which sends the existing `to_select` and takes both to character select.
+  - CANCEL withdraws an ask, and two asks crossing count as agreeing.
+  - Arena `_on_net_control` routes the messages to the menu.
+- **Tests.** gameplay checks pause/resume and the online ask, agree and decline with a stand-in arena (`tests/fake_online_arena.gd`). net_test sends an ask and a decline between two real loopback devices.

@@ -30,12 +30,15 @@ func _process(delta: float) -> bool:
 		_start()
 		return false
 	_time += delta
+	if _change_time >= 0.0:
+		_run_change_ask(delta)
+		return _change_time < 0.0 and _change_step >= 2
 	if _rematch_time >= 0.0:
 		# Phase 2: the guest asked for a rematch; the host picked the seeds for both.
 		_rematch_time += delta
 		if _rematch_time > 1.0:
 			_report_rematch()
-			return true
+			return _change_time < 0.0
 		return false
 	for device in _devices:
 		_drive(device, delta)
@@ -63,7 +66,37 @@ func _report_rematch() -> void:
 			fresh = fresh and is_equal_approx(fighter.current_hp, fighter.max_hp) and is_equal_approx(fighter.position.x, fighter.spawn_x)
 	_check(fresh, "the rematch starts at turn 1 with full hit points, everyone back on their spot, on both devices")
 	_check(_devices[0]["turns"].wind_system.level == _devices[1]["turns"].wind_system.level, "both devices roll the same wind for the rematch")
-	_finish()
+	# Phase 3: the host asks to change fighters through the pause menu; the guest says no.
+	_change_time = 0.0
+	_rematch_time = -1.0
+
+
+var _change_time := -1.0
+var _change_step := 0
+
+
+func _run_change_ask(delta: float) -> void:
+	_change_time += delta
+	var host: PauseMenu = _devices[0]["arena"].pause_menu
+	var guest: PauseMenu = _devices[1]["arena"].pause_menu
+	match _change_step:
+		0:
+			host.open()
+			host.ask_change()
+			_change_step = 1
+			_change_time = 0.0
+		1:
+			if _change_time > 0.6:
+				_check(guest.ask_state == PauseMenu.Ask.ASKED_BY_OTHER and guest.is_open(), "online, the other device is asked to agree to change fighters")
+				_check(not _devices[0]["arena"].get_tree().paused, "online, nobody's game is paused")
+				guest.answer(false)
+				_change_step = 2
+				_change_time = 0.0
+		2:
+			if _change_time > 0.6:
+				_check(host.ask_state == PauseMenu.Ask.NONE and is_instance_valid(_devices[0]["arena"]) and is_instance_valid(_devices[1]["arena"]), "when they say no, both keep playing")
+				_finish()
+				_change_time = -1.0
 
 
 func _start() -> void:
