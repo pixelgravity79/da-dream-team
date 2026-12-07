@@ -508,3 +508,14 @@ The return now ends in a cartoon splat (`Fighter._play_return`, `splat_scale`, `
   - CANCEL withdraws an ask, and two asks crossing count as agreeing.
   - Arena `_on_net_control` routes the messages to the menu.
 - **Tests.** gameplay checks pause/resume and the online ask, agree and decline with a stand-in arena (`tests/fake_online_arena.gd`). net_test sends an ask and a decline between two real loopback devices.
+
+## Polish pass: one menu style everywhere
+
+- **`GameUI` (`scripts/ui/game_ui.gd`).** Shared menu pieces: `card()` / `card_style()` (striped navy, glowing gold border), `ribbon()` (title on a slanted ink ribbon), `close_button()` (round red X), and `chunky_button()` / `style_chunky()` (buttons that press into a thick ink edge).
+- **Moved onto it.**
+  - `NoticeOverlay`: one-button messages such as the locked-fighter notice and "the other player left".
+  - The achievements and stats panel: round close button and chunky tabs.
+  - The victory card: navy card glowing in the winner's colour, a gold-edged ribbon, and chunky uppercase REMATCH / CHANGE FIGHTERS buttons.
+
+  These were the last screens in the old white or flat style.
+- **Fix.** The online pause menu clears a waiting "change fighters" request when a new match or rematch starts.

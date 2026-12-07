@@ -1071,5 +1071,8 @@ func _check_pause_menu() -> void:
 	online.ask_change()
 	online.on_ask()
 	_check(fake.left == 2, "both asking at once counts as agreeing")
+	online.ask_change()
+	online.call("_on_match_started", [])
+	_check(online.ask_state == PauseMenu.Ask.NONE and not online.is_open(), "a rematch clears a request that was still waiting")
 	fake.queue_free()
 

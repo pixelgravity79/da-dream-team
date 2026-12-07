@@ -55,13 +55,20 @@ func _ready() -> void:
 	var turns := _turn_manager()
 	if turns != null:
 		turns.match_over.connect(_on_match_over)
-		turns.match_started.connect(func(_r: Array) -> void: pause_button.visible = true)
+		turns.match_started.connect(_on_match_started)
 
 
 func _on_match_over(_winner: Fighter) -> void:
 	# The victory card has its own Rematch / Change Fighters.
 	close()
 	pause_button.visible = false
+
+
+## A new match (or rematch): any ask still waiting is over.
+func _on_match_started(_roster: Array) -> void:
+	ask_state = Ask.NONE
+	close()
+	pause_button.visible = true
 
 
 func is_online() -> bool:

@@ -27,9 +27,7 @@ func _build(message: String, button_text: String) -> void:
 	var center := CenterContainer.new()
 	center.set_anchors_preset(Control.PRESET_FULL_RECT)
 	dim.add_child(center)
-	var panel := PanelContainer.new()
-	panel.custom_minimum_size = Vector2(420, 0)
-	panel.add_theme_stylebox_override("panel", CartoonStyle.panel(Color(0.97, 0.98, 1.0), INK, 20, 5))
+	var panel := GameUI.card(480)
 	center.add_child(panel)
 	var column := VBoxContainer.new()
 	column.add_theme_constant_override("separation", 16)
@@ -38,15 +36,14 @@ func _build(message: String, button_text: String) -> void:
 	message_label.text = message
 	message_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	message_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	message_label.custom_minimum_size = Vector2(380, 0)
-	CartoonStyle.style_label(message_label, 22, INK)
+	message_label.custom_minimum_size = Vector2(420, 0)
+	CartoonStyle.style_label(message_label, 22, Color.WHITE, 6)
 	column.add_child(message_label)
-	var ok := Button.new()
-	ok.text = button_text
-	ok.custom_minimum_size = Vector2(0, 54)
-	CartoonStyle.style_button(ok, Color(0.95, 0.78, 0.22), INK, INK, 22, 16)
+	var row := CenterContainer.new()
+	column.add_child(row)
+	var ok := GameUI.chunky_button(button_text.to_upper(), GameUI.GOLD, INK, 22, Vector2(180, 56))
 	ok.pressed.connect(_on_ok)
-	column.add_child(ok)
+	row.add_child(ok)
 
 
 func _on_ok() -> void:

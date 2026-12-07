@@ -1,0 +1,130 @@
+class_name GameUI
+extends RefCounted
+## The game's shared menu pieces, so every overlay looks the same: a striped navy card
+## with a glowing gold border, a title on a slanted ink ribbon, a round red close button
+## and chunky buttons that press down into a thick ink edge.
+
+const INK := Color(0.08, 0.1, 0.16, 1)
+const GOLD := Color(1.0, 0.82, 0.2)
+const NAVY := Color(0.12, 0.14, 0.23)
+const SOFT := Color(0.82, 0.86, 0.95)
+const RED := Color(0.93, 0.3, 0.26)
+
+
+## The card's look. `glow` tints the border glow (gold by default).
+static func card_style(glow: Color = GOLD, margin: int = 20) -> StyleBoxFlat:
+	var box := StyleBoxFlat.new()
+	box.bg_color = NAVY
+	box.border_color = GOLD
+	box.set_border_width_all(5)
+	box.set_corner_radius_all(26)
+	box.shadow_color = Color(glow, 0.4)
+	box.shadow_size = 18
+	box.content_margin_left = margin + 2
+	box.content_margin_right = margin + 2
+	box.content_margin_top = margin - 6
+	box.content_margin_bottom = margin
+	return box
+
+
+## A PanelContainer card with faint diagonal stripes.
+static func card(min_width: float, glow: Color = GOLD, margin: int = 20) -> PanelContainer:
+	var panel := PanelContainer.new()
+	panel.custom_minimum_size = Vector2(min_width, 0)
+	panel.add_theme_stylebox_override("panel", card_style(glow, margin))
+	panel.draw.connect(draw_stripes.bind(panel))
+	return panel
+
+
+static func draw_stripes(panel: Control) -> void:
+	var inner := PackedVector2Array([Vector2(8, 8), Vector2(panel.size.x - 8, 8), panel.size - Vector2(8, 8), Vector2(8, panel.size.y - 8)])
+	var x := -panel.size.y
+	while x < panel.size.x:
+		var stripe := PackedVector2Array([
+			Vector2(x, panel.size.y), Vector2(x + 22.0, panel.size.y),
+			Vector2(x + 22.0 + panel.size.y * 0.5, 0), Vector2(x + panel.size.y * 0.5, 0),
+		])
+		for piece in Geometry2D.intersect_polygons(stripe, inner):
+			panel.draw_colored_polygon(piece, Color(1, 1, 1, 0.035))
+		x += 54.0
+
+
+## A centred title on a slanted ink ribbon. Returns [row, label].
+static func ribbon(text: String, font_size: int) -> Array:
+	var row := CenterContainer.new()
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var panel := PanelContainer.new()
+	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var box := StyleBoxFlat.new()
+	box.bg_color = INK
+	box.border_color = GOLD
+	box.set_border_width_all(3)
+	box.set_corner_radius_all(10)
+	box.skew = Vector2(-0.22, 0)
+	box.content_margin_left = 34
+	box.content_margin_right = 34
+	box.content_margin_top = 2
+	box.content_margin_bottom = 4
+	panel.add_theme_stylebox_override("panel", box)
+	var label := Label.new()
+	label.text = text
+	CartoonStyle.style_label(label, font_size, GOLD, 8)
+	panel.add_child(label)
+	row.add_child(panel)
+	return [row, label]
+
+
+## A round red close button with a white X.
+static func close_button() -> Button:
+	var button := Button.new()
+	button.custom_minimum_size = Vector2(48, 48)
+	button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	button.tooltip_text = "Close"
+	for state in ["normal", "hover", "pressed", "focus"]:
+		button.add_theme_stylebox_override(state, StyleBoxEmpty.new())
+	button.draw.connect(func() -> void:
+		var c := button.size * 0.5
+		button.draw_circle(c + Vector2(0, 3), 21.0, Color(0, 0, 0, 0.3), true, -1, true)
+		button.draw_circle(c, 21.0, INK, true, -1, true)
+		button.draw_circle(c, 17.5, RED.lightened(0.08) if button.is_hovered() else RED.darkened(0.05), true, -1, true)
+		button.draw_line(c + Vector2(-7, -7), c + Vector2(7, 7), Color.WHITE, 4.0, true)
+		button.draw_line(c + Vector2(7, -7), c + Vector2(-7, 7), Color.WHITE, 4.0, true))
+	button.mouse_entered.connect(button.queue_redraw)
+	button.mouse_exited.connect(button.queue_redraw)
+	return button
+
+
+## A chunky button that presses down into its thick ink edge (like the lobby keypad).
+static func chunky_button(text: String, bg: Color, font_color: Color, font_size: int = 18, min_size: Vector2 = Vector2(150, 54)) -> Button:
+	var button := Button.new()
+	button.text = text
+	button.custom_minimum_size = min_size
+	style_chunky(button, bg, font_color, font_size)
+	return button
+
+
+static func style_chunky(button: Button, bg: Color, font_color: Color, font_size: int = 18) -> void:
+	var normal := CartoonStyle.panel(bg, INK, 14, 3)
+	normal.border_width_bottom = 7
+	normal.shadow_size = 0
+	normal.content_margin_left = 18
+	normal.content_margin_right = 18
+	var hover := normal.duplicate() as StyleBoxFlat
+	hover.bg_color = bg.lightened(0.12)
+	var pressed_box := normal.duplicate() as StyleBoxFlat
+	pressed_box.border_width_bottom = 3
+	pressed_box.border_width_top = 7
+	pressed_box.bg_color = bg.darkened(0.08)
+	button.add_theme_stylebox_override("normal", normal)
+	button.add_theme_stylebox_override("hover", hover)
+	button.add_theme_stylebox_override("pressed", pressed_box)
+	button.add_theme_stylebox_override("focus", hover)
+	for color_name in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
+		button.add_theme_color_override(color_name, font_color)
+	if font_color == Color.WHITE:
+		button.add_theme_color_override("font_outline_color", INK)
+		button.add_theme_constant_override("outline_size", 5)
+	else:
+		button.remove_theme_color_override("font_outline_color")
+		button.add_theme_constant_override("outline_size", 0)
+	button.add_theme_font_size_override("font_size", font_size)

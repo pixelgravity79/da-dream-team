@@ -36,12 +36,7 @@ func _ready() -> void:
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(center)
-	var card := PanelContainer.new()
-	card.custom_minimum_size = Vector2(880 if _compact else 1000, 0)
-	var box := CartoonStyle.panel(Color(0.13, 0.15, 0.24), INK, 24, 6)
-	box.border_color = GOLD
-	box.set_content_margin_all(16 if _compact else 22)
-	card.add_theme_stylebox_override("panel", box)
+	var card := GameUI.card(880 if _compact else 1000, GameUI.GOLD, 16 if _compact else 20)
 	center.add_child(card)
 	var column := VBoxContainer.new()
 	column.add_theme_constant_override("separation", 10 if _compact else 14)
@@ -53,17 +48,14 @@ func _ready() -> void:
 	for index in 2:
 		var tab_button := Button.new()
 		tab_button.text = "ACHIEVEMENTS  %d/%d" % [Achievements.unlocked_count(), Achievements.LIST.size()] if index == Tab.ACHIEVEMENTS else "ALL-TIME STATS"
-		tab_button.custom_minimum_size = Vector2(0, 46)
+		tab_button.custom_minimum_size = Vector2(0, 52)
 		tab_button.pressed.connect(show_tab.bind(index))
 		header.add_child(tab_button)
 		_tab_buttons.append(tab_button)
 	var spacer := Control.new()
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	header.add_child(spacer)
-	var close_button := Button.new()
-	close_button.text = "X"
-	close_button.custom_minimum_size = Vector2(48, 44)
-	CartoonStyle.style_button(close_button, Color(0.93, 0.3, 0.26), INK, Color.WHITE, 20, 12)
+	var close_button := GameUI.close_button()
 	close_button.pressed.connect(close)
 	header.add_child(close_button)
 
@@ -77,7 +69,7 @@ func show_tab(which: int) -> void:
 	tab = which as Tab
 	for index in _tab_buttons.size():
 		var on := index == tab
-		CartoonStyle.style_button(_tab_buttons[index], GOLD if on else Color(0.2, 0.23, 0.34), INK, INK if on else Color.WHITE, 17 if _compact else 20, 12)
+		GameUI.style_chunky(_tab_buttons[index], GOLD if on else Color(0.24, 0.27, 0.4), INK if on else Color.WHITE, 17 if _compact else 19)
 	for child in _body.get_children():
 		child.queue_free()
 	if tab == Tab.ACHIEVEMENTS:
