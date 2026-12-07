@@ -734,6 +734,7 @@ func _check_select_screen() -> void:
 	_check_hat_expert()
 	_check_finisher_prediction()
 	_check_profiles()
+	_check_pause_menu()
 	var bar := HealthBar.new()
 	root.add_child(bar)
 	bar.max_value = 100.0
@@ -1030,4 +1031,45 @@ func _check_profiles() -> void:
 	Achievements.reread()
 	PlayerStats.path = saved_paths[1]
 	PlayerStats.reread()
+
+
+func _check_pause_menu() -> void:
+	# Against the CPU: a real arena, the game freezes.
+	MatchSetup.apply_on_start = false
+	var arena := (load(MatchSetup.ARENA_SCENE) as PackedScene).instantiate()
+	arena.set("player_two_is_ai", true)
+	arena.set("flat_terrain", true)
+	root.add_child(arena)
+	var menu := arena.find_child("PauseMenu", true, false) as PauseMenu
+	_check(menu != null and menu.pause_button.visible and not menu.is_online(), "the arena has a pause button")
+	menu.open()
+	_check(paused and menu.is_open(), "against the CPU, pausing freezes the game")
+	menu.close()
+	_check(not paused and not menu.is_open(), "resume unfreezes it")
+	arena.queue_free()
+	# Online: a stand-in arena that records messages.
+	var fake := Node.new()
+	fake.set_script(load("res://tests/fake_online_arena.gd"))
+	root.add_child(fake)
+	var online := PauseMenu.new()
+	online.arena = fake
+	fake.add_child(online)
+	online.open()
+	_check(not paused and online.is_open(), "online the menu opens but the game keeps going")
+	online.ask_change()
+	_check(fake.sent.back() == {"t": "change_ask"} and fake.left == 0, "asking to change fighters sends a request and waits")
+	online.on_reply({"t": "change_reply", "ok": false})
+	_check(fake.left == 0 and online.ask_state == PauseMenu.Ask.NONE and online.is_open(), "if the other player says no, both keep playing")
+	online.close()
+	online.on_ask()
+	_check(online.is_open() and online.ask_state == PauseMenu.Ask.ASKED_BY_OTHER, "the other player's request pops up")
+	online.answer(false)
+	_check(fake.sent.back().get("ok") == false and fake.left == 0, "saying KEEP PLAYING sends no and stays")
+	online.on_ask()
+	online.answer(true)
+	_check(fake.left == 1, "agreeing takes both back to character select")
+	online.ask_change()
+	online.on_ask()
+	_check(fake.left == 2, "both asking at once counts as agreeing")
+	fake.queue_free()
 

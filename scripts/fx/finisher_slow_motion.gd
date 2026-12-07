@@ -60,7 +60,7 @@ func _now() -> float:
 
 
 func _process(_delta: float) -> void:
-	if turn_manager == null:
+	if turn_manager == null or get_tree().paused:
 		return
 	if not _active and turn_manager.state == TurnManager.State.IN_FLIGHT and finishing_blow_coming():
 		_active = true

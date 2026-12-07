@@ -40,6 +40,8 @@ var net_rng_seed: int = 1
 var net_match: NetMatch
 ## Slot (0 = PlayerOne, 1 = PlayerTwo) that threw first this match, and the last winner.
 var first_slot: int = 0
+## The pause button and menu (PauseMenu).
+var pause_menu: PauseMenu
 var _last_winner_slot: int = -1
 
 var _player_one_facing: bool = true
@@ -78,6 +80,12 @@ func _ready() -> void:
 	slow_motion.turn_manager = turn_manager
 	slow_motion.camera = get_node_or_null("Camera2D") as FollowCamera
 	add_child(slow_motion)
+	pause_menu = PauseMenu.new()
+	pause_menu.name = "PauseMenu"
+	pause_menu.arena = self
+	pause_menu.compact = DeviceProfile.compact_ui()
+	var hud := get_node_or_null("HUD")
+	(hud if hud != null else self).add_child(pause_menu)
 	var tracker := AchievementTracker.new()
 	tracker.name = "AchievementTracker"
 	tracker.turn_manager = turn_manager
@@ -204,6 +212,12 @@ func _on_net_control(msg: Dictionary) -> void:
 			_apply_online_rematch(msg)
 		"to_select":
 			_go_to_select()
+		"change_ask":
+			if pause_menu != null:
+				pause_menu.on_ask()
+		"change_reply":
+			if pause_menu != null:
+				pause_menu.on_reply(msg)
 
 
 func _on_peer_left() -> void:
@@ -271,6 +285,7 @@ func _go_to_select() -> void:
 	MatchSetup.player_two_is_ai = player_two_is_ai
 	MatchSetup.apply_on_start = false
 	turn_manager.stop_match()
+	get_tree().paused = false
 	get_tree().change_scene_to_file(MatchSetup.SELECT_SCENE)
 
 
