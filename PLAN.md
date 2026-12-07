@@ -475,3 +475,11 @@ The return now ends in a cartoon splat (`Fighter._play_return`, `splat_scale`, `
   - Saves happen after each match (`AchievementTracker`), when the select screen opens, and when signing in or creating an account.
 - **UI.** The ProfilePanel shows CREATE ACCOUNT / SIGN IN for an unlinked player, "ONLINE ACCOUNT: name – saves automatically" with SIGN OUT ONLINE for a linked one, and SIGN IN ONLINE on the first screen.
 - **Tests.** `tests/cloud_test.gd` runs against `tests/cloud_mock_server.py` (13 checks: sign-up, duplicate, wrong password, push, new-device restore, two-device merge, sign-out).
+
+## Typing on phones (NativeForm)
+
+- **Why.** The web export has `html/experimental_virtual_keyboard=false`, and Godot's own web text boxes do not reliably bring up a phone keyboard (and iPhone zooms in on small inputs). So signing in on a phone looked broken.
+- **Fix: `NativeForm` (`scripts/systems/native_form.gd`).** On web plus touch (`NativeForm.wanted()`), the account form (username, password, confirm) and the new player's name open a game-styled HTML card at the top of the screen with real `<input>`s.
+  - Inputs use 18 px text, so iPhone does not zoom, and have proper autocomplete hints, so password managers work.
+  - Submit and Back return the values (or null) to a Godot callback. The card then removes itself and refocuses the canvas.
+  - Desktop keeps Godot's own text boxes.
