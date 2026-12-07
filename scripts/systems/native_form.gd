@@ -43,6 +43,12 @@ static func _on_done(args: Array) -> void:
 const JS := """
 	var old = document.getElementById('bm-form');
 	if (old) { old.remove(); }
+	if (!document.getElementById('bm-form-style')) {
+		var style = document.createElement('style');
+		style.id = 'bm-form-style';
+		style.textContent = '#bm-form input::placeholder { color: #5f6878; opacity: 1; }';
+		document.head.appendChild(style);
+	}
 	var wrap = document.createElement('div');
 	wrap.id = 'bm-form';
 	wrap.style.cssText = 'position:fixed;inset:0;z-index:1000;background:rgba(5,8,16,0.72);' +

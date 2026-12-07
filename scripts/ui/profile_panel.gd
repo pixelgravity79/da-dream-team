@@ -199,6 +199,8 @@ func _field(placeholder: String, secret: bool) -> LineEdit:
 	edit.add_theme_stylebox_override("normal", CartoonStyle.panel(Color.WHITE, INK, 12, 3))
 	edit.add_theme_stylebox_override("focus", CartoonStyle.panel(Color.WHITE, GOLD, 12, 4))
 	edit.add_theme_color_override("font_color", INK)
+	# Hint text dark enough to read on the white box.
+	edit.add_theme_color_override("font_placeholder_color", Color(0.38, 0.42, 0.5))
 	edit.text_submitted.connect(func(_t: String) -> void: submit_account())
 	_body.add_child(edit)
 	return edit
@@ -281,6 +283,8 @@ func show_new_player() -> void:
 	_name_edit.add_theme_stylebox_override("normal", CartoonStyle.panel(Color.WHITE, INK, 12, 3))
 	_name_edit.add_theme_stylebox_override("focus", CartoonStyle.panel(Color.WHITE, GOLD, 12, 4))
 	_name_edit.add_theme_color_override("font_color", INK)
+	# Hint text dark enough to read on the white box.
+	_name_edit.add_theme_color_override("font_placeholder_color", Color(0.38, 0.42, 0.5))
 	_name_edit.text_submitted.connect(func(_t: String) -> void: create_player())
 	_body.add_child(_name_edit)
 	var pick := Label.new()
