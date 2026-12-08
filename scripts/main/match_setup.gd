@@ -43,6 +43,17 @@ static var ai_difficulty: AIProfile.Difficulty = AIProfile.Difficulty.NORMAL
 static var boss_mode: bool = false
 
 
+## Goes to another screen with a soft fade (SceneFader), or straight there if it is not
+## running (some tests).
+static func go_to(path: String) -> void:
+	var tree := Engine.get_main_loop() as SceneTree
+	var fader := tree.root.get_node_or_null("SceneFader")
+	if fader != null and fader.has_method("change_scene"):
+		fader.call("change_scene", path)
+	else:
+		tree.change_scene_to_file(path)
+
+
 ## True if this device may pick roster `index`.
 static func is_unlocked(index: int) -> bool:
 	if index == TOP_DOG:

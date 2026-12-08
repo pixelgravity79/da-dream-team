@@ -21,6 +21,10 @@ func _init(compact: bool = false) -> void:
 	_compact = compact
 
 
+## The card (it eases in and out, see GameUI.pop_in), and whether it is closing.
+var _card: Control
+var _closing := false
+
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP
@@ -38,6 +42,8 @@ func _ready() -> void:
 	add_child(center)
 	var card := GameUI.card(880 if _compact else 1000, GameUI.GOLD, 16 if _compact else 20)
 	center.add_child(card)
+	_card = card
+	GameUI.pop_in(self, card)
 	var column := VBoxContainer.new()
 	column.add_theme_constant_override("separation", 10 if _compact else 14)
 	card.add_child(column)
@@ -273,4 +279,11 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func close() -> void:
-	queue_free()
+	if _closing:
+		return
+	_closing = true
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	if _card == null or not is_inside_tree():
+		queue_free()
+		return
+	GameUI.pop_out(self, _card, queue_free)

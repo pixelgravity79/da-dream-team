@@ -36,6 +36,10 @@ func _init(compact: bool = false) -> void:
 	_compact = compact
 
 
+## The card (it eases in and out, see GameUI.pop_in), and whether it is closing.
+var _card: Control
+var _closing := false
+
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP
@@ -50,6 +54,7 @@ func _ready() -> void:
 	add_child(center)
 	# The card: striped navy with a glowing gold border, like the victory card.
 	var card := PanelContainer.new()
+	_card = card
 	card.custom_minimum_size = Vector2(880 if _compact else 960, 0)
 	var box := StyleBoxFlat.new()
 	box.bg_color = NAVY
@@ -65,6 +70,7 @@ func _ready() -> void:
 	card.add_theme_stylebox_override("panel", box)
 	card.draw.connect(_draw_card_stripes.bind(card))
 	center.add_child(card)
+	GameUI.pop_in(self, card)
 	var column := VBoxContainer.new()
 	column.add_theme_constant_override("separation", 10 if _compact else 12)
 	card.add_child(column)
@@ -398,9 +404,19 @@ func restore_backup(text: String) -> bool:
 
 
 func close() -> void:
-	if not Profiles.has_current():
+	if not Profiles.has_current() or _closing:
 		return
-	queue_free()
+	_closing = true
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	if _card == null or not is_inside_tree():
+		queue_free()
+		return
+	GameUI.pop_out(self, _card, queue_free)
+
+
+## Closing (fading out): not the panel to reuse for a new "Who's playing?".
+func is_closing() -> bool:
+	return _closing
 
 
 func _on_remove(button: Button) -> void:

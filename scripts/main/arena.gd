@@ -485,7 +485,7 @@ func _go_to_select() -> void:
 	MatchSetup.apply_on_start = false
 	turn_manager.stop_match()
 	get_tree().paused = false
-	get_tree().change_scene_to_file(MatchSetup.SELECT_SCENE)
+	MatchSetup.go_to(MatchSetup.SELECT_SCENE)
 
 
 func _prepare_fighter(fighter: Fighter, index: int, facing: bool, ai: bool) -> void:

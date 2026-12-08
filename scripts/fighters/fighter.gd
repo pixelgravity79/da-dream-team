@@ -229,7 +229,11 @@ func apply_damage(amount: float, hit_zone: String = "torso") -> float:
 		return 0.0
 	var final_damage: float = maxf(0.0, amount)
 	current_hp = maxf(0.0, current_hp - final_damage)
-	hp_bar.value = current_hp
+	# The little bar over the head slides down to its new value.
+	if is_inside_tree():
+		create_tween().tween_property(hp_bar, "value", current_hp, 0.3).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	else:
+		hp_bar.value = current_hp
 	if final_damage > 0.0:
 		_recoil_time = 0.24
 	damaged.emit(self, final_damage, hit_zone, current_hp)

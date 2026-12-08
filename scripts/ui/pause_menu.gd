@@ -26,6 +26,10 @@ var compact := false
 var pause_button: Button
 var ask_state: Ask = Ask.NONE
 var _overlay: Control
+## The menu card (it eases in and out, see GameUI.pop_in), and whether it is closing.
+var _card: Control
+var _closing := false
+var _pop_tween: Tween
 var _card_column: VBoxContainer
 var _title: Label
 var _status: Label
@@ -76,7 +80,7 @@ func is_online() -> bool:
 
 
 func is_open() -> bool:
-	return _overlay.visible
+	return _overlay.visible and not _closing
 
 
 func _turn_manager() -> TurnManager:
@@ -87,7 +91,7 @@ func _turn_manager() -> TurnManager:
 func open() -> void:
 	if is_open():
 		return
-	_overlay.visible = true
+	_show_overlay()
 	if is_online():
 		_show_online()
 	else:
@@ -95,10 +99,38 @@ func open() -> void:
 		_show_offline()
 
 
+## Shows the menu (easing in), cancelling a close that is still fading out.
+func _show_overlay() -> void:
+	var was_shown := _overlay.visible and not _closing
+	_closing = false
+	_overlay.visible = true
+	if _pop_tween != null:
+		_pop_tween.kill()
+		_pop_tween = null
+	if _card != null and not was_shown and is_inside_tree():
+		_pop_tween = GameUI.pop_in(_overlay, _card)
+	else:
+		_overlay.modulate.a = 1.0
+		if _card != null:
+			_card.scale = Vector2.ONE
+
+
 func close() -> void:
-	_overlay.visible = false
 	if get_tree() != null:
 		get_tree().paused = false
+	if not _overlay.visible or _closing:
+		return
+	if _card == null or not is_inside_tree():
+		_overlay.visible = false
+		return
+	_closing = true
+	if _pop_tween != null:
+		_pop_tween.kill()
+	_pop_tween = GameUI.pop_out(_overlay, _card, func() -> void:
+		if _closing:
+			_overlay.visible = false
+			_overlay.modulate.a = 1.0
+			_closing = false)
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -191,7 +223,7 @@ func on_ask() -> void:
 		answer(true)
 		return
 	ask_state = Ask.ASKED_BY_OTHER
-	_overlay.visible = true
+	_show_overlay()
 	_show_online()
 
 
@@ -206,7 +238,7 @@ func on_reply(msg: Dictionary) -> void:
 		return
 	if ask_state == Ask.WAITING:
 		ask_state = Ask.NONE
-		_overlay.visible = true
+		_show_overlay()
 		_title.text = "KEEP PLAYING"
 		_say("The other player wants to keep playing.", Color(1.0, 0.65, 0.55))
 		_set_buttons([["OK", GOLD, INK, close]])
@@ -247,6 +279,7 @@ func _build_overlay() -> void:
 	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_overlay.add_child(center)
 	var card := PanelContainer.new()
+	_card = card
 	card.custom_minimum_size = Vector2(620 if compact else 680, 0)
 	var box := StyleBoxFlat.new()
 	box.bg_color = NAVY

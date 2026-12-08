@@ -126,22 +126,61 @@ func _draw() -> void:
 			for bird in birds:
 				_draw_bird(bird, view)
 		"stars":
+			var dots := _Dots.new()
 			for p in _points:
 				var twinkle := 0.45 + 0.55 * (0.5 + 0.5 * sin(_time * (1.5 + p.z * 3.0) + p.z * 40.0))
-				draw_circle(Vector2(p.x * view.x, p.y * view.y), 1.0 + p.z * 1.6, Color(1, 1, 0.9, twinkle))
+				dots.add(Vector2(p.x * view.x, p.y * view.y), 1.0 + p.z * 1.6, Color(1, 1, 0.9, twinkle))
+			dots.draw(self)
 			var moon := Vector2(view.x * 0.8, view.y * 0.18)
 			var radius := view.y * 0.06
 			draw_circle(moon, radius * 2.2, Color(0.85, 0.9, 1.0, 0.08))
 			draw_circle(moon, radius, Color(0.98, 0.96, 0.85))
 			draw_circle(moon + Vector2(radius * 0.45, -radius * 0.2), radius * 0.85, Color(0.1, 0.12, 0.3))
 		"snow":
+			var dots := _Dots.new()
 			for p in _points:
 				var y := fposmod(p.y + _time * (0.05 + 0.06 * p.z), 1.05) - 0.03
 				var x := p.x * view.x + sin(_time * (0.8 + p.z) + p.z * 20.0) * 18.0
-				draw_circle(Vector2(x, y * view.y), 1.5 + p.z * 2.5, Color(1, 1, 1, 0.85))
+				dots.add(Vector2(x, y * view.y), 1.5 + p.z * 2.5, Color(1, 1, 1, 0.85))
+			dots.draw(self)
 		"embers":
+			var dots := _Dots.new()
 			for p in _points:
 				var y := 1.03 - fposmod(p.y + _time * (0.05 + 0.08 * p.z), 1.06)
 				var x := p.x * view.x + sin(_time * (1.2 + p.z * 2.0) + p.z * 30.0) * 14.0
 				var glow := 0.5 + 0.5 * sin(_time * 6.0 + p.z * 50.0)
-				draw_circle(Vector2(x, y * view.y), 1.5 + p.z * 2.0, Color(1.0, 0.55 + 0.3 * glow, 0.2, 0.55 + 0.4 * glow))
+				dots.add(Vector2(x, y * view.y), 1.5 + p.z * 2.0, Color(1.0, 0.55 + 0.3 * glow, 0.2, 0.55 + 0.4 * glow))
+			dots.draw(self)
+
+
+## Many small round dots (stars, snowflakes, embers) as one batch: one draw call for all
+## of them, instead of one per dot (90 stars were thousands of draw calls a frame). Each
+## dot is a little fan with a soft one-pixel rim, so it stays smooth.
+class _Dots:
+	const SIDES := 8
+	var points := PackedVector2Array()
+	var colors := PackedColorArray()
+	var indices := PackedInt32Array()
+
+	func add(center: Vector2, radius: float, color: Color) -> void:
+		var first := points.size()
+		points.append(center)
+		colors.append(color)
+		var clear := Color(color, 0.0)
+		for i in SIDES:
+			var dir := Vector2.from_angle(TAU * i / SIDES)
+			points.append(center + dir * maxf(radius - 0.5, 0.3))
+			colors.append(color)
+			points.append(center + dir * (radius + 0.7))
+			colors.append(clear)
+		for i in SIDES:
+			var inner := first + 1 + i * 2
+			var outer := inner + 1
+			var next_inner := first + 1 + ((i + 1) % SIDES) * 2
+			var next_outer := next_inner + 1
+			indices.append_array([first, inner, next_inner, inner, outer, next_outer, inner, next_outer, next_inner])
+
+	func draw(item: CanvasItem) -> void:
+		if indices.is_empty():
+			return
+		RenderingServer.canvas_item_add_triangle_array(item.get_canvas_item(), indices, points, colors)

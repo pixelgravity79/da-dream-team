@@ -7,6 +7,9 @@ signal confirmed
 const INK := Color(0.08, 0.1, 0.16)
 
 var message_label: Label
+var _dim: Control
+var _card: Control
+var _closing := false
 
 
 static func show_notice(parent: Node, message: String, button_text: String = "OK") -> NoticeOverlay:
@@ -29,6 +32,9 @@ func _build(message: String, button_text: String) -> void:
 	dim.add_child(center)
 	var panel := GameUI.card(480)
 	center.add_child(panel)
+	_dim = dim
+	_card = panel
+	GameUI.pop_in(dim, panel)
 	var column := VBoxContainer.new()
 	column.add_theme_constant_override("separation", 16)
 	panel.add_child(column)
@@ -47,5 +53,8 @@ func _build(message: String, button_text: String) -> void:
 
 
 func _on_ok() -> void:
+	if _closing:
+		return
+	_closing = true
 	confirmed.emit()
-	queue_free()
+	GameUI.pop_out(_dim, _card, queue_free)

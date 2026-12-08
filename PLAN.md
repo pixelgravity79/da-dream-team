@@ -673,3 +673,17 @@ The return now ends in a cartoon splat (`Fighter._play_return`, `splat_scale`, `
 - **Picking again mid-fade:** the outgoing fighter fades from wherever it was, without popping back to full.
 - **Glow and text:** the stage glow blends to the new fighter's colour. The details dip to 35% and fade back in, instead of blinking out.
 - **Cost:** the hidden layer is not drawn, so the select screen stays at 1,077 draw calls.
+
+## Smoothness sweep
+
+- **Faster arena drawing.** It took 50-55 ms a frame on the test machine on Night and Volcano. Frame time is now 35-45% lower on every map (Sunny Peaks 44 -> 25 ms, Night 50 -> 29, Volcano 55 -> 29). The picture is unchanged (all five maps checked).
+  - Stars, snowflakes and embers (`SkyDecor._Dots`) are one batched triangle array a frame, not one draw per dot. The 90 night stars alone were about 2,650 draw calls a frame. Each dot keeps a soft one-pixel rim.
+  - The ground's grass is one band and one lip line per run of gentle ground (`_grass_run`), and the rock strata are long polylines, instead of segment by segment.
+  - Clouds, trees, cacti, dead trees and snow caps merge same-coloured shapes into a few silhouettes first (`ArenaScenery._fill_merged`).
+- **Screen changes fade** (`SceneFader` autoload, `MatchSetup.go_to`). Select, arena, lobby and back: a 0.22 s fade to dark blue, then the new screen fades in over 0.32 s. Clicks are blocked while covered. The game also fades in when it first opens.
+- **Pop-ups open and close softly** (`GameUI.pop_in` / `pop_out`, real time so they work while paused or in slow motion).
+  - **Opening:** the pop-up fades in while the card eases up from 94%.
+  - **Closing:** it fades out while easing down slightly.
+  - **Used for:** the pause menu, achievements, profiles and notices.
+  - **Edge cases:** a pause menu re-shown mid-fade cancels the fade, and a closing profile panel is not reused.
+- **Health bars glide.** The HUD bars' fill glides to the new value (the damage trail and flash are unchanged), and the small bar over each fighter's head slides down over 0.3 s.

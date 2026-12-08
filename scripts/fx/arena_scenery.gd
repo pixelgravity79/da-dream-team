@@ -89,11 +89,15 @@ func _draw() -> void:
 				],
 				_c("forest_back")
 			)
+			var trees: Array[PackedVector2Array] = []
+			var caps: Array[PackedVector2Array] = []
 			for i in range(1, 30):
 				var x := i * 32.0
 				var y := 540.0 + 17.0 * sin(x * TAU / 960.0)
 				var height := 21.0 + fmod(i * 13.0, 28.0)
-				_tree(i, x, y, height)
+				_tree(i, x, y, height, trees, caps)
+			_fill_merged(trees, _c("tree"))
+			_fill_merged(caps, Color.WHITE)
 			Smooth.fill(self, 
 				[
 					Vector2(0, 536),
@@ -110,47 +114,77 @@ func _draw() -> void:
 			_ground()
 
 
+## A cloud: four puffs and a flat base merged into one shape (one draw instead of six),
+## with a shaded underside.
 func _cloud(at: Vector2, size_factor: float) -> void:
+	var parts: Array[PackedVector2Array] = [
+		_circle_points(Vector2(-35, -4), 15), _circle_points(Vector2(-9, -15), 26),
+		_circle_points(Vector2(18, -12), 20), _circle_points(Vector2(41, -2), 13),
+		PackedVector2Array([Vector2(-37, -3), Vector2(43, -3), Vector2(43, 11), Vector2(-37, 11)]),
+	]
 	draw_set_transform(at, 0, Vector2.ONE * size_factor)
-	var cloud := _c("cloud")
-	draw_circle(Vector2(-35, -4), 15, cloud, true, -1, true)
-	draw_circle(Vector2(-9, -15), 26, cloud, true, -1, true)
-	draw_circle(Vector2(18, -12), 20, cloud, true, -1, true)
-	draw_circle(Vector2(41, -2), 13, cloud, true, -1, true)
-	draw_rect(Rect2(-37, -3, 80, 14), cloud)
+	_fill_merged(parts, _c("cloud"))
 	draw_line(Vector2(-33, 12), Vector2(45, 12), _c("cloud_shade"), 4, true)
+	draw_set_transform(Vector2.ZERO, 0, Vector2.ONE)
 
 
-## One tree of the tree line, in the theme's style (pine, snowy pine, cactus, dead tree).
-func _tree(i: int, x: float, y: float, height: float) -> void:
-	var color := _c("tree")
+## Scenery is made of many small overlapping shapes; drawn one by one that is hundreds
+## of draw calls every frame. Shapes of one colour are merged into a few silhouettes
+## first (the same picture, far fewer draws).
+func _fill_merged(parts: Array[PackedVector2Array], color: Color) -> void:
+	var merged: Array[PackedVector2Array] = []
+	for part in parts:
+		var shape := part
+		var apart: Array[PackedVector2Array] = []
+		for other in merged:
+			var outers := Geometry2D.merge_polygons(shape, other).filter(func(p: PackedVector2Array) -> bool: return not Geometry2D.is_polygon_clockwise(p))
+			if outers.size() == 1:
+				shape = outers[0]
+			else:
+				apart.append(other)
+		apart.append(shape)
+		merged = apart
+	for shape in merged:
+		Smooth.fill(self, shape, color)
+
+
+static func _circle_points(center: Vector2, radius: float, count: int = 20) -> PackedVector2Array:
+	var points := PackedVector2Array()
+	for i in count:
+		points.append(center + Vector2.from_angle(TAU * i / count) * radius)
+	return points
+
+
+static func _rect_points(rect: Rect2) -> PackedVector2Array:
+	return PackedVector2Array([rect.position, Vector2(rect.end.x, rect.position.y), rect.end, Vector2(rect.position.x, rect.end.y)])
+
+
+## One tree of the tree line, in the theme's style (pine, snowy pine, cactus, dead tree),
+## added to `shapes` (and snowy tops to `caps`) to be merged and drawn together.
+func _tree(i: int, x: float, y: float, height: float, shapes: Array[PackedVector2Array], caps: Array[PackedVector2Array]) -> void:
 	match str(palette.get("trees", "pine")):
 		"cactus":
 			if i % 3 != 0:
 				return
 			var h := height + 12.0
-			draw_rect(Rect2(x - 5, y - h, 10, h + 40), color)
-			draw_circle(Vector2(x, y - h), 5, color)
-			draw_rect(Rect2(x - 15, y - h * 0.6, 10, 6), color)
-			draw_rect(Rect2(x - 15, y - h * 0.85, 6, h * 0.3), color)
-			draw_circle(Vector2(x - 12, y - h * 0.85), 3, color)
-			draw_rect(Rect2(x + 5, y - h * 0.45, 9, 6), color)
-			draw_rect(Rect2(x + 9, y - h * 0.7, 6, h * 0.3), color)
-			draw_circle(Vector2(x + 12, y - h * 0.7), 3, color)
+			shapes.append(_rect_points(Rect2(x - 5, y - h, 10, h + 40)))
+			shapes.append(_circle_points(Vector2(x, y - h), 5, 12))
+			shapes.append(_rect_points(Rect2(x - 15, y - h * 0.6, 10, 6)))
+			shapes.append(_rect_points(Rect2(x - 15, y - h * 0.85, 6, h * 0.3)))
+			shapes.append(_circle_points(Vector2(x - 12, y - h * 0.85), 3, 10))
+			shapes.append(_rect_points(Rect2(x + 5, y - h * 0.45, 9, 6)))
+			shapes.append(_rect_points(Rect2(x + 9, y - h * 0.7, 6, h * 0.3)))
+			shapes.append(_circle_points(Vector2(x + 12, y - h * 0.7), 3, 10))
 		"dead":
 			if i % 2 != 0:
 				return
 			var h := height + 8.0
-			draw_line(Vector2(x, y + 30), Vector2(x, y - h), color, 4.0, true)
-			draw_line(Vector2(x, y - h * 0.55), Vector2(x - 10, y - h * 0.85), color, 3.0, true)
-			draw_line(Vector2(x, y - h * 0.4), Vector2(x + 11, y - h * 0.7), color, 3.0, true)
+			for limb: Array in [[Vector2(x, y + 30), Vector2(x, y - h), 4.0], [Vector2(x, y - h * 0.55), Vector2(x - 10, y - h * 0.85), 3.0], [Vector2(x, y - h * 0.4), Vector2(x + 11, y - h * 0.7), 3.0]]:
+				shapes.append_array(Geometry2D.offset_polyline(PackedVector2Array([limb[0], limb[1]]), float(limb[2]) * 0.5, Geometry2D.JOIN_ROUND, Geometry2D.END_ROUND))
 		_:
-			Smooth.fill(self, 
-				[Vector2(x - 15, y), Vector2(x, y - height), Vector2(x + 15, y), Vector2(x + 15, 580), Vector2(x - 15, 580)],
-				color
-			)
+			shapes.append(PackedVector2Array([Vector2(x - 15, y), Vector2(x, y - height), Vector2(x + 15, y), Vector2(x + 15, 580), Vector2(x - 15, 580)]))
 			if str(palette.get("trees", "")) == "snowpine":
-				Smooth.fill(self, [Vector2(x - 6, y - height * 0.6), Vector2(x, y - height), Vector2(x + 6, y - height * 0.6)], Color.WHITE)
+				caps.append(PackedVector2Array([Vector2(x - 6, y - height * 0.6), Vector2(x, y - height), Vector2(x + 6, y - height * 0.6)]))
 
 
 ## Draws the cliffs along `surface`: mist in the chasm, sandstone rock with strata, shaded
@@ -172,22 +206,43 @@ func _ground() -> void:
 			# Shade a strip just inside the wall face (outward normal points into the open).
 			var inward := -(q - p).orthogonal().normalized() * 16.0
 			Smooth.fill(self, PackedVector2Array([p, q, q + inward, p + inward]), _c("wall"))
+	# The grass on each run of gentle ground is one shape with one lip line (drawn
+	# segment by segment it was hundreds of draws). It stands GRASS_RISE above the
+	# ground line, so feet sink into it instead of balancing on its edge.
+	var run := PackedVector2Array()
 	for i in top.size() - 1:
 		var p := top[i]
 		var q := top[i + 1]
 		if _is_wall(p, q):
+			_grass_run(run)
+			run = PackedVector2Array()
 			continue
-		var depth := 20.0 + 6.0 * absf(sin(p.x * 0.05))
-		# The grass stands a little above the ground line, so feet sink into it instead of
-		# balancing on its edge (GRASS_RISE).
-		var rise := Vector2(0, -GRASS_RISE)
-		Smooth.fill(self, PackedVector2Array([p + rise, q + rise, q + Vector2(0, depth), p + Vector2(0, depth)]), _c("top"))
-		draw_line(p + rise + Vector2(0, 3.5), q + rise + Vector2(0, 3.5), _c("lip"), 7.0, true)
+		if run.is_empty():
+			run.append(p)
+		run.append(q)
 		# A grass tuft hangs over each cliff edge.
 		if i + 2 < top.size() and _is_wall(q, top[i + 2]) and top[i + 2].y > q.y:
 			_tuft(q, 1.0)
 		if i > 0 and _is_wall(top[i - 1], p) and top[i - 1].y > p.y:
 			_tuft(p, -1.0)
+	_grass_run(run)
+
+
+## One run of grass along `run` (ground-line points): the green band and its light lip.
+func _grass_run(run: PackedVector2Array) -> void:
+	if run.size() < 2:
+		return
+	var rise := Vector2(0, -GRASS_RISE)
+	var band := PackedVector2Array()
+	var lip := PackedVector2Array()
+	for p in run:
+		band.append(p + rise)
+		lip.append(p + rise + Vector2(0, 3.5))
+	for k in range(run.size() - 1, -1, -1):
+		var p := run[k]
+		band.append(p + Vector2(0, 20.0 + 6.0 * absf(sin(p.x * 0.05))))
+	Smooth.fill(self, band, _c("top"))
+	draw_polyline(lip, _c("lip"), 7.0, true)
 
 
 func _is_wall(p: Vector2, q: Vector2) -> bool:
@@ -224,13 +279,22 @@ func _draw_strata(top: PackedVector2Array) -> void:
 	var k := 0
 	var y := highest + 46.0
 	while y < TerrainGenerator.BOTTOM_Y:
+		# Each band is drawn as long lines (runs under the rock), not segment by segment.
+		var line := PackedVector2Array()
 		for i in top.size() - 1:
 			var p := top[i]
 			var q := top[i + 1]
 			if p.y < y - 10.0 and q.y < y - 10.0:
-				var wave_p := y + 3.0 * sin(p.x * 0.03 + k)
-				var wave_q := y + 3.0 * sin(q.x * 0.03 + k)
-				draw_line(Vector2(p.x, wave_p), Vector2(q.x, wave_q), _c("strata"), 3.0, true)
+				if line.is_empty():
+					line.append(Vector2(p.x, y + 3.0 * sin(p.x * 0.03 + k)))
+				line.append(Vector2(q.x, y + 3.0 * sin(q.x * 0.03 + k)))
+			elif line.size() >= 2:
+				draw_polyline(line, _c("strata"), 3.0, true)
+				line = PackedVector2Array()
+			else:
+				line = PackedVector2Array()
+		if line.size() >= 2:
+			draw_polyline(line, _c("strata"), 3.0, true)
 		y += 46.0
 		k += 1
 
