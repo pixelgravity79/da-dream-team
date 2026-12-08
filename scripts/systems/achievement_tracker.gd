@@ -125,8 +125,6 @@ func _on_match_over(winner: Fighter) -> void:
 		_unlock("flawless")
 	if winner.current_hp <= winner.max_hp * 0.1:
 		_unlock("comeback")
-	if online:
-		_unlock("long_distance")
 	for fighter: Fighter in turn_manager.fighters:
 		if fighter != winner and is_instance_valid(fighter) and fighter.is_ai_controlled and ai_difficulty == AIProfile.Difficulty.HARD:
 			_unlock("bot_basher")

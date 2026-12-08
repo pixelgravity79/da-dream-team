@@ -606,3 +606,14 @@ The return now ends in a cartoon splat (`Fighter._play_return`, `splat_scale`, `
 - Two rows of tags take exactly the same height as one row of cards, so the face-off panels keep their full size and nothing overlaps.
 - P1 / P2 badges sit at the tag's right end, with room kept for them. Locked fighters show a padlock over the face.
 - The choice is saved on the device (`GameSettings.roster_rows`, `[ui] roster_rows`). The toggle's icon shows the layout you switch to.
+
+## Brain Freeze (replaces Long Distance)
+
+- **The swap:** the "Long Distance" achievement (win a match on two devices) is gone. **Brain Freeze** takes its slot, so there are still 12.
+- **Old saves:** `Achievements._ensure_loaded` drops ids that no longer exist, so an old Long Distance no longer counts toward the total. Players who had all 12 that way earn Brain Freeze to complete the set again.
+- **How it works:** tap the "BEANIE MASTERS" title on the select screen five times, each within 1.5 s of the last. The title squashes a little on each tap.
+- **The fake crash** (`CharacterSelect.freeze`): the game "freezes" for 2.2 s.
+  - A still picture of the screen covers everything and eats every click.
+  - The music stops dead (`GameAudio.music_frozen` pauses it in place) and a stuck-audio stutter plays (`UiSfx.Cue.FREEZE`: the same 60 ms scrap of buzz repeating, then cut).
+  - At the end, the picture shakes for 0.3 s and the game comes back to life. The music picks up where it stopped.
+- **The unlock:** the first time, Brain Freeze is earned with a toast. If that completes the set, Hat Expert and Boss Mode are announced too, and their card and button unlock on the spot. Later tries still freeze, just without a new award.

@@ -28,6 +28,16 @@ var _sfx: UiSfx
 ## The card under the pointer (for the hover tick), and whether the splash is playing.
 var _hovered := -1
 var _starting := false
+## Brain Freeze: tap the title TITLE_TAPS times (each within TITLE_TAP_GAP s of the last)
+## and the game "freezes" for FREEZE_TIME s (a still picture, stuck audio, no input),
+## then shakes back to life and awards the achievement.
+const TITLE_TAPS := 5
+const TITLE_TAP_GAP := 1.5
+const FREEZE_TIME := 2.2
+var _title_taps := 0
+var _last_title_tap := -10.0
+var _freeze_layer: CanvasLayer
+var _freeze_time := -1.0
 var _time := 0.0
 var _fullscreen_button: Button
 var _home_screen_tip: Label
@@ -270,6 +280,7 @@ func _draw() -> void:
 
 
 func _process(delta: float) -> void:
+	_update_freeze(delta)
 	_time += delta
 	queue_redraw()
 	# FIGHT! beats like a heart while it can be pressed.
@@ -386,7 +397,10 @@ func _build() -> void:
 	heading.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	heading.add_theme_constant_override("separation", -6)
 	column.add_child(heading)
-	heading.add_child(GameLogo.new(32 if _compact else 46))
+	var logo := GameLogo.new(32 if _compact else 46)
+	logo.clickable = true
+	logo.tapped.connect(_on_title_tapped)
+	heading.add_child(logo)
 	var ribbon_row := CenterContainer.new()
 	ribbon_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	heading.add_child(ribbon_row)
@@ -598,6 +612,106 @@ func _draw_rows_icon() -> void:
 		for i in per_row:
 			var at := c + Vector2((i - (per_row - 1) * 0.5) * (tile.x + 3.0), (r - (rows - 1) * 0.5) * (tile.y + 3.0))
 			_rows_button.draw_rect(Rect2(at - tile * 0.5, tile), Color(1.0, 0.86, 0.2) if r == 0 else Color.WHITE)
+
+
+## Counts quick taps on the title; the fifth freezes the game.
+func _on_title_tapped() -> void:
+	if is_frozen():
+		return
+	var now := Time.get_ticks_msec() / 1000.0
+	_title_taps = _title_taps + 1 if now - _last_title_tap <= TITLE_TAP_GAP else 1
+	_last_title_tap = now
+	if _title_taps >= TITLE_TAPS:
+		_title_taps = 0
+		freeze()
+
+
+func is_frozen() -> bool:
+	return _freeze_layer != null
+
+
+## The fake crash: a still picture of the screen over everything (eating every click),
+## the music cut off by a stuck-audio stutter.
+func freeze() -> void:
+	if is_frozen():
+		return
+	_freeze_layer = CanvasLayer.new()
+	_freeze_layer.layer = 120
+	add_child(_freeze_layer)
+	var cover := TextureRect.new()
+	cover.name = "Frozen"
+	cover.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	cover.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	cover.stretch_mode = TextureRect.STRETCH_SCALE
+	cover.mouse_filter = Control.MOUSE_FILTER_STOP
+	# A picture of the screen as it was (no screen to copy when running headless).
+	var image: Image = null
+	if DisplayServer.get_name() != "headless" and get_viewport().get_texture() != null:
+		image = get_viewport().get_texture().get_image()
+	if image != null and not image.is_empty():
+		cover.texture = ImageTexture.create_from_image(image)
+	_freeze_layer.add_child(cover)
+	_freeze_time = 0.0
+	_pause_music(true)
+	_play(UiSfx.Cue.FREEZE)
+
+
+## Back to life: the music resumes and Brain Freeze is earned (the first time), with the
+## fighters and boss mode it may unlock.
+func thaw() -> void:
+	if not is_frozen():
+		return
+	_freeze_layer.queue_free()
+	_freeze_layer = null
+	_freeze_time = -1.0
+	_pause_music(false)
+	if not Achievements.unlock("brain_freeze"):
+		return
+	var toasts: Array[Dictionary] = [Achievements.find("brain_freeze")]
+	if Achievements.all_unlocked():
+		toasts.append({"header": "NEW FIGHTER UNLOCKED", "name": "Hat Expert"})
+		toasts.append({"header": "SECRET UNLOCKED", "name": "Boss Mode"})
+	_show_toasts(toasts)
+	for index in _cards.size():
+		_cards[index].set_unlocked(MatchSetup.is_unlocked(index))
+	if _boss_button != null:
+		_boss_button.visible = MatchSetup.boss_mode_open() and not _online
+	if _trophy_button != null:
+		_trophy_button.queue_redraw()
+	_refresh()
+
+
+func _pause_music(paused: bool) -> void:
+	var audio := get_node_or_null("/root/GameAudio")
+	if audio != null:
+		audio.set("music_frozen", paused)
+
+
+func _show_toasts(entries: Array[Dictionary]) -> void:
+	if entries.is_empty() or not is_inside_tree():
+		return
+	var layer := CanvasLayer.new()
+	layer.layer = 110
+	add_child(layer)
+	var toast := AchievementToast.new()
+	toast.rest_y = 60.0
+	layer.add_child(toast)
+	toast.play(entries[0])
+	toast.tree_exited.connect(func() -> void:
+		layer.queue_free()
+		_show_toasts(entries.slice(1)))
+
+
+## While frozen: hold still, then a quick shake as it "recovers", then thaw.
+func _update_freeze(delta: float) -> void:
+	if not is_frozen():
+		return
+	_freeze_time += delta
+	var cover := _freeze_layer.get_node("Frozen") as Control
+	var shaking := _freeze_time > FREEZE_TIME - 0.3
+	cover.position = Vector2(randf_range(-6, 6), randf_range(-4, 4)) if shaking else Vector2.ZERO
+	if _freeze_time >= FREEZE_TIME:
+		thaw()
 
 
 func _corner_button(left: float, right: float) -> Button:

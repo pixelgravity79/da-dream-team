@@ -15,6 +15,13 @@ var music: AudioStreamPlayer
 var _click: AudioStreamPlayer
 var _music_target := 0.0
 var _music_level := 0.0
+## The select screen's fake crash (Brain Freeze): the music stops dead where it is and
+## picks up again from there.
+var music_frozen := false:
+	set(value):
+		music_frozen = value
+		if music != null:
+			music.stream_paused = value
 ## Web: whether the browser has let the page make sound yet (it waits for a first tap),
 ## checked a few times a second.
 var _audio_running := true
@@ -60,7 +67,7 @@ func cycle_setting() -> int:
 
 
 func _process(delta: float) -> void:
-	if music == null or music.stream == null:
+	if music == null or music.stream == null or music_frozen:
 		return
 	var scene := get_tree().current_scene
 	var in_menu := scene != null and MENU_SCENES.has(scene.scene_file_path) and music_allowed()

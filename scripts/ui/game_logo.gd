@@ -11,7 +11,16 @@ const GOLD := Color(1.0, 0.82, 0.2)
 const WeaponArt = preload("res://scripts/fx/weapon_art.gd")
 const BEANIE_SOURCE := "res://resources/roster/captain_barnaby.tres"
 
+## Tapped (only when `clickable`): the select screen counts taps for Brain Freeze.
+signal tapped
+
 var font_size := 44
+## Takes clicks and taps (it squashes a little each time). Off: clicks pass through.
+var clickable := false:
+	set(value):
+		clickable = value
+		mouse_filter = Control.MOUSE_FILTER_STOP if value else Control.MOUSE_FILTER_IGNORE
+var _poke := 0.0
 var _time := 0.0
 var _beanies: Array[Node2D] = []
 
@@ -21,7 +30,7 @@ func _init(size_px: int = 44) -> void:
 
 
 func _ready() -> void:
-	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	mouse_filter = Control.MOUSE_FILTER_STOP if clickable else Control.MOUSE_FILTER_IGNORE
 	var font := get_theme_default_font()
 	var width := font.get_string_size(_full_text(), HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
 	custom_minimum_size = Vector2(width + font_size * 3.0, font_size * 1.42)
@@ -36,12 +45,23 @@ func _ready() -> void:
 		_beanies.append(beanie)
 
 
+func _gui_input(event: InputEvent) -> void:
+	var press := (event is InputEventMouseButton and (event as InputEventMouseButton).pressed and (event as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT) or (event is InputEventScreenTouch and (event as InputEventScreenTouch).pressed)
+	if clickable and press:
+		_poke = 1.0
+		accept_event()
+		tapped.emit()
+
+
 func _full_text() -> String:
 	return "%s %s" % [TITLE, SUBTITLE]
 
 
 func _process(delta: float) -> void:
 	_time += delta
+	_poke = move_toward(_poke, 0.0, delta * 5.0)
+	pivot_offset = size * 0.5
+	scale = Vector2(1.0 + 0.06 * _poke, 1.0 - 0.08 * _poke)
 	var font := get_theme_default_font()
 	var width := font.get_string_size(_full_text(), HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
 	for side in _beanies.size():

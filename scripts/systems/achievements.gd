@@ -16,7 +16,7 @@ const LIST: Array[Dictionary] = [
 	{"id": "flawless", "name": "Flawless", "text": "Win without losing any health."},
 	{"id": "comeback", "name": "Comeback Kid", "text": "Win with 10% health or less."},
 	{"id": "bot_basher", "name": "Bot Basher", "text": "Beat a Hard bot."},
-	{"id": "long_distance", "name": "Long Distance", "text": "Win a match on two devices."},
+	{"id": "brain_freeze", "name": "Brain Freeze", "text": "Click the title five times on the select screen."},
 	{"id": "all_fighters", "name": "Master of All", "text": "Win with all four starting fighters.", "goal": 4},
 	{"id": "globetrotter", "name": "Globetrotter", "text": "Play on every map.", "goal": 5},
 	{"id": "veteran", "name": "Veteran", "text": "Win 10 matches.", "goal": 10},
@@ -161,3 +161,7 @@ static func _ensure_loaded() -> void:
 	if WebStorage.load_config(config, path):
 		_unlocked = config.get_value("achievements", "unlocked", {})
 		_progress = config.get_value("achievements", "progress", {})
+	# Achievements that no longer exist (Long Distance became Brain Freeze) do not count.
+	for id in _unlocked.keys():
+		if find(str(id)).is_empty():
+			_unlocked.erase(id)
