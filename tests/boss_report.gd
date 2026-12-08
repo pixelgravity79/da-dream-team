@@ -54,20 +54,31 @@ func _start(game: Dictionary) -> void:
 	var profile := AIProfile.create_preset(AIProfile.Difficulty.NORMAL)
 	profile.think_time = 0.05
 	(arena.get_node("PlayerOne") as Fighter).ai_profile = profile
-	game.merge({"viewport": viewport, "arena": arena, "turns": turns, "done": false, "winner": -1, "shots": [0, 0], "hits": [0, 0], "falls": [0, 0]})
+	game.merge({"viewport": viewport, "arena": arena, "turns": turns, "done": false, "winner": -1, "shots": [0, 0], "hits": [0, 0], "falls": [0, 0], "waves": 0, "clone_kills": 0, "clone_damage": 0.0, "boss_damage": 0.0, "boss_shots": 0, "boss_hits": 0, "clone_shots": 0, "clone_hits": 0})
+	arena.connect("minions_summoned", func(_c: Array) -> void: game["waves"] += 1)
 	turns.shot_fired.connect(func(fighter: Fighter, _p: Projectile) -> void:
-		game["shots"][0 if fighter == turns.fighters[0] else 1] += 1)
+		game["shots"][0 if fighter == turns.fighters[0] else 1] += 1
+		if fighter != turns.fighters[0]:
+			game["clone_shots" if fighter.is_minion else "boss_shots"] += 1)
 	turns.fighter_hit.connect(func(target: Fighter, attacker: Fighter, _damage: float, zone: String) -> void:
 		var side := 0 if target == turns.fighters[0] else 1
 		if zone == DamageCalculator.ZONE_FALL:
 			game["falls"][side] += 1
 		elif attacker != null and attacker != target:
-			game["hits"][1 - side] += 1)
+			game["hits"][1 - side] += 1
+			if side == 0:
+				game["clone_damage" if attacker.is_minion else "boss_damage"] += _damage
+				game["clone_hits" if attacker.is_minion else "boss_hits"] += 1
+			elif target.is_minion and target.is_defeated():
+				game["clone_kills"] += 1)
 	turns.match_over.connect(func(winner: Fighter) -> void:
 		game["done"] = true
 		game["winner"] = -1 if winner == null else (0 if winner == turns.fighters[0] else 1))
 	viewport.add_child(arena)
 	(arena.get_node("PlayerTwo") as Fighter).ai_profile.think_time = 0.05
+	arena.connect("minions_summoned", func(clones: Array) -> void:
+		for clone: Fighter in clones:
+			clone.ai_profile.think_time = 0.05)
 	_running.append(game)
 
 
@@ -100,6 +111,26 @@ func _report() -> void:
 	print("challenger wins %d%% (%d unfinished), %.1f turns a match" % [roundi(100.0 * wins / n), unfinished, float(turns) / n])
 	print("challenger hit rate %d%%, boss hit rate %d%%" % [roundi(100.0 * hits[0] / maxi(1, shots[0])), roundi(100.0 * hits[1] / maxi(1, shots[1]))])
 	print("falls: challenger %d, boss %d" % falls)
+	var waves := 0
+	var kills := 0
+	var clone_damage := 0.0
+	var boss_damage := 0.0
+	for game in _results:
+		waves += int(game["waves"])
+		kills += int(game["clone_kills"])
+		clone_damage += float(game["clone_damage"])
+		boss_damage += float(game["boss_damage"])
+	var bs := 0
+	var bh := 0
+	var cs := 0
+	var ch := 0
+	for game in _results:
+		bs += int(game["boss_shots"])
+		bh += int(game["boss_hits"])
+		cs += int(game["clone_shots"])
+		ch += int(game["clone_hits"])
+	print("boss: %d%% of %.1f throws a match hit; clones: %d%% of %.1f throws a match hit" % [roundi(100.0 * bh / maxi(1, bs)), float(bs) / n, roundi(100.0 * ch / maxi(1, cs)), float(cs) / n])
+	print("clone waves %.1f a match, %.1f clones knocked out; damage to the challenger: clones %.0f, boss %.0f a match" % [float(waves) / n, float(kills) / n, clone_damage / n, boss_damage / n])
 	for fighter in MatchSetup.HAT_EXPERT + 1:
 		var w := 0
 		var m := 0

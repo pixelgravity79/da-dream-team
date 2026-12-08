@@ -34,8 +34,8 @@ enum Difficulty { EASY, NORMAL, HARD }
 static func create_boss() -> AIProfile:
 	var profile := AIProfile.new()
 	profile.display_name = "Boss"
-	profile.angle_error_degrees = 17.0
-	profile.power_error = 0.18
+	profile.angle_error_degrees = 34.0
+	profile.power_error = 0.32
 	profile.wind_misjudge = 0.6
 	profile.head_aim_chance = 0.0
 	profile.special_use_chance = 0.0
@@ -44,6 +44,24 @@ static func create_boss() -> AIProfile:
 	profile.high_arc_chance = 0.3
 	profile.low_arc_chance = 0.15
 	profile.think_time = 1.3
+	return profile
+
+
+## The boss's mini clones: sharp shooters next to the boss (about half their throws
+## land, against his one in ten), aiming for the body; they never use a special.
+static func create_minion() -> AIProfile:
+	var profile := AIProfile.new()
+	profile.display_name = "Mini Clone"
+	profile.angle_error_degrees = 5.5
+	profile.power_error = 0.05
+	profile.wind_misjudge = 0.08
+	profile.head_aim_chance = 0.0
+	profile.special_use_chance = 0.0
+	profile.error_decay_per_shot = 1.0
+	profile.min_error_scale = 1.0
+	profile.high_arc_chance = 0.2
+	profile.low_arc_chance = 0.1
+	profile.think_time = 0.8
 	return profile
 
 

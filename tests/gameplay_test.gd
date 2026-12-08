@@ -1039,8 +1039,22 @@ func _check_boss_mode() -> void:
 	var hat := MatchSetup.load_character(MatchSetup.HAT_EXPERT)
 	_check(dog.weapon.weapon_name == "Bone" and SpecialFactory.create(dog.weapon) is BoneRainSpecial, "Top Dog throws a Bone with the Bone Rain special")
 	_check(dog.max_hp > hat.max_hp and dog.weapon.base_damage > hat.weapon.base_damage and dog.max_hp - hat.max_hp <= 10.0 and dog.weapon.base_damage - hat.weapon.base_damage <= 2.0, "Top Dog is a tiny bit better than Hat Expert (%d HP / %d dmg vs %d / %d)" % [dog.max_hp, dog.weapon.base_damage, hat.max_hp, hat.weapon.base_damage])
-	var rain := BoneRainSpecial.fragment_velocities(Vector2(400, 200), 3)
-	_check(rain.size() == 3 and rain[0].x < rain[1].x and rain[1].x < rain[2].x and rain[1].y < 0.0, "Bone Rain bursts into three bones that spread out and pop up before falling")
+	var rain := BoneRainSpecial.bone_velocities(3)
+	var thrower := (load("res://scenes/fighters/fighter.tscn") as PackedScene).instantiate() as Fighter
+	root.add_child(thrower)
+	thrower.apply_character_data(dog)
+	var bone := (load("res://scenes/projectiles/projectile.tscn") as PackedScene).instantiate() as Projectile
+	root.add_child(bone)
+	bone.launch(dog.weapon, thrower, Vector2(0, -2000), Vector2(300, -200), 5.0)
+	var copies: Array[Projectile] = []
+	bone.fragment_spawned.connect(func(_p: Projectile, copy: Projectile) -> void: copies.append(copy))
+	bone.special.activate(bone)
+	_check(is_zero_approx(bone.velocity.x) and bone.velocity.y > 400.0 and is_zero_approx(bone.wind_factor) and copies.size() == 2 and copies.all(func(c: Projectile) -> bool: return c.velocity.y > 400.0 and is_zero_approx(c.wind_factor)), "tapping drops the bone straight down (no wind) and two copies fall with it")
+	for copy in copies:
+		copy.queue_free()
+	bone.queue_free()
+	thrower.queue_free()
+	_check(rain.size() == 3 and is_zero_approx(rain[0].x) and rain[0].y > 400.0 and rain[1].x < 0.0 and rain[2].x > 0.0 and is_equal_approx(rain[1].y, rain[0].y), "Bone Rain drops the bone straight down, then duplicates it into three falling bones (copies fanning out)")
 	var sfx_script: Variant = load("res://scripts/fx/arena_sfx.gd")
 	_check(sfx_script.hit_cue_for(WeaponData.SpecialType.BONE_RAIN) == sfx_script.Cue.CLACK, "a bone hit clacks")
 	_check(not MatchSetup.boss_mode_open() and not MatchSetup.is_unlocked(MatchSetup.TOP_DOG), "boss mode and Top Dog start locked")
@@ -1077,6 +1091,37 @@ func _check_boss_mode() -> void:
 	_check(fair, "his hits take a quarter of the challenger's health wherever they land")
 	_check(is_equal_approx(DamageCalculator.direct_hit_damage(challenger, boss, 30.0, DamageCalculator.ZONE_TORSO), DamageCalculator.calculate(30.0, DamageCalculator.ZONE_TORSO)), "the challenger's hits do normal damage")
 	_check(boss.knockback_scale < 0.5 and is_equal_approx(challenger.knockback_scale, 1.0), "the boss is heavy: blows barely push him")
+	# Mini clones: every 300 HP the boss loses, three appear (once the shot is over).
+	var turns: TurnManager = arena.get("turn_manager")
+	boss.apply_damage(250.0)
+	arena.call("_on_boss_turn_ended", boss)
+	var minions: Array = arena.get("minions")
+	_check(minions.is_empty(), "no clones before he has lost 300 HP")
+	boss.apply_damage(60.0)
+	arena.call("_on_boss_turn_ended", boss)
+	minions = arena.get("minions")
+	var clones_ok := minions.size() == 3
+	for minion: Fighter in minions:
+		clones_ok = clones_ok and minion.visible and is_equal_approx(minion.max_hp, 1.0) and minion.is_minion and minion.is_ally(boss) and turns.fighters.has(minion) and minion.fixed_hit_damage == 15.0 and minion.ai_profile.angle_error_degrees < boss.ai_profile.angle_error_degrees * 0.25
+	_check(clones_ok, "losing 300 HP brings three sharp-shooting mini clones (1 HP, 15 damage a hit, on his side)")
+	var clone: Fighter = minions[0]
+	_check(is_equal_approx(DamageCalculator.direct_hit_damage(clone, challenger, 30.0, DamageCalculator.ZONE_HEAD), 15.0), "a clone's hit does 15 wherever it lands")
+	var ai := AIController.new()
+	_check(ai.choose_target(clone, turns.fighters) == challenger and ai.choose_target(challenger, turns.fighters) != null, "clones aim at the challenger, never at the boss or each other")
+	var picker: Callable = turns.turn_picker
+	var order: Array[String] = []
+	var at := turns.fighters.find(challenger)
+	for step in 8:
+		at = picker.call(at)
+		order.append(turns.fighters[at].name)
+	_check(order == ["PlayerTwo", "PlayerOne", "MiniClone1", "PlayerOne", "PlayerTwo", "PlayerOne", "MiniClone2", "PlayerOne"], "turns alternate sides; his side swaps between the boss and the next clone (%s)" % [order])
+	clone.apply_damage(1.0)
+	_check(clone.is_defeated() and not turns.get_alive_fighters().filter(func(f: Fighter) -> bool: return not f.is_minion).size() <= 1, "one hit finishes a clone, and the match goes on")
+	arena.call("_on_boss_turn_started", challenger, 9)
+	_check(not clone.visible and boss.current_hp > 0.0, "the fallen clone leaves the field")
+	boss.apply_damage(300.0)
+	arena.call("_on_boss_turn_ended", boss)
+	_check(clone.visible and not clone.is_defeated() and (arena.get("minions") as Array).size() == 3, "the next 300 HP brings the fallen clones back")
 	arena.queue_free()
 	# Beating him unlocks him, once, and it is kept in backups.
 	var tracker := AchievementTracker.new()

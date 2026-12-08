@@ -115,7 +115,7 @@ func finishing_blow_coming() -> bool:
 		if is_instance_valid(projectile) and projectile.weapon != null:
 			_predict(projectile, incoming)
 	for fighter: Fighter in incoming:
-		if is_instance_valid(fighter) and not fighter.is_defeated() and float(incoming[fighter]) >= fighter.current_hp:
+		if is_instance_valid(fighter) and not fighter.is_defeated() and not fighter.is_minion and float(incoming[fighter]) >= fighter.current_hp:
 			return true
 	return false
 

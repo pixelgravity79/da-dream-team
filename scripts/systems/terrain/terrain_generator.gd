@@ -108,8 +108,9 @@ static func generate_boss(seed: int, player_x: float, boss_x: float) -> PackedVe
 	return surface
 
 
-## Half-width of the boss's flat pillar top (he is drawn 1.4x as big).
-const BOSS_PAD_HALF_WIDTH := 95.0
+## Half-width of the boss's flat pillar top: room for him (1.4x as big) and, in front of
+## him, his three mini clones.
+const BOSS_PAD_HALF_WIDTH := 125.0
 
 
 ## The original level ground.

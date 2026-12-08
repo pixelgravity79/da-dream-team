@@ -73,6 +73,19 @@ var max_hp: float = 100.0
 var boss_hit_share := 0.0
 ## How far blows push this fighter (the boss is heavy).
 var knockback_scale := 1.0
+## Every hit this fighter lands does exactly this much (0 = normal damage). The boss's
+## mini clones hit for 15.
+var fixed_hit_damage := 0.0
+## Fighters on the same team (>= 0) are allies: they never target or hit each other.
+## -1: on nobody's side but their own.
+var team := -1
+## A boss's mini clone: it does not count toward winning or losing, and no slow-motion
+## finisher plays for it.
+var is_minion := false
+
+
+func is_ally(other: Fighter) -> bool:
+	return team >= 0 and is_instance_valid(other) and other != self and other.team == team
 
 var _idle_phase := 0.0
 var _aim_pose := 0.25
@@ -591,7 +604,8 @@ func _reset_visuals() -> void:
 func _set_nameplate_visible(shown: bool) -> void:
 	var ui := get_node_or_null("UI") as CanvasItem
 	if ui != null:
-		ui.visible = shown
+		# Mini clones (1 HP) never show a name and health bar.
+		ui.visible = shown and not is_minion
 
 func get_weapon() -> WeaponData:
 	if character_data == null:
