@@ -663,3 +663,13 @@ The return now ends in a cartoon splat (`Fighter._play_return`, `splat_scale`, `
   - Draw calls went from 3,613 to 1,077 a frame (1,188 before the crisp edges).
   - Frame time on the test machine went from 69 to 45 ms. The test browser (software GPU) went from 5.2 to 8.5 fps.
   - The screen looks the same, checked in screenshots.
+
+## Showcase crossfade
+
+- **Before:** picking a fighter cut straight to the new one, which dropped in from below with a bounce.
+- **Now:** the showcase holds two layers, each with a fighter picture, a live arm and a weapon. A new pick goes on the other layer, and the two crossfade over 0.45 s (sine ease).
+  - The new fighter fades in, rising 10 px and growing from 96% to 100%.
+  - The old fighter fades out, sinking 6 px and shrinking to 96%.
+- **Picking again mid-fade:** the outgoing fighter fades from wherever it was, without popping back to full.
+- **Glow and text:** the stage glow blends to the new fighter's colour. The details dip to 35% and fade back in, instead of blinking out.
+- **Cost:** the hidden layer is not drawn, so the select screen stays at 1,077 draw calls.
