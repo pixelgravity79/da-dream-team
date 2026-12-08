@@ -343,7 +343,7 @@ func _begin_online_match(msg: Dictionary) -> void:
 
 
 func _go_to_arena() -> void:
-	get_tree().change_scene_to_file(MatchSetup.ARENA_SCENE)
+	MatchSetup.go_to(MatchSetup.ARENA_SCENE)
 
 
 func _on_two_devices_pressed() -> void:
@@ -352,7 +352,7 @@ func _on_two_devices_pressed() -> void:
 		MatchSetup.online = false
 		get_tree().reload_current_scene()
 	else:
-		get_tree().change_scene_to_file(MatchSetup.LOBBY_SCENE)
+		MatchSetup.go_to(MatchSetup.LOBBY_SCENE)
 
 
 func _on_peer_left() -> void:
@@ -767,7 +767,7 @@ func show_profiles() -> ProfilePanel:
 	if not Profiles.enabled:
 		return null
 	for child in get_children():
-		if child is ProfilePanel and not child.is_queued_for_deletion():
+		if child is ProfilePanel and not child.is_queued_for_deletion() and not (child as ProfilePanel).is_closing():
 			return child as ProfilePanel
 	_play(UiSfx.Cue.SWITCH)
 	var panel := ProfilePanel.new(_compact)

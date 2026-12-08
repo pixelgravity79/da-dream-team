@@ -349,7 +349,7 @@ func _on_status_changed(status: int, detail: String) -> void:
 			_set_status("Connected!", OK_COLOR)
 			_sfx.play(UiSfx.Cue.FIGHT)
 			MatchSetup.online = true
-			get_tree().change_scene_to_file.call_deferred(MatchSetup.SELECT_SCENE)
+			MatchSetup.go_to.call_deferred(MatchSetup.SELECT_SCENE)
 		Net.Status.FAILED:
 			_set_status(detail, ERROR_COLOR)
 			if _retry_button != null:
@@ -385,7 +385,7 @@ func _cancel() -> void:
 func _back_to_select() -> void:
 	Net.session().leave()
 	MatchSetup.online = false
-	get_tree().change_scene_to_file(MatchSetup.SELECT_SCENE)
+	MatchSetup.go_to(MatchSetup.SELECT_SCENE)
 
 
 # --- Pieces -------------------------------------------------------------------------

@@ -3,6 +3,7 @@ extends ProgressBar
 ## A cartoon health bar, drawn by hand: an ink capsule with a glossy fill that turns from
 ## green to yellow to red as health drops. A hit leaves a pale "damage trail" that
 ## drains away after a moment, and the fill flashes; under a third of health it pulses.
+## The fill glides to its new size rather than jumping.
 ## Thin notches mark every TICK_HP hit points.
 ##
 ## It is still a ProgressBar (value / max_value), so code that sets those keeps working.
@@ -27,6 +28,8 @@ var _hold := 0.0
 var _flash := 0.0
 var _time := 0.0
 var _last_value := -1.0
+## The fill as drawn: it glides to the real share (ratio) instead of jumping.
+var _shown := 1.0
 
 
 func _ready() -> void:
@@ -36,6 +39,7 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_last_value = value
 	_trail = ratio()
+	_shown = ratio()
 	value_changed.connect(_on_value_changed)
 
 
@@ -73,7 +77,9 @@ func _on_value_changed(new_value: float) -> void:
 func _process(delta: float) -> void:
 	_time += delta
 	var target := ratio()
-	var animating := _flash > 0.0 or _trail > target or target < 0.35
+	var gliding := absf(_shown - target) > 0.0015
+	_shown = lerpf(_shown, target, 1.0 - exp(-16.0 * delta)) if gliding else target
+	var animating := gliding or _flash > 0.0 or _trail > target or target < 0.35
 	_flash = maxf(0.0, _flash - delta * 4.0)
 	if _hold > 0.0:
 		_hold -= delta
@@ -96,7 +102,7 @@ func _draw() -> void:
 	var inner_radius := maxi(radius - int(outline), 1)
 	_capsule(well, EMPTY, inner_radius)
 	draw_rect(Rect2(well.position + Vector2(inner_radius * 0.5, well.size.y * 0.62), Vector2(well.size.x - inner_radius, well.size.y * 0.2)), Color(0, 0, 0, 0.18))
-	var share := ratio()
+	var share := _shown
 	# The damage trail behind the fill.
 	if _trail > share + 0.001:
 		_capsule(Rect2(well.position, Vector2(well.size.x * _trail, well.size.y)), TRAIL, inner_radius)

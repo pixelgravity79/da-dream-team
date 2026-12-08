@@ -28,6 +28,39 @@ static func card_style(glow: Color = GOLD, margin: int = 20) -> StyleBoxFlat:
 
 
 ## A PanelContainer card with faint diagonal stripes.
+## Pop-ups open softly: the whole thing fades in while the card eases up from 94% size.
+## Real time (it runs while the game is paused or in slow motion).
+static func pop_in(root: CanvasItem, card: Control) -> Tween:
+	root.modulate.a = 0.0
+	_keep_centred_pivot(card)
+	card.scale = Vector2.ONE * 0.94
+	var tween := root.create_tween().set_parallel(true).set_pause_mode(Tween.TWEEN_PAUSE_PROCESS).set_ignore_time_scale(true)
+	tween.tween_property(root, "modulate:a", 1.0, 0.18).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	tween.tween_property(card, "scale", Vector2.ONE, 0.26).set_trans(Tween.TRANS_QUART).set_ease(Tween.EASE_OUT)
+	return tween
+
+
+## ...and close softly: fading out while easing down a touch, then `then` runs (hide it,
+## free it).
+static func pop_out(root: CanvasItem, card: Control, then: Callable) -> Tween:
+	_keep_centred_pivot(card)
+	var tween := root.create_tween().set_parallel(true).set_pause_mode(Tween.TWEEN_PAUSE_PROCESS).set_ignore_time_scale(true)
+	tween.tween_property(root, "modulate:a", 0.0, 0.15).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
+	tween.tween_property(card, "scale", Vector2.ONE * 0.96, 0.15).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
+	tween.chain().tween_callback(then)
+	return tween
+
+
+static func _keep_centred_pivot(card: Control) -> void:
+	card.pivot_offset = card.size * 0.5
+	if not card.resized.is_connected(_centre_pivot.bind(card)):
+		card.resized.connect(_centre_pivot.bind(card))
+
+
+static func _centre_pivot(card: Control) -> void:
+	card.pivot_offset = card.size * 0.5
+
+
 static func card(min_width: float, glow: Color = GOLD, margin: int = 20) -> PanelContainer:
 	var panel := PanelContainer.new()
 	panel.custom_minimum_size = Vector2(min_width, 0)
