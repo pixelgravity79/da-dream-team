@@ -687,3 +687,15 @@ The return now ends in a cartoon splat (`Fighter._play_return`, `splat_scale`, `
   - **Used for:** the pause menu, achievements, profiles and notices.
   - **Edge cases:** a pause menu re-shown mid-fade cancels the fade, and a closing profile panel is not reused.
 - **Health bars glide.** The HUD bars' fill glides to the new value (the damage trail and flash are unchanged), and the small bar over each fighter's head slides down over 0.3 s.
+
+## Top Dog on Two Devices
+
+- **The change:** online (Two Devices), Top Dog is toned down (`MatchSetup.ONLINE_TOP_DOG`, `match_character`).
+  - 135 HP instead of 145.
+  - 26 damage instead of 31.
+  - Bone Rain drops two bones instead of three.
+- **Where it applies:** the online select screen shows and plays these stats. Both devices apply the same numbers, so matches stay in sync. Everywhere else he is unchanged.
+- **Why** (40 simulated matches each, Normal CPU vs Normal CPU, Top Dog throwing first against the four starters):
+  - He won 80% before, and 45% now.
+  - A strong starter, Beanie Master, wins 56% the same way.
+  - A first cut to 125 HP / 24 damage overshot to 33%.

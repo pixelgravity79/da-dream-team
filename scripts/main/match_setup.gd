@@ -66,6 +66,25 @@ static func boss_mode_open() -> bool:
 	return Achievements.all_unlocked()
 
 
+## Two Devices (online) plays a toned-down Top Dog: he was too strong there. Both devices
+## apply the same numbers, so the match stays in sync.
+const ONLINE_TOP_DOG := {"max_hp": 135.0, "base_damage": 26.0, "bones": 2.0}
+
+
+## The fighter as played: the roster entry, or online a toned-down Top Dog.
+static func match_character(index: int, online_rules: bool) -> CharacterData:
+	var data := load_character(index)
+	if not online_rules or data == null or data.fighter_id != "top_dog":
+		return data
+	var copy := data.duplicate() as CharacterData
+	copy.weapon = data.weapon.duplicate() as WeaponData
+	copy.max_hp = ONLINE_TOP_DOG["max_hp"]
+	copy.weapon.base_damage = ONLINE_TOP_DOG["base_damage"]
+	copy.weapon.special_power = ONLINE_TOP_DOG["bones"]
+	copy.weapon.description = "Tap mid-air for Bone Rain: the bone drops straight down, then duplicates into two falling bones."
+	return copy
+
+
 static func load_character(index: int) -> CharacterData:
 	var safe: int = clampi(index, 0, ROSTER.size() - 1)
 	return load(ROSTER[safe]) as CharacterData

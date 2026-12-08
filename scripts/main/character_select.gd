@@ -91,8 +91,9 @@ func _ready() -> void:
 		player_one_is_ai = false
 		player_two_is_ai = false
 		Net.session().peer_disconnected.connect(_on_peer_left)
-	for path in MatchSetup.ROSTER:
-		var data := load(path) as CharacterData
+	for index in MatchSetup.ROSTER.size():
+		# Two Devices shows (and plays) the toned-down Top Dog.
+		var data := MatchSetup.match_character(index, _online)
 		if data != null:
 			_characters.append(data)
 	_build()

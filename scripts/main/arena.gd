@@ -28,6 +28,9 @@ extends Node2D
 ## Hard; a Normal CPU challenger wins about 8% (a plain Hard bot: 15%).
 const MINI_BOSS_HP := 250.0
 const MINI_BOSS_SCALE := 1.5
+## Two Devices rules (a toned-down Top Dog, see MatchSetup.match_character). On for any
+## online match; tests turn it on directly.
+@export var online_rules: bool = false
 ## Secret boss fight: Player One against Top Dog, a giant (BOSS_SCALE) with
 ## BOSS_HP_FACTOR x their health on a lava pillar in the middle of the volcano. He aims
 ## badly (AIProfile.create_boss) but every hit takes BOSS_HIT_SHARE of their max health,
@@ -489,7 +492,7 @@ func _go_to_select() -> void:
 
 
 func _prepare_fighter(fighter: Fighter, index: int, facing: bool, ai: bool) -> void:
-	var data := MatchSetup.load_character(index)
+	var data := MatchSetup.match_character(index, online_rules or net_link != null)
 	fighter.apply_character_data(data)
 	fighter.set_facing(facing)
 	fighter.is_ai_controlled = ai
