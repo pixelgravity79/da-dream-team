@@ -817,6 +817,7 @@ func _check_select_screen() -> void:
 	_check_random_and_achievements()
 	_check_hat_expert()
 	_check_boss_mode()
+	_check_brain_freeze()
 	_check_finisher_prediction()
 	_check_profiles()
 	_check_pause_menu()
@@ -1095,6 +1096,38 @@ func _check_boss_mode() -> void:
 	after.assign_roster_index(MatchSetup.TOP_DOG)
 	_check(after.player_one_index == MatchSetup.TOP_DOG and after.shuffle_reel().has(MatchSetup.TOP_DOG), "once unlocked he can be picked, and RANDOM can land on him")
 	after.queue_free()
+	Achievements.reset()
+
+
+## Brain Freeze: five quick taps on the select screen's title freeze the game (a still
+## picture eating every click, the music stopped), then it thaws and awards it.
+func _check_brain_freeze() -> void:
+	Achievements.reset()
+	_check(Achievements.find("long_distance").is_empty() and not Achievements.find("brain_freeze").is_empty() and Achievements.LIST.size() == 12, "Long Distance is gone; Brain Freeze takes its place")
+	var select := (load(MatchSetup.SELECT_SCENE) as PackedScene).instantiate() as CharacterSelect
+	root.add_child(select)
+	var logo := select.find_children("*", "GameLogo", true, false)[0] as GameLogo
+	_check(logo.clickable and logo.mouse_filter == Control.MOUSE_FILTER_STOP, "the select screen's title takes clicks")
+	for i in 4:
+		logo.tapped.emit()
+	_check(not select.is_frozen(), "four taps do nothing")
+	select.set("_last_title_tap", -100.0)
+	logo.tapped.emit()
+	_check(not select.is_frozen(), "slow taps start the count over")
+	for i in 4:
+		logo.tapped.emit()
+	var audio := root.get_node_or_null("GameAudio")
+	_check(select.is_frozen() and audio != null and audio.get("music_frozen") == true, "the fifth quick tap freezes the game and stops the music")
+	_check(not Achievements.is_unlocked("brain_freeze"), "(no achievement until it thaws)")
+	select.call("_update_freeze", CharacterSelect.FREEZE_TIME + 0.1)
+	_check(not select.is_frozen() and audio.get("music_frozen") == false and Achievements.is_unlocked("brain_freeze"), "then it thaws, the music picks up, and Brain Freeze is earned")
+	select.queue_free()
+	# An old save with Long Distance in it: it no longer counts.
+	var config := ConfigFile.new()
+	config.set_value("achievements", "unlocked", {"long_distance": 1.0, "first_win": 2.0})
+	config.save(Achievements.path)
+	Achievements.reread()
+	_check(Achievements.unlocked_count() == 1 and Achievements.is_unlocked("first_win"), "an old Long Distance no longer counts toward the total")
 	Achievements.reset()
 
 

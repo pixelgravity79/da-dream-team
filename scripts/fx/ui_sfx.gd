@@ -2,14 +2,15 @@ class_name UiSfx
 extends Node
 ## Menu sounds, synthesized at start like ArenaSfx, with a low thump under each for
 ## punch: a soft tick when the pointer moves
-## onto a fighter, a pop for a pick, a two-note blip for switching players, and a
-## whoosh-and-boom for FIGHT!
+## onto a fighter, a pop for a pick, a two-note blip for switching players, a
+## whoosh-and-boom for FIGHT!, and a crashed game's stuck-audio stutter for the Brain
+## Freeze (clicking the title five times).
 
-enum Cue { HOVER, PICK, SWITCH, FIGHT }
+enum Cue { HOVER, PICK, SWITCH, FIGHT, FREEZE }
 
 const RATE := 22050
-const DURATIONS := [0.05, 0.2, 0.14, 1.1]
-const VOLUMES := [-22.0, -7.0, -12.0, -3.0]
+const DURATIONS := [0.05, 0.2, 0.14, 1.1, 0.75]
+const VOLUMES := [-22.0, -7.0, -12.0, -3.0, -10.0]
 
 var voices: Array[AudioStreamPlayer] = []
 
@@ -68,6 +69,13 @@ static func synthesize(cue: Cue) -> AudioStreamWAV:
 				var since := local if local < 0.06 else local - 0.06
 				low_phase += TAU * 110.0 / RATE
 				sample_value = 0.45 * (sin(phase) + 0.25 * sin(phase * 3.0)) * exp(-since * 38.0) * minf(1.0, since * 400.0) + 0.3 * sin(low_phase) * exp(-local * 40.0)
+			Cue.FREEZE:
+				# A crashed game's stuck audio: the same 60 ms scrap of buzz repeating,
+				# fading, then cut dead.
+				var scrap := fmod(local, 0.06)
+				phase = TAU * 233.0 * scrap
+				var buzz := signf(sin(phase)) * 0.35 + 0.25 * sin(phase * 3.01) + 0.15 * noise.randf_range(-1, 1)
+				sample_value = buzz * (1.0 - t) * minf(1.0, scrap * 400.0) * minf(1.0, (0.06 - scrap) * 400.0) if t < 0.92 else 0.0
 			Cue.FIGHT:
 				# A rising noise whoosh into a big distorted boom, a power-chord stab and a
 				# crash ringing out.
