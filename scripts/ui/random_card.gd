@@ -9,6 +9,8 @@ const MAX_LIFT := 8.0
 const RADIUS := 16
 
 var compact := false
+## The name-tag layout of the two-row roster: the "?" on the left, RANDOM beside it.
+var wide := false
 var _lift := 0.0
 var _time := 0.0
 
@@ -41,14 +43,23 @@ func _draw() -> void:
 		x += 26.0
 	var font := get_theme_default_font()
 	# A big bobbing "?".
-	var q_size := int(rect.size.y * 0.5)
+	var q_size := int(rect.size.y * (0.75 if wide else 0.5))
 	var wobble := sin(_time * 3.0) * 0.12
 	var center := Vector2(rect.get_center().x, rect.position.y + rect.size.y * 0.42)
+	if wide:
+		center = Vector2(rect.position.x + rect.size.y * 0.55, rect.get_center().y)
 	draw_set_transform(center, wobble, Vector2.ONE)
 	var q_width := font.get_string_size("?", HORIZONTAL_ALIGNMENT_LEFT, -1, q_size).x
 	draw_string_outline(font, Vector2(-q_width * 0.5, q_size * 0.36), "?", HORIZONTAL_ALIGNMENT_LEFT, -1, q_size, 10, INK)
 	draw_string(font, Vector2(-q_width * 0.5, q_size * 0.36), "?", HORIZONTAL_ALIGNMENT_LEFT, -1, q_size, Color(1.0, 0.86, 0.3))
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	if wide:
+		var tag_size := 14 if compact else 18
+		var left := rect.position.x + rect.size.y * 1.05
+		draw_string_outline(font, Vector2(left, rect.get_center().y + tag_size * 0.36), "RANDOM", HORIZONTAL_ALIGNMENT_LEFT, -1, tag_size, 6, INK)
+		draw_string(font, Vector2(left, rect.get_center().y + tag_size * 0.36), "RANDOM", HORIZONTAL_ALIGNMENT_LEFT, -1, tag_size, Color.WHITE)
+		_draw_border(rect)
+		return
 	# Name ribbon.
 	var ribbon_h := 26.0 if compact else 32.0
 	var ribbon := Rect2(rect.position.x, rect.end.y - ribbon_h, rect.size.x, ribbon_h)
@@ -60,6 +71,10 @@ func _draw() -> void:
 	var label_size := 15 if compact else 18
 	var label_width := font.get_string_size("RANDOM", HORIZONTAL_ALIGNMENT_LEFT, -1, label_size).x
 	draw_string(font, Vector2(ribbon.get_center().x - label_width * 0.5, ribbon.get_center().y + label_size * 0.36), "RANDOM", HORIZONTAL_ALIGNMENT_LEFT, -1, label_size, Color.WHITE)
+	_draw_border(rect)
+
+
+func _draw_border(rect: Rect2) -> void:
 	var border := StyleBoxFlat.new()
 	border.draw_center = false
 	border.set_corner_radius_all(RADIUS)

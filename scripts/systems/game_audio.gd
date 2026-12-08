@@ -78,7 +78,8 @@ func _process(delta: float) -> void:
 
 
 func _on_node_added(node: Node) -> void:
-	if node is Button:
+	# A button can enter the tree again (moved between rows): connect it only once.
+	if node is Button and not (node as Button).pressed.is_connected(_on_button_pressed):
 		(node as Button).pressed.connect(_on_button_pressed, CONNECT_DEFERRED)
 
 

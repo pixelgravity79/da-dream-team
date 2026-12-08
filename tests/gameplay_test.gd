@@ -304,6 +304,22 @@ func _check_phone_layout() -> void:
 	_check(no_overlap, "phone cards do not overlap FIGHT!")
 	var human := _find_button(_phone_select, "Human")
 	_check(human != null and human.get_global_rect().size.y >= 42.0, "Human/CPU toggles are thumb-sized on phones")
+	# The roster toggle: one row of tall cards, or two rows of wide name tags in the
+	# same height (the four starters on top). Saved on this device.
+	var rows_button := _phone_select.find_child("RosterRowsButton", true, false) as Button
+	var one_row_height := (cards[0].custom_minimum_size.y)
+	_check(rows_button != null and GameSettings.roster_rows() == 1 and cards[0].get_parent() == cards[5].get_parent(), "the roster starts in one row, with a toggle in the top bar")
+	_phone_select.toggle_roster_rows()
+	var top_row := cards[0].get_parent()
+	var bottom_row := cards[MatchSetup.STARTERS].get_parent()
+	var stacked := top_row != bottom_row and top_row.get_child_count() == MatchSetup.STARTERS and cards[3].get_parent() == top_row and cards[5].get_parent() == bottom_row
+	var gap := float((top_row.get_parent() as VBoxContainer).get_theme_constant("separation"))
+	var tags := cards.all(func(card: FighterCard) -> bool: return card.wide)
+	_check(stacked and tags and is_equal_approx(cards[0].custom_minimum_size.y * 2.0 + gap, one_row_height), "the toggle stacks it in two rows of name tags, starters on top, in the same height")
+	GameSettings.reread()
+	_check(GameSettings.roster_rows() == 2, "the two-row choice is saved")
+	_phone_select.toggle_roster_rows()
+	_check(cards[0].get_parent() == cards[5].get_parent() and not cards[0].wide and GameSettings.roster_rows() == 1, "and toggles back to one row")
 
 	var hud := _phone_arena.get_node("HUD/BattleHud") as Control
 	var wind := (_phone_arena.get_node("HUD/WindIndicator") as Control).get_global_rect()

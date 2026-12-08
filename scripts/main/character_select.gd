@@ -48,6 +48,9 @@ var _bots_button: Button
 ## Secret: shown once every achievement is earned (offline only). Player One takes on
 ## the boss, Top Dog, with the fighter they picked.
 var _boss_button: Button
+## The roster's rows (see _layout_roster) and the one-row / two-row toggle.
+var _roster_box: VBoxContainer
+var _rows_button: Button
 
 
 func _ready() -> void:
@@ -423,17 +426,16 @@ func _build() -> void:
 			faceoff.add_child(_vs)
 		faceoff.add_child(showcase)
 
-	# The roster.
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 10 if _compact else 14)
-	row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	column.add_child(row)
+	# The roster: one row of cards, or two (GameSettings.roster_rows, the toggle in the
+	# top bar) with the four starters on top and the unlockables and RANDOM below.
+	_roster_box = VBoxContainer.new()
+	_roster_box.add_theme_constant_override("separation", 6 if _compact else 10)
+	_roster_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_roster_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	column.add_child(_roster_box)
 	for index in _characters.size():
 		var card := CARD_SCENE.instantiate() as FighterCard
 		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		card.custom_minimum_size = Vector2(120, 112) if _compact else Vector2(150, 150)
-		row.add_child(card)
 		card.set_compact(_compact)
 		card.setup(index, _characters[index])
 		card.set_unlocked(MatchSetup.is_unlocked(index))
@@ -444,9 +446,8 @@ func _build() -> void:
 	_random_card.compact = _compact
 	_random_card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_random_card.size_flags_stretch_ratio = 0.55
-	_random_card.custom_minimum_size = Vector2(84, 112) if _compact else Vector2(110, 150)
 	_random_card.pressed.connect(pick_random)
-	row.add_child(_random_card)
+	_layout_roster()
 
 	_fight_button = Button.new()
 	_fight_button.text = "FIGHT!"
@@ -521,6 +522,82 @@ func _build_settings_corner() -> void:
 		var width := font.get_string_size(count, HORIZONTAL_ALIGNMENT_LEFT, -1, 17).x
 		var x := 52.0 + (_trophy_button.size.x - 52.0 - 10.0 - width) * 0.5
 		_trophy_button.draw_string(font, Vector2(x, 27), count, HORIZONTAL_ALIGNMENT_LEFT, -1, 17, Color.WHITE))
+	_rows_button = _corner_button(304.0, 350.0)
+	_rows_button.name = "RosterRowsButton"
+	_rows_button.tooltip_text = "Fighters in one row / two rows"
+	CartoonStyle.style_button(_rows_button, Color(0.13, 0.15, 0.24), INK, Color.WHITE, 12, 12)
+	_rows_button.pressed.connect(toggle_roster_rows)
+	_rows_button.draw.connect(_draw_rows_icon)
+
+
+## Lays the cards out in one row of tall cards, or two rows of wide name tags (face and
+## name side by side): the four starters on top; Hat Expert, Top Dog and RANDOM below,
+## with an empty end so every tag keeps the same width. Both take the same height.
+func _layout_roster() -> void:
+	var rows := GameSettings.roster_rows()
+	for card: Control in _cards + [_random_card]:
+		if card.get_parent() != null:
+			card.get_parent().remove_child(card)
+	for old in _roster_box.get_children():
+		_roster_box.remove_child(old)
+		old.queue_free()
+	# Two rows of wide name tags take the same height as one row of tall cards.
+	var tall := 112.0 if _compact else 150.0
+	var gap := float(_roster_box.get_theme_constant("separation"))
+	var height := tall if rows == 1 else (tall - gap) * 0.5
+	for card in _cards:
+		card.custom_minimum_size = Vector2(120 if _compact else 150, height) if rows == 1 else Vector2(0, height)
+		card.set_wide(rows == 2)
+	_random_card.custom_minimum_size = Vector2(84 if _compact else 110, height) if rows == 1 else Vector2(0, height)
+	_random_card.wide = rows == 2
+	_random_card.size_flags_stretch_ratio = 0.55 if rows == 1 else 1.0
+	_random_card.queue_redraw()
+	var split := MatchSetup.STARTERS if rows == 2 else _cards.size()
+	var row := _roster_row()
+	for index in _cards.size():
+		if index == split:
+			row = _roster_row()
+		row.add_child(_cards[index])
+	row.add_child(_random_card)
+	if rows == 2:
+		# Fill the rest of the bottom row so its cards line up with the ones above.
+		var used := float(_cards.size() - split) + _random_card.size_flags_stretch_ratio
+		if used < float(split):
+			var filler := Control.new()
+			filler.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			filler.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			filler.size_flags_stretch_ratio = float(split) - used
+			row.add_child(filler)
+
+
+func _roster_row() -> HBoxContainer:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 10 if _compact else 14)
+	row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_roster_box.add_child(row)
+	return row
+
+
+## Switches the roster between one row and two (saved on this device).
+func toggle_roster_rows() -> void:
+	GameSettings.set_roster_rows(3 - GameSettings.roster_rows())
+	_layout_roster()
+	_refresh()
+	if _rows_button != null:
+		_rows_button.queue_redraw()
+
+
+## The toggle's icon: the layout you get by pressing it (two rows, or one).
+func _draw_rows_icon() -> void:
+	var c := _rows_button.size * 0.5
+	var rows := 3 - GameSettings.roster_rows()
+	var tile := Vector2(7, 6) if rows == 2 else Vector2(5, 10)
+	var per_row := 3 if rows == 2 else 4
+	for r in rows:
+		for i in per_row:
+			var at := c + Vector2((i - (per_row - 1) * 0.5) * (tile.x + 3.0), (r - (rows - 1) * 0.5) * (tile.y + 3.0))
+			_rows_button.draw_rect(Rect2(at - tile * 0.5, tile), Color(1.0, 0.86, 0.2) if r == 0 else Color.WHITE)
 
 
 func _corner_button(left: float, right: float) -> Button:

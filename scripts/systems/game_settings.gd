@@ -11,6 +11,8 @@ static var _map := 0
 static var _difficulty := 1
 ## Sound: 2 = everything on, 1 = sound effects only (music off), 0 = all off.
 static var _sound := 2
+## The select screen's roster: 1 = one row of cards, 2 = two rows (less cluttered).
+static var _roster_rows := 1
 static var _loaded := false
 
 
@@ -58,6 +60,17 @@ static func set_sound_level(level: int) -> void:
 	save()
 
 
+static func roster_rows() -> int:
+	_ensure_loaded()
+	return _roster_rows
+
+
+static func set_roster_rows(rows: int) -> void:
+	_ensure_loaded()
+	_roster_rows = clampi(rows, 1, 2)
+	save()
+
+
 ## Re-reads the file (tests use this to check what was saved).
 static func reread() -> void:
 	_loaded = false
@@ -70,6 +83,7 @@ static func save() -> void:
 	config.set_value("match", "map", _map)
 	config.set_value("match", "difficulty", _difficulty)
 	config.set_value("audio", "sound", _sound)
+	config.set_value("ui", "roster_rows", _roster_rows)
 	WebStorage.save_config(config, PATH)
 
 
@@ -83,3 +97,4 @@ static func _ensure_loaded() -> void:
 		_map = clampi(int(config.get_value("match", "map", 0)), MapTheme.RANDOM, MapTheme.count() - 1)
 		_difficulty = clampi(int(config.get_value("match", "difficulty", 1)), 0, 2)
 		_sound = clampi(int(config.get_value("audio", "sound", 2)), 0, 2)
+		_roster_rows = clampi(int(config.get_value("ui", "roster_rows", 1)), 1, 2)
