@@ -33,7 +33,6 @@ var cpu_button: Button
 var _compact := false
 var _active := false
 var _time := 0.0
-var _entrance := 1.0
 var _entrance_tween: Tween
 var _stage: Control
 var _art: FighterArt
@@ -41,6 +40,19 @@ var _art: FighterArt
 var _body: ArtSnapshot
 var _arm: Node2D
 var _weapon: Node2D
+## Two of each (fighter art, picture, arm, weapon): picking someone new crossfades from
+## one layer to the other (the old fighter fades out as the new one fades in), instead
+## of a cut. `_front` is the layer showing the current fighter, `_fade` 0..1 its fade-in.
+const FADE_TIME := 0.45
+var _layers: Array[Dictionary] = []
+var _front := 0
+var _fade := 1.0
+var _fade_tween: Tween
+## The stage glow's colour, blended toward the current fighter's.
+var _glow := Color.WHITE
+## How visible the outgoing fighter was when the crossfade began (a pick mid-fade starts
+## from there instead of popping back to full).
+var _back_from := 1.0
 var _info: VBoxContainer
 var _special_chip: PanelContainer
 
@@ -65,6 +77,18 @@ func show_character(data: CharacterData, animate: bool) -> void:
 	character = data
 	if data == null:
 		return
+	if animate and changed and _layers.size() == 2 and _layers[_front]["art"].character != null:
+		# Crossfade: the new fighter goes on the other layer.
+		_back_from = _fade
+		_front = 1 - _front
+		_fade = 0.0
+		if _fade_tween != null:
+			_fade_tween.kill()
+		_fade_tween = create_tween()
+		_fade_tween.tween_property(self, "_fade", 1.0, FADE_TIME).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	if _layers[_front]["art"].character == null or not animate:
+		_glow = data.accent_color
+	_use_layer(_front)
 	_art.character = data
 	_body.refresh()
 	_arm.queue_redraw()
@@ -110,36 +134,63 @@ func _process(delta: float) -> void:
 		queue_redraw()
 
 
+## The details (name, tagline, weapon) dip softly and come back with the new text.
 func _play_entrance() -> void:
 	if _entrance_tween != null:
 		_entrance_tween.kill()
-	_entrance = 0.0
+	_info.modulate = Color(1, 1, 1, 0.35)
 	_entrance_tween = create_tween()
-	_entrance_tween.tween_property(self, "_entrance", 1.0, 0.45).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	_info.modulate = Color(1, 1, 1, 0)
-	_entrance_tween.parallel().tween_property(_info, "modulate", Color.WHITE, 0.25)
+	_entrance_tween.tween_property(_info, "modulate", Color.WHITE, 0.3).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+
+
+## Points _art, _body, _arm and _weapon at layer `index`.
+func _use_layer(index: int) -> void:
+	var layer := _layers[index]
+	_art = layer["art"]
+	_body = layer["body"]
+	_arm = layer["arm"]
+	_weapon = layer["weapon"]
 
 
 ## Idle sway: a little bounce, a breath, the throwing arm winding up, the weapon
-## turning over in the hand.
+## turning over in the hand. During a crossfade the new fighter fades in rising a few
+## pixels and growing a touch, while the old one fades out sinking and shrinking a touch.
 func _animate_fighter() -> void:
-	if _art == null or _stage.size.y < 10.0:
+	if _layers.is_empty() or _stage.size.y < 10.0:
 		return
+	var fade := _fade
+	_pose_layer(_layers[_front], fade, (1.0 - fade) * 10.0, lerpf(0.96, 1.0, fade))
+	var back: Dictionary = _layers[1 - _front]
+	var showing := fade < 1.0 and back["art"].character != null
+	(back["body"] as Node2D).visible = showing
+	(back["weapon"] as Node2D).visible = showing
+	if showing:
+		_pose_layer(back, _back_from * (1.0 - fade), -fade * 6.0, lerpf(1.0, 0.96, fade))
+	# The glow behind the fighter blends to their colour.
+	if character != null:
+		_glow = _glow.lerp(character.accent_color, clampf(get_process_delta_time() * 6.0, 0.0, 1.0))
+
+
+## One layer's pose: `alpha`, raised by `rise` px and scaled by `grow`.
+func _pose_layer(layer: Dictionary, alpha: float, rise: float, grow: float) -> void:
+	var body: Node2D = layer["body"]
+	var arm: Node2D = layer["arm"]
+	var weapon: Node2D = layer["weapon"]
 	var fit := (_stage.size.y - 26.0) / 160.0
 	fit = minf(fit, _stage.size.x / 120.0)
 	var facing := 1.0 if slot == 0 else -1.0
-	var drop := (1.0 - _entrance) * 70.0
 	var breathe := 1.0 + 0.018 * sin(_time * 2.4)
-	var grow := lerpf(0.7, 1.0, _entrance)
-	_body.scale = Vector2(facing * fit * grow, fit * grow * breathe)
-	_body.position = Vector2(_stage.size.x * 0.5, _stage.size.y - 18.0 - drop - absf(sin(_time * 2.4)) * 3.0)
-	_arm.rotation = 0.1 + 0.35 * (0.5 + 0.5 * sin(_time * 1.7))
-	_body.modulate = Color(1, 1, 1, clampf(_entrance * 1.5, 0.0, 1.0))
-	var hand := Vector2(29.0, -76.0).rotated(0.0)
-	_weapon.scale = Vector2.ONE * fit * 1.25 * grow
-	_weapon.position = _body.position + Vector2(facing * (hand.x + 14.0), hand.y - 18.0 + 4.0 * sin(_time * 3.1)) * fit * grow
-	_weapon.rotation = facing * _time * 1.4
-	_weapon.modulate = _body.modulate
+	body.visible = true
+	weapon.visible = true
+	body.scale = Vector2(facing * fit * grow, fit * grow * breathe)
+	body.position = Vector2(_stage.size.x * 0.5, _stage.size.y - 18.0 + rise - absf(sin(_time * 2.4)) * 3.0)
+	arm.rotation = 0.1 + 0.35 * (0.5 + 0.5 * sin(_time * 1.7))
+	body.modulate = Color(1, 1, 1, alpha)
+	var hand := Vector2(29.0, -76.0)
+	weapon.scale = Vector2.ONE * fit * 1.25 * grow
+	weapon.position = body.position + Vector2(facing * (hand.x + 14.0), hand.y - 18.0 + 4.0 * sin(_time * 3.1)) * fit * grow
+	weapon.rotation = facing * _time * 1.4
+	weapon.modulate = body.modulate
 
 
 func _build() -> void:
@@ -167,16 +218,19 @@ func _build() -> void:
 	_stage.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_stage.clip_contents = false
 	_stage.draw.connect(_draw_stage)
-	_art = FighterArt.new()
-	_art.show_arm = false
-	_body = ArtSnapshot.new(_art, Rect2(-48, -156, 96, 168))
-	_stage.add_child(_body)
-	_arm = Node2D.new()
-	_arm.position = Vector2(6, -78)
-	_arm.draw.connect(func() -> void: _art._draw_arm(_arm))
-	_body.add_child(_arm)
-	_weapon = WeaponArt.new()
-	_stage.add_child(_weapon)
+	for i in 2:
+		var art := FighterArt.new()
+		art.show_arm = false
+		var body := ArtSnapshot.new(art, Rect2(-48, -156, 96, 168))
+		_stage.add_child(body)
+		var arm := Node2D.new()
+		arm.position = Vector2(6, -78)
+		arm.draw.connect(func() -> void: art._draw_arm(arm))
+		body.add_child(arm)
+		var weapon := WeaponArt.new()
+		_stage.add_child(weapon)
+		_layers.append({"art": art, "body": body, "arm": arm, "weapon": weapon})
+	_use_layer(0)
 
 	_info = VBoxContainer.new()
 	_info.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -339,7 +393,7 @@ func _draw_stage() -> void:
 			ray_center + Vector2.from_angle(a - spread) * reach,
 			ray_center + Vector2.from_angle(a + spread) * reach,
 		]), Color(1, 1, 1, 0.09))
-	_stage.draw_circle(ray_center, s.x * 0.36, Color(character.accent_color.lightened(0.4), 0.22))
+	_stage.draw_circle(ray_center, s.x * 0.36, Color(_glow.lightened(0.4), 0.22))
 	# Pedestal: a flat ellipse with a rim.
 	var width := minf(s.x * 0.42, 90.0)
 	_draw_ellipse(center + Vector2(0, 7), Vector2(width, 14.0), Color(0, 0, 0, 0.3))
