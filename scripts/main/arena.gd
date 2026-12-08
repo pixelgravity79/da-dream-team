@@ -19,8 +19,15 @@ extends Node2D
 @export_range(0.0, 0.5, 0.01) var second_turn_head_start: float = 0.15
 ## The map's look (MapTheme.Id). Only the picture changes.
 @export var map_theme: int = MapTheme.Id.PEAKS
-## How well CPU fighters aim.
+## How well CPU fighters aim. On Expert, a CPU fighting a human is a mini boss (see
+## make_mini_boss).
 @export var ai_difficulty: AIProfile.Difficulty = AIProfile.Difficulty.NORMAL
+
+## Expert's mini boss: whichever fighter the CPU plays, with MINI_BOSS_HP and
+## MINI_BOSS_SCALE (hitboxes grow with it) and a fiery aura. It aims between Normal and
+## Hard; a Normal CPU challenger wins about 8% (a plain Hard bot: 15%).
+const MINI_BOSS_HP := 250.0
+const MINI_BOSS_SCALE := 1.5
 ## Secret boss fight: Player One against Top Dog, a giant (BOSS_SCALE) with
 ## BOSS_HP_FACTOR x their health on a lava pillar in the middle of the volcano. He aims
 ## badly (AIProfile.create_boss) but every hit takes BOSS_HIT_SHARE of their max health,
@@ -191,12 +198,35 @@ func _start_duel() -> void:
 		else:
 			first_slot = turn_manager.rng.randi_range(0, 1)
 	var duel: Array[Fighter] = [player_one, player_two]
-	if boss_mode:
+	if not boss_mode and _expert_against_human():
+		# Expert: the CPU is a mini boss (any head start is folded into its 250 HP).
+		for fighter in duel:
+			if fighter.is_ai_controlled:
+				make_mini_boss(fighter)
+	elif boss_mode:
 		player_two.set_match_max_hp(player_one.character_data.max_hp * BOSS_HP_FACTOR)
 		_reset_minions()
-	elif second_turn_head_start > 0.0:
+	if not boss_mode and second_turn_head_start > 0.0 and duel[1 - first_slot].scale.x <= 1.0:
 		duel[1 - first_slot].grant_head_start(second_turn_head_start)
 	turn_manager.start_match(duel, first_slot)
+
+
+# --- Expert: the mini boss ----------------------------------------------------------
+
+## Expert is on and one side is a human (CPU vs CPU stays an ordinary match).
+func _expert_against_human() -> bool:
+	return ai_difficulty == AIProfile.Difficulty.EXPERT and net_link == null and (player_one.is_ai_controlled != player_two.is_ai_controlled)
+
+
+## Makes `fighter` Expert's mini boss: MINI_BOSS_HP, MINI_BOSS_SCALE size, a fiery aura.
+func make_mini_boss(fighter: Fighter) -> void:
+	fighter.scale = Vector2.ONE * MINI_BOSS_SCALE
+	fighter.set_match_max_hp(MINI_BOSS_HP)
+	var has_aura := fighter.get_children().any(func(child: Node) -> bool: return child is BossAura and not child.is_queued_for_deletion())
+	if not has_aura:
+		var aura := BossAura.new()
+		aura.name = "BossAura"
+		fighter.add_child(aura)
 
 
 # --- Boss mode: mini clones ----------------------------------------------------------
@@ -467,12 +497,17 @@ func _prepare_fighter(fighter: Fighter, index: int, facing: bool, ai: bool) -> v
 	fighter.is_network_controlled = net_link != null and slot != net_local_slot
 	var boss := boss_mode and fighter == player_two
 	fighter.scale = Vector2.ONE * (BOSS_SCALE if boss else 1.0)
+	if not boss:
+		# A mini boss gets its aura back in _start_duel.
+		for child in fighter.get_children():
+			if child is BossAura:
+				child.queue_free()
 	fighter.boss_hit_share = BOSS_HIT_SHARE if boss else 0.0
 	fighter.knockback_scale = BOSS_KNOCKBACK if boss else 1.0
 	fighter.team = (1 if boss else 0) if boss_mode else -1
 	if boss:
 		fighter.ai_profile = AIProfile.create_boss()
-		if fighter.get_node_or_null("BossAura") == null:
+		if not fighter.get_children().any(func(child: Node) -> bool: return child is BossAura and not child.is_queued_for_deletion()):
 			var aura := BossAura.new()
 			aura.name = "BossAura"
 			fighter.add_child(aura)

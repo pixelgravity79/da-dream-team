@@ -4,7 +4,7 @@ extends Resource
 ## use a preset from create_preset(). Errors are standard deviations of a normal
 ## distribution and shrink as the AI keeps shooting at the same target.
 
-enum Difficulty { EASY, NORMAL, HARD }
+enum Difficulty { EASY, NORMAL, HARD, EXPERT }
 
 @export var display_name: String = "Normal"
 ## Angle error (degrees, std dev) added to the solved shot.
@@ -81,6 +81,21 @@ static func create_preset(difficulty: Difficulty) -> AIProfile:
 			profile.high_arc_chance = 0.2
 			profile.low_arc_chance = 0.2
 			profile.think_time = 1.4
+		Difficulty.EXPERT:
+			# The mini boss (see Arena.make_mini_boss): its 250 HP and size are the main
+			# threat, so it aims between Normal and Hard (Hard's aim made it unbeatable).
+			profile.display_name = "Expert"
+			profile.angle_error_degrees = 1.7
+			profile.power_error = 0.025
+			profile.wind_misjudge = 0.12
+			profile.head_aim_chance = 0.5
+			profile.special_use_chance = 0.85
+			profile.tap_time_error = 0.035
+			profile.error_decay_per_shot = 0.85
+			profile.min_error_scale = 0.45
+			profile.high_arc_chance = 0.25
+			profile.low_arc_chance = 0.15
+			profile.think_time = 0.9
 		Difficulty.HARD:
 			profile.display_name = "Hard"
 			profile.angle_error_degrees = 0.9

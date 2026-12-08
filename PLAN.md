@@ -638,3 +638,15 @@ The return now ends in a cartoon splat (`Fighter._play_return`, `splat_scale`, `
   - Two copies fan out to either side as they fall, three bones in all.
   - The middle bone hits with the full special bonus; each copy deals half of that.
   - The CPU plans it like a vertical drop.
+
+## Expert bots: the mini boss
+
+- **The setting:** BOTS now cycles Easy, Normal, Hard, **Expert** (purple), then back to Easy.
+- **The mini boss** (`Arena.make_mini_boss`): when a CPU fights a human on Expert, the CPU's fighter, whichever character it is, becomes a **mini boss**. The human's fighter stays normal, and CPU vs CPU stays an ordinary match.
+  - 250 HP (no head start on top).
+  - 1.5x size, with hitboxes that grow with it.
+  - The fiery `BossAura`.
+  - It stays a mini boss on a rematch.
+- **Aim** (`AIProfile.Difficulty.EXPERT`): between Normal and Hard (1.7 degrees). The extra health and size are the threat.
+- **Simulated over 40 matches each:** a Normal CPU challenger wins 8% against the mini boss (about 7 turns) and 15% against a plain Hard bot. With Hard's aim the mini boss was unbeatable (0%); with Normal's it was 18%.
+- **Achievements:** no achievement needs Expert. Beating it counts for Bot Basher, like Hard (`ai_difficulty >= HARD`).

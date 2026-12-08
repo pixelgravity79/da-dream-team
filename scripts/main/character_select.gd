@@ -232,7 +232,7 @@ func cycle_map() -> void:
 
 ## Easy, Normal, Hard, then back to Easy.
 func cycle_difficulty() -> void:
-	GameSettings.set_ai_difficulty((GameSettings.ai_difficulty() + 1) % 3)
+	GameSettings.set_ai_difficulty((GameSettings.ai_difficulty() + 1) % AIProfile.Difficulty.size())
 	_play(UiSfx.Cue.SWITCH)
 	_refresh_options()
 
@@ -254,8 +254,9 @@ func _refresh_options() -> void:
 	_map_button.add_theme_color_override("font_outline_color", INK)
 	_map_button.add_theme_constant_override("outline_size", 5)
 	var difficulty := GameSettings.ai_difficulty()
-	_bots_button.text = "BOTS: %s" % ["EASY", "NORMAL", "HARD"][difficulty]
-	var bot_colors := [Color(0.3, 0.75, 0.4), Color(0.95, 0.72, 0.2), Color(0.85, 0.25, 0.3)]
+	_bots_button.text = "BOTS: %s" % ["EASY", "NORMAL", "HARD", "EXPERT"][difficulty]
+	_bots_button.tooltip_text = "Expert: the CPU fighter is a mini boss (250 HP, 1.5x size, sharp aim)." if difficulty == AIProfile.Difficulty.EXPERT else ""
+	var bot_colors := [Color(0.3, 0.75, 0.4), Color(0.95, 0.72, 0.2), Color(0.85, 0.25, 0.3), Color(0.55, 0.22, 0.78)]
 	CartoonStyle.style_button(_bots_button, bot_colors[difficulty], INK, Color.WHITE, 15 if _compact else 17, 18)
 	_bots_button.add_theme_color_override("font_outline_color", INK)
 	_bots_button.add_theme_constant_override("outline_size", 5)
