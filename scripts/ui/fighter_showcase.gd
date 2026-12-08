@@ -37,6 +37,9 @@ var _entrance := 1.0
 var _entrance_tween: Tween
 var _stage: Control
 var _art: FighterArt
+## The body as a cached picture (see ArtSnapshot), with the throwing arm live over it.
+var _body: ArtSnapshot
+var _arm: Node2D
 var _weapon: Node2D
 var _info: VBoxContainer
 var _special_chip: PanelContainer
@@ -63,6 +66,8 @@ func show_character(data: CharacterData, animate: bool) -> void:
 	if data == null:
 		return
 	_art.character = data
+	_body.refresh()
+	_arm.queue_redraw()
 	_weapon.set("clone_character", data)
 	_weapon.set("weapon", data.weapon)
 	name_label.text = data.display_name.to_upper()
@@ -126,15 +131,15 @@ func _animate_fighter() -> void:
 	var drop := (1.0 - _entrance) * 70.0
 	var breathe := 1.0 + 0.018 * sin(_time * 2.4)
 	var grow := lerpf(0.7, 1.0, _entrance)
-	_art.scale = Vector2(facing * fit * grow, fit * grow * breathe)
-	_art.position = Vector2(_stage.size.x * 0.5, _stage.size.y - 18.0 - drop - absf(sin(_time * 2.4)) * 3.0)
-	_art.arm_angle = 0.1 + 0.35 * (0.5 + 0.5 * sin(_time * 1.7))
-	_art.modulate = Color(1, 1, 1, clampf(_entrance * 1.5, 0.0, 1.0))
+	_body.scale = Vector2(facing * fit * grow, fit * grow * breathe)
+	_body.position = Vector2(_stage.size.x * 0.5, _stage.size.y - 18.0 - drop - absf(sin(_time * 2.4)) * 3.0)
+	_arm.rotation = 0.1 + 0.35 * (0.5 + 0.5 * sin(_time * 1.7))
+	_body.modulate = Color(1, 1, 1, clampf(_entrance * 1.5, 0.0, 1.0))
 	var hand := Vector2(29.0, -76.0).rotated(0.0)
 	_weapon.scale = Vector2.ONE * fit * 1.25 * grow
-	_weapon.position = _art.position + Vector2(facing * (hand.x + 14.0), hand.y - 18.0 + 4.0 * sin(_time * 3.1)) * fit * grow
+	_weapon.position = _body.position + Vector2(facing * (hand.x + 14.0), hand.y - 18.0 + 4.0 * sin(_time * 3.1)) * fit * grow
 	_weapon.rotation = facing * _time * 1.4
-	_weapon.modulate = _art.modulate
+	_weapon.modulate = _body.modulate
 
 
 func _build() -> void:
@@ -163,7 +168,13 @@ func _build() -> void:
 	_stage.clip_contents = false
 	_stage.draw.connect(_draw_stage)
 	_art = FighterArt.new()
-	_stage.add_child(_art)
+	_art.show_arm = false
+	_body = ArtSnapshot.new(_art, Rect2(-48, -156, 96, 168))
+	_stage.add_child(_body)
+	_arm = Node2D.new()
+	_arm.position = Vector2(6, -78)
+	_arm.draw.connect(func() -> void: _art._draw_arm(_arm))
+	_body.add_child(_arm)
 	_weapon = WeaponArt.new()
 	_stage.add_child(_weapon)
 

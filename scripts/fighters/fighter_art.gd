@@ -60,6 +60,8 @@ var character: CharacterData:
 	set(value):
 		character = value
 		queue_redraw()
+		if _arm != null:
+			_arm.queue_redraw()
 ## Standing on the ground: soft contact shadows under the shoes.
 var grounded := false:
 	set(value):
@@ -75,12 +77,26 @@ var foot_drop := Vector2.ZERO:
 			queue_redraw()
 var arm_angle := 0.25:
 	set(value):
-		if not is_equal_approx(value, arm_angle):
-			arm_angle = value
-			queue_redraw()
+		arm_angle = value
+		if _arm != null:
+			_arm.rotation = value
+## The arm's layer (see _draw_arm), in front of the rest of the fighter. Off: the arm is
+## drawn somewhere else (a cached picture of the body with a live arm over it).
+var _arm: Node2D
+var show_arm := true:
+	set(value):
+		show_arm = value
+		if _arm != null:
+			_arm.visible = value
 
 
 func _init() -> void:
+	_arm = Node2D.new()
+	_arm.name = "ShoulderLayer"
+	_arm.position = Vector2(6, -78)
+	_arm.rotation = arm_angle
+	_arm.draw.connect(func() -> void: _draw_arm(_arm))
+	add_child(_arm)
 	# Photo heads are drawn far below their source size; mipmaps keep them smooth.
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 
@@ -188,22 +204,31 @@ func _draw() -> void:
 		_draw_photo_head(face)
 	# The shoulder pivot is local to the mirrored costume.
 	# A rounded sleeve from a round shoulder to a round hand.
-	draw_set_transform(Vector2(6, -78), arm_angle, Vector2.ONE)
+
+
+## The throwing arm, on its own layer (ShoulderLayer) at the shoulder: turning it is a
+## rotation, so aiming never redraws the whole fighter (a full redraw with its crisp
+## outlines costs several milliseconds).
+func _draw_arm(on: CanvasItem) -> void:
+	if character == null:
+		return
+	var body := character.body_color
+	var skin := character.head_color
+	var hat_expert := character.fighter_id == "hat_expert"
 	var sleeve := body.lightened(0.06) if hat_expert else body.darkened(0.12)
-	Smooth.circle(self, Vector2.ZERO, 7.2, INK)
-	Smooth.stroke(self, PackedVector2Array([Vector2.ZERO, Vector2(19, 2)]), INK, 13.5)
-	Smooth.circle(self, Vector2(19, 2), 6.7, INK)
-	Smooth.circle(self, Vector2.ZERO, 5.0, sleeve)
-	Smooth.stroke(self, PackedVector2Array([Vector2.ZERO, Vector2(19, 2)]), sleeve, 9.5)
-	Smooth.circle(self, Vector2(19, 2), 4.7, sleeve)
-	Smooth.stroke(self, PackedVector2Array([Vector2(1, -2.5), Vector2(17, -1.5)]), Color(1, 1, 1, 0.18), 2.5)
+	Smooth.circle(on, Vector2.ZERO, 7.2, INK)
+	Smooth.stroke(on, PackedVector2Array([Vector2.ZERO, Vector2(19, 2)]), INK, 13.5)
+	Smooth.circle(on, Vector2(19, 2), 6.7, INK)
+	Smooth.circle(on, Vector2.ZERO, 5.0, sleeve)
+	Smooth.stroke(on, PackedVector2Array([Vector2.ZERO, Vector2(19, 2)]), sleeve, 9.5)
+	Smooth.circle(on, Vector2(19, 2), 4.7, sleeve)
+	Smooth.stroke(on, PackedVector2Array([Vector2(1, -2.5), Vector2(17, -1.5)]), Color(1, 1, 1, 0.18), 2.5)
 	if hat_expert:
 		# A ribbed cuff at the wrist.
-		Smooth.stroke(self, PackedVector2Array([Vector2(15.5, 2), Vector2(19.5, 2)]), INK, 11.0)
-		Smooth.stroke(self, PackedVector2Array([Vector2(16, 2), Vector2(19, 2)]), body.lightened(0.22), 8.0)
-	Smooth.circle(self, Vector2(23, 2), 6.8, INK)
-	Smooth.circle(self, Vector2(23, 2), 4.9, skin)
-	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		Smooth.stroke(on, PackedVector2Array([Vector2(15.5, 2), Vector2(19.5, 2)]), INK, 11.0)
+		Smooth.stroke(on, PackedVector2Array([Vector2(16, 2), Vector2(19, 2)]), body.lightened(0.22), 8.0)
+	Smooth.circle(on, Vector2(23, 2), 6.8, INK)
+	Smooth.circle(on, Vector2(23, 2), 4.9, skin)
 
 
 ## Hat Expert's hood, bunched up behind his head (drawn first, so the head covers most

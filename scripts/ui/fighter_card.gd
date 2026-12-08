@@ -40,6 +40,14 @@ var _locked := false
 var unlocked := true
 ## The name-tag layout (see set_wide).
 var wide := false
+## The fighter is drawn once into a picture (_viewport) at the card's real on-screen
+## size and shown as one sprite (_portrait): a live FighterArt with its crisp outlines
+## is hundreds of draw calls a frame, seven cards over. Redrawn only when the fighter,
+## the card's size or the screen scale changes.
+const PORTRAIT_AREA := Rect2(-46, -154, 92, 164)
+var _viewport: SubViewport
+var _portrait: Sprite2D
+var _render_scale := 0.0
 
 
 func _ready() -> void:
@@ -48,8 +56,19 @@ func _ready() -> void:
 	focus_mode = Control.FOCUS_ALL
 	for style in ["normal", "hover", "pressed", "focus", "disabled", "hover_pressed"]:
 		add_theme_stylebox_override(style, StyleBoxEmpty.new())
+	_viewport = SubViewport.new()
+	_viewport.transparent_bg = true
+	_viewport.disable_3d = true
+	_viewport.canvas_item_default_texture_filter = Viewport.DEFAULT_CANVAS_ITEM_TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	_viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	add_child(_viewport)
 	_art = FighterArt.new()
-	add_child(_art)
+	_viewport.add_child(_art)
+	_portrait = Sprite2D.new()
+	_portrait.centered = false
+	_portrait.texture = _viewport.get_texture()
+	_portrait.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	add_child(_portrait)
 	_overlay = Control.new()
 	_overlay.name = "Overlay"
 	_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -62,6 +81,7 @@ func _ready() -> void:
 	resized.connect(_layout_art)
 	if character != null:
 		_art.character = character
+	_render_scale = 0.0
 	_layout_art()
 
 
@@ -76,6 +96,7 @@ func setup(index: int, data: CharacterData) -> void:
 	character = data
 	if _art != null:
 		_art.character = data
+		_render_scale = 0.0
 	_layout_art()
 	queue_redraw()
 
@@ -144,21 +165,37 @@ func _layout_art() -> void:
 	if _art == null:
 		return
 	var bounce := 1.0 + 0.12 * sin(_pop * PI) * _pop
+	var fit: float
+	var origin: Vector2
 	if wide:
 		# Head and shoulders at the left end of the tag.
-		var face_fit := maxf((size.y - MAX_LIFT) / WIDE_CROP, 0.1)
-		_art.scale = Vector2.ONE * face_fit * bounce
-		_art.position = Vector2(_face_center_x(), _card_rect().position.y + 4.0 + 150.0 * face_fit * bounce)
+		fit = maxf((size.y - MAX_LIFT) / WIDE_CROP, 0.1)
+		origin = Vector2(_face_center_x(), _card_rect().position.y + 4.0 + 150.0 * fit * bounce)
 	else:
 		var art_height := size.y - MAX_LIFT - _ribbon_height() * 0.4
-		var fit := maxf(art_height / CROP_HEIGHT, 0.1)
-		_art.scale = Vector2.ONE * fit * bounce
+		fit = maxf(art_height / CROP_HEIGHT, 0.1)
 		# The top of the head (y about -150) sits just under the card's top edge.
-		_art.position = Vector2(size.x * 0.5, _card_rect().position.y + 10.0 + 150.0 * fit * bounce)
-	_art.arm_angle = 0.25 + 0.5 * _pop
-	_art.modulate = Color(1, 1, 1, 0.45) if _locked else Color.WHITE
+		origin = Vector2(size.x * 0.5, _card_rect().position.y + 10.0 + 150.0 * fit * bounce)
+	_update_portrait(fit)
+	_portrait.position = origin
+	_portrait.scale = Vector2.ONE * fit * bounce / _render_scale
+	_portrait.modulate = Color(1, 1, 1, 0.45) if _locked else Color.WHITE
 	if not unlocked:
-		_art.modulate = Color(0.05, 0.06, 0.1, 0.92)
+		_portrait.modulate = Color(0.05, 0.06, 0.1, 0.92)
+
+
+## Redraws the portrait picture when the size it is shown at changes (by more than 3%).
+func _update_portrait(fit: float) -> void:
+	var screen := get_viewport().get_final_transform().get_scale().x if is_inside_tree() else 1.0
+	var wanted := maxf(fit * screen, 0.2)
+	if _render_scale > 0.0 and absf(wanted / _render_scale - 1.0) < 0.03:
+		return
+	_render_scale = wanted
+	_viewport.size = Vector2i(ceili(PORTRAIT_AREA.size.x * wanted), ceili(PORTRAIT_AREA.size.y * wanted))
+	_art.scale = Vector2.ONE * wanted
+	_art.position = -PORTRAIT_AREA.position * wanted
+	_portrait.offset = PORTRAIT_AREA.position * wanted
+	_viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
 
 
 func _redraw_all() -> void:
