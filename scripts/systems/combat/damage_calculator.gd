@@ -74,6 +74,14 @@ static func find_fighter(node: Node) -> Fighter:
 	return null
 
 
+## A direct hit's damage: normally by zone, but a boss's hits (shooter.boss_hit_share)
+## take that share of the target's max HP wherever they land.
+static func direct_hit_damage(shooter: Fighter, target: Fighter, base_damage: float, zone: String) -> float:
+	if is_instance_valid(shooter) and shooter.boss_hit_share > 0.0 and target != null:
+		return roundf(target.max_hp * shooter.boss_hit_share)
+	return calculate(base_damage, zone)
+
+
 ## Computes and applies a direct hit; returns the damage dealt.
 static func apply_hit(fighter: Fighter, base_damage: float, zone: String, bonus_multiplier: float = 1.0) -> float:
 	if fighter == null:

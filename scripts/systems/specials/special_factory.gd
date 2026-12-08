@@ -18,5 +18,7 @@ static func create(weapon: WeaponData) -> WeaponSpecial:
 			return VerticalDropSpecial.new(weapon)
 		WeaponData.SpecialType.HAT_TRICK:
 			return HatTrickSpecial.new(weapon)
+		WeaponData.SpecialType.BONE_RAIN:
+			return BoneRainSpecial.new(weapon)
 	push_warning("SpecialFactory: no special for type %d on '%s'" % [weapon.special_type, weapon.weapon_name])
 	return null

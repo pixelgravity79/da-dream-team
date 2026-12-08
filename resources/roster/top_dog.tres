@@ -1,0 +1,27 @@
+[gd_resource type="Resource" script_class="CharacterData" load_steps=5 format=3]
+[ext_resource type="Script" path="res://scripts/data/character_data.gd" id="1"]
+[ext_resource type="Script" path="res://scripts/data/weapon_data.gd" id="2"]
+[ext_resource type="Texture2D" path="res://resources/faces/top_dog.png" id="3"]
+[sub_resource type="Resource" id="W"]
+script = ExtResource("2")
+weapon_name = "Bone"
+base_damage = 31.0
+gravity_scale = 1.0
+launch_speed_multiplier = 1.0
+spin_speed = 9.0
+special_type = 5
+special_power = 3.0
+primary_color = Color(0.97, 0.94, 0.85, 1)
+accent_color = Color(0.82, 0.74, 0.58, 1)
+description = "Tap mid-air for Bone Rain: with a bark, the bone bursts into three mini bones that rain down."
+[resource]
+script = ExtResource("1")
+fighter_id = "top_dog"
+display_name = "Top Dog"
+tagline = "Good boy. Big bite."
+max_hp = 145.0
+body_color = Color(0.24, 0.23, 0.25, 1)
+head_color = Color(0.3, 0.28, 0.3, 1)
+accent_color = Color(0.16, 0.7, 0.86, 1)
+face_texture = ExtResource("3")
+weapon = SubResource("W")

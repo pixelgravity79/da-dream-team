@@ -1,7 +1,7 @@
 class_name WeaponData
 extends Resource
 
-enum SpecialType { DASH_BOOST, TRIPLE_SPLIT, SHOCKWAVE_BOUNCE, VERTICAL_DROP, HAT_TRICK }
+enum SpecialType { DASH_BOOST, TRIPLE_SPLIT, SHOCKWAVE_BOUNCE, VERTICAL_DROP, HAT_TRICK, BONE_RAIN }
 
 @export var weapon_name: String = "Starter Weapon"
 @export var base_damage: float = 25.0

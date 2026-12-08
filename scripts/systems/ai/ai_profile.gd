@@ -29,6 +29,24 @@ enum Difficulty { EASY, NORMAL, HARD }
 @export_range(0.1, 5.0, 0.05) var think_time: float = 1.0
 
 
+## The secret boss: a wild thrower. Big aim and power errors that never zero in, and
+## he never uses his special (each of his hits already takes a quarter of your health).
+static func create_boss() -> AIProfile:
+	var profile := AIProfile.new()
+	profile.display_name = "Boss"
+	profile.angle_error_degrees = 17.0
+	profile.power_error = 0.18
+	profile.wind_misjudge = 0.6
+	profile.head_aim_chance = 0.0
+	profile.special_use_chance = 0.0
+	profile.error_decay_per_shot = 1.0
+	profile.min_error_scale = 1.0
+	profile.high_arc_chance = 0.3
+	profile.low_arc_chance = 0.15
+	profile.think_time = 1.3
+	return profile
+
+
 static func create_preset(difficulty: Difficulty) -> AIProfile:
 	var profile := AIProfile.new()
 	match difficulty:

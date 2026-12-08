@@ -572,3 +572,29 @@ The return now ends in a cartoon splat (`Fighter._play_return`, `splat_scale`, `
   - The beanie has knit stitches, shading, a ribbed cuff with highlights and a fluffy pom-pom.
   - The rocket ball has shading and a lit window.
   - Curves use more points.
+
+## Secret boss: Top Dog
+
+- **Unlocking:**
+  - Earning every achievement opens **boss mode**, alongside Hat Expert. A "SECRET UNLOCKED: Boss Mode" toast follows his.
+  - A fiery **BOSS** button then appears on the select screen (offline only).
+- **The boss fight** (`Arena.boss_mode`):
+  - Player One, a human with their own pick, fights Top Dog on the volcano.
+  - **Terrain** (`TerrainGenerator.generate_boss`): the boss stands in the middle, on a rock pillar rising out of the lava. It is higher than the challenger's cliff, with chasms on both sides.
+  - **The boss himself:** 1.4x as big (his hitboxes scale with him) with a pulsing fiery aura (`BossAura`). He has 10x the challenger's max HP (1400 vs a 140 HP fighter) and is heavy (`knockback_scale` 0.3).
+  - **His aim** (`AIProfile.create_boss`): wild, 17 degrees and 18% power error, and it never zeroes in. He never uses Bone Rain.
+  - **His damage:** every hit he lands takes 25% of the challenger's max HP, wherever it lands (`Fighter.boss_hit_share` and `DamageCalculator.direct_hit_damage`). The slow-motion finisher uses the same rule.
+  - The challenger always throws first, with no head start for anyone.
+  - **Balance** (`tests/boss_report.gd`, 30 matches): a Normal CPU standing in for the player wins 47%. Matches last about 40 turns, and the boss lands 17% of his throws.
+- **Beating him** (`Achievements.mark_boss_beaten`):
+  - Unlocks **Top Dog** as a playable fighter (roster 5) and shows a "BOSS DEFEATED! NEW FIGHTER" toast.
+  - It is stored with the achievement progress, so backups and online accounts carry it. Until then his card is locked and RANDOM skips him.
+- **Top Dog the fighter** (`resources/roster/top_dog.tres`):
+  - **Stats:** a tiny bit better than Hat Expert, 145 HP and 31 damage (vs 140 / 30).
+  - **Look:** his photo face is a 512x640 oval for sharpness. He has dark shaggy fur with tufts, the white chest patch from his photo, a blue collar and tag, furry legs and paws.
+  - **Weapon:** a Bone. Its special is **Bone Rain** (`BoneRainSpecial`): tap mid-air and, with a bark, it bursts into three mini bones (65% damage each) that spread out, pop up and rain down. The CPU plans it like a vertical drop.
+  - **Sounds:** a two-bark "woof!" for the special, and a hollow wooden clack when a bone hits.
+- **Tests:**
+  - 20 boss-mode checks: stats, unlocks, terrain, damage rule, weight, and backup restore.
+  - The flock test now stops new flocks before checking that birds clear.
+  - The knockback fall test reads health at the moment of the fall (the CPU sometimes threw again before the check).

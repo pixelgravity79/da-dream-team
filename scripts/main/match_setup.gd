@@ -12,11 +12,15 @@ const ROSTER: Array[String] = [
 	"res://resources/roster/rico_skater.tres",
 	"res://resources/roster/captain_barnaby.tres",
 	"res://resources/roster/hat_expert.tres",
+	"res://resources/roster/top_dog.tres",
 ]
 ## The fighters everyone starts with (the rest are unlocked). Master of All counts these.
 const STARTERS := 4
 ## Hat Expert (roster 4) unlocks once every achievement is earned.
 const HAT_EXPERT := 4
+## Top Dog (roster 5) is the secret boss: earning every achievement opens boss mode, and
+## beating him there unlocks him.
+const TOP_DOG := 5
 
 const SELECT_SCENE := "res://scenes/main/character_select.tscn"
 const ARENA_SCENE := "res://scenes/main/arena.tscn"
@@ -35,11 +39,20 @@ static var rng_seed: int = 1
 ## The map's look (a concrete MapTheme.Id; select resolves "Random") and the CPU skill.
 static var map_theme: int = 0
 static var ai_difficulty: AIProfile.Difficulty = AIProfile.Difficulty.NORMAL
+## Secret boss fight: Player One (their own pick) against Top Dog on the volcano.
+static var boss_mode: bool = false
 
 
 ## True if this device may pick roster `index`.
 static func is_unlocked(index: int) -> bool:
+	if index == TOP_DOG:
+		return Achievements.boss_beaten()
 	return index < STARTERS or Achievements.all_unlocked()
+
+
+## Boss mode is open once every achievement is earned.
+static func boss_mode_open() -> bool:
+	return Achievements.all_unlocked()
 
 
 static func load_character(index: int) -> CharacterData:

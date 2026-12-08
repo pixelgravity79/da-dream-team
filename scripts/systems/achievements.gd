@@ -50,6 +50,28 @@ static func all_unlocked() -> bool:
 	return unlocked_count() >= LIST.size()
 
 
+## Beating the secret boss (Top Dog) unlocks him. Kept with the progress keys, so it
+## travels with backups and online accounts like everything else (restore() merges it).
+const BOSS_KEY := "boss"
+
+
+static func boss_beaten() -> bool:
+	_ensure_loaded()
+	return (_progress.get(BOSS_KEY, []) as Array).has("beaten")
+
+
+## Records the boss win. True only the first time (so the caller can celebrate).
+static func mark_boss_beaten() -> bool:
+	_ensure_loaded()
+	if boss_beaten():
+		return false
+	var keys: Array = _progress.get(BOSS_KEY, [])
+	keys.append("beaten")
+	_progress[BOSS_KEY] = keys
+	save()
+	return true
+
+
 static func unlocked_count() -> int:
 	_ensure_loaded()
 	return _unlocked.size()

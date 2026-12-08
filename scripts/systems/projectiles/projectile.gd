@@ -360,7 +360,8 @@ func _handle_hit(hit: ProjectileHit) -> void:
 	if special != null and special.on_impact(self, hit):
 		return
 	if hit.fighter != null and weapon != null:
-		var dealt: float = DamageCalculator.apply_hit(hit.fighter, weapon.base_damage * damage_multiplier, hit.zone)
+		var damage := DamageCalculator.direct_hit_damage(shooter, hit.fighter, weapon.base_damage * damage_multiplier, hit.zone)
+		var dealt: float = hit.fighter.apply_damage(damage, hit.zone)
 		report_fighter_hit(hit.fighter, hit.zone, dealt)
 	resolve()
 

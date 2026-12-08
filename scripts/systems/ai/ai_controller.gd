@@ -100,6 +100,12 @@ func _plan_special(origin: Vector2, target: Fighter, weapon: WeaponData, wind: f
 			return _plan_bounce(origin, target, weapon, wind, arc)
 		WeaponData.SpecialType.HAT_TRICK:
 			return _plan_hat_trick(origin, target, weapon, wind, arc)
+		WeaponData.SpecialType.BONE_RAIN:
+			# Like a vertical drop: arrive above the head, then tap so the bones rain down.
+			var plan := _plan_vertical_drop(origin, target, weapon, wind, arc)
+			if plan != null:
+				plan.strategy = &"bone_rain"
+			return plan
 	return null
 
 

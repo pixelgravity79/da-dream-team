@@ -84,6 +84,8 @@ func _draw() -> void:
 			_draw_beanie(body, trim)
 		WeaponData.SpecialType.HAT_TRICK:
 			_draw_duck(body, trim)
+		WeaponData.SpecialType.BONE_RAIN:
+			_draw_bone(body, trim)
 
 
 ## Six-armed snowflake (Beanie Expert). Ink pass first so arms never overlap outlines,
@@ -241,6 +243,24 @@ func _draw_duck(body: Color, beak: Color) -> void:
 	_outlined(FighterArt.rounded(PackedVector2Array([Vector2(10, -19), Vector2(20, -18.5), Vector2(21, -16.5), Vector2(11, -16)]), 2), red.darkened(0.18))
 	Smooth.circle(self, Vector2(6, -26), 1.8, INK)
 	Smooth.circle(self, Vector2(6, -26), 1.1, Color.WHITE)
+
+
+## Top Dog's bone: a shaded shaft between two pairs of round knobs, with a shine.
+func _draw_bone(body: Color, shade: Color) -> void:
+	var knobs: Array[Vector2] = [Vector2(-15, -5), Vector2(-15, 5), Vector2(15, -5), Vector2(15, 5)]
+	for knob in knobs:
+		Smooth.circle(self, knob, 7.4, INK)
+	Smooth.stroke(self, PackedVector2Array([Vector2(-14, 0), Vector2(14, 0)]), INK, 12.6)
+	for knob in knobs:
+		Smooth.circle(self, knob, 5.4, body)
+	Smooth.stroke(self, PackedVector2Array([Vector2(-14, 0), Vector2(14, 0)]), body, 8.6)
+	# Shading along the bottom, a shine along the top, and the knobs' shadows.
+	Smooth.stroke(self, PackedVector2Array([Vector2(-12, 2.6), Vector2(12, 2.6)]), shade, 2.4)
+	Smooth.circle(self, Vector2(-15, 6.2), 2.8, shade)
+	Smooth.circle(self, Vector2(15, 6.2), 2.8, shade)
+	Smooth.stroke(self, PackedVector2Array([Vector2(-9, -2.3), Vector2(8, -2.3)]), Color.WHITE, 1.6)
+	Smooth.circle(self, Vector2(-16.5, -6.5), 1.6, Color.WHITE)
+	Smooth.circle(self, Vector2(13.5, -6.5), 1.6, Color.WHITE)
 
 
 ## A soft white highlight, `radii` px, tilted by `angle`.
