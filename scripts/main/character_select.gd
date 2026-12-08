@@ -45,6 +45,9 @@ var _sound_button: Button
 ## A random pick is shuffling through the fighters (other picks wait for it).
 var _shuffling := false
 var _bots_button: Button
+## Secret: shown once every achievement is earned (offline only). Player One takes on
+## the boss, Top Dog, with the fighter they picked.
+var _boss_button: Button
 
 
 func _ready() -> void:
@@ -473,6 +476,17 @@ func _build() -> void:
 	bottom.add_child(_two_devices_button)
 	bottom.add_child(_map_button)
 	bottom.add_child(_bots_button)
+	_boss_button = Button.new()
+	_boss_button.name = "BossButton"
+	_boss_button.text = "BOSS"
+	_boss_button.tooltip_text = "Secret boss fight: Player One against Top Dog on the volcano."
+	_boss_button.custom_minimum_size = Vector2(96 if _compact else 130, 0)
+	CartoonStyle.style_button(_boss_button, Color(0.16, 0.06, 0.08), Color(1.0, 0.45, 0.12), Color(1.0, 0.72, 0.25), 18 if _compact else 22, 18)
+	_boss_button.add_theme_color_override("font_outline_color", Color(0.45, 0.05, 0.02))
+	_boss_button.add_theme_constant_override("outline_size", 6)
+	_boss_button.pressed.connect(start_boss_fight)
+	_boss_button.visible = MatchSetup.boss_mode_open() and not _online
+	bottom.add_child(_boss_button)
 	bottom.add_child(_fight_button)
 	_refresh_options()
 	column.add_child(bottom)
@@ -712,6 +726,19 @@ func _start_splash(then: Callable) -> bool:
 	splash.play(MatchSetup.load_character(MatchSetup.player_one_index), MatchSetup.load_character(MatchSetup.player_two_index))
 	splash.finished.connect(then)
 	return true
+
+
+## Boss mode: Player One (a human, with their pick) against Top Dog on the volcano.
+func start_boss_fight() -> void:
+	if _online or _starting or not MatchSetup.boss_mode_open():
+		return
+	commit_selection()
+	MatchSetup.player_two_index = MatchSetup.TOP_DOG
+	MatchSetup.player_one_is_ai = false
+	MatchSetup.player_two_is_ai = true
+	MatchSetup.map_theme = MapTheme.Id.VOLCANO
+	MatchSetup.boss_mode = true
+	_start_splash(_go_to_arena)
 
 
 func _on_fight_pressed() -> void:

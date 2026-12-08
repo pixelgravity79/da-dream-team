@@ -222,15 +222,18 @@ func _test_hit_effects() -> void:
 	for step in 30:
 		sky._update_birds(0.1)
 	_check(started >= 1 and announced == started and absf(float(sky.birds[0]["x"]) - first_x) > 0.05, "a flock flies across the sky and tells the sound it is passing")
-	for step in 600:
+	# No new flocks: everyone in the air flies off the screen and is cleared (the slowest
+	# flocks take about 45 s to cross).
+	sky.set("_next_flock", 1.0e9)
+	for step in 700:
 		sky._update_birds(0.1)
-	_check(sky.birds.size() < 14, "flocks leave the screen and are cleared (%d birds in the air)" % sky.birds.size())
+	_check(sky.birds.is_empty(), "flocks leave the screen and are cleared (%d birds left)" % sky.birds.size())
 	sky.free()
 	var hit_voices := {}
 	for type in WeaponData.SpecialType.values():
 		hit_voices[sfx.hit_cue_for(type)] = true
 	_check(not hit_voices.has(-1) and hit_voices.size() == WeaponData.SpecialType.size(), "every weapon sounds different when it hits someone")
-	_check(sounds_ok and cue_count == 19 and (sfx.VOLUMES as Array).size() == cue_count, "all 19 arena sounds synthesize and are audible (each weapon has its own)")
+	_check(sounds_ok and cue_count == 21 and (sfx.VOLUMES as Array).size() == cue_count, "all 21 arena sounds synthesize and are audible (each weapon has its own)")
 	var wind: AudioStreamWAV = sfx.synthesize_wind()
 	var seam := absi(wind.data.decode_s16(0) - wind.data.decode_s16(wind.data.size() - 2))
 	var ambience_ok := true
@@ -292,7 +295,7 @@ func _check_phone_layout() -> void:
 	var cards_fit := cards.size() == MatchSetup.ROSTER.size()
 	for card in cards:
 		cards_fit = cards_fit and view.encloses(card.get_global_rect())
-	_check(cards_fit, "all five phone cards are fully on screen")
+	_check(cards_fit, "all six phone cards are fully on screen")
 	var fight := _find_button(_phone_select, "FIGHT!")
 	_check(fight != null and view.encloses(fight.get_global_rect()), "FIGHT! is on screen on a phone")
 	var no_overlap := fight != null
@@ -392,8 +395,8 @@ func _test_aim_math() -> void:
 
 
 func _test_roster_resources() -> void:
-	_check(MatchSetup.ROSTER.size() == 5, "the roster has five fighters (four starters and Hat Expert)")
-	var expected := ["Scientist", "Electric Master", "Beanie Expert", "Beanie Master", "Hat Expert"]
+	_check(MatchSetup.ROSTER.size() == 6, "the roster has six fighters (four starters, Hat Expert and Top Dog)")
+	var expected := ["Scientist", "Electric Master", "Beanie Expert", "Beanie Master", "Hat Expert", "Top Dog"]
 	for index in expected.size():
 		var data := MatchSetup.load_character(index)
 		var ok: bool = data != null and data.display_name == expected[index] and data.weapon != null
@@ -454,6 +457,8 @@ func _start_knockback_arena() -> void:
 		_kb_fell_popup = _has_popup_text(_kb_arena, "FELL OFF!"))
 	_kb_turns.fighter_hit.connect(func(target: Fighter, attacker: Fighter, damage: float, zone: String) -> void:
 		if zone == DamageCalculator.ZONE_FALL:
+			# Health right after the fall: the CPU may throw again before the check runs.
+			_kb_expect["hp_after_fall"] = target.current_hp
 			_kb_fall_hits.append("%s %d %s" % [target.name, roundi(damage), "nobody" if attacker == null else attacker.name]))
 	_kb_turns.match_over.connect(func(_w: Fighter) -> void: _kb_settled_at_match_over = _kb_turns.fighters_settled())
 	for path in ["PlayerOne", "PlayerTwo"]:
@@ -535,7 +540,7 @@ func _knockback_step() -> bool:
 			_check(_kb_drop > 300.0 and _kb_spot_sank < 40.0, "only the picture drops into the chasm (%.0f px), so the camera stays up" % _kb_drop)
 			_check(_kb_touchdowns >= 1, "they land back on their spot from the sky")
 			_check(is_equal_approx(one.position.x, one.spawn_x) and is_equal_approx(one.position.y, TerrainGenerator.surface_y(surface, one.spawn_x)), "after the fall they come back on their starting spot")
-			_check_near(one.current_hp, _kb_expect["hp"] - Knockback.FALL_DAMAGE, "coming back costs %d HP" % int(Knockback.FALL_DAMAGE), 0.01)
+			_check_near(float(_kb_expect.get("hp_after_fall", -1.0)), _kb_expect["hp"] - Knockback.FALL_DAMAGE, "coming back costs %d HP" % int(Knockback.FALL_DAMAGE), 0.01)
 			_check(_kb_fall_hits == ["PlayerOne 20 nobody"], "the fall shows up as a 20 HP hit from nobody (%s)" % [_kb_fall_hits])
 			_check(is_equal_approx(one.visuals.modulate.a, 1.0) and (one.get_node("UI") as CanvasItem).visible, "they are fully visible again, nameplate included, once they land")
 			var pancake := Fighter.splat_scale(Fighter.SPLAT_FLATTEN + 0.1)
@@ -735,13 +740,13 @@ func _check_select_screen() -> void:
 	root.add_child(select)
 	var cards: Array[FighterCard] = []
 	_collect_cards(select, cards)
-	_check(cards.size() == 5, "character select shows five fighters")
-	var expected := ["Scientist", "Electric Master", "Beanie Expert", "Beanie Master", "Hat Expert"]
+	_check(cards.size() == 6, "character select shows six fighters")
+	var expected := ["Scientist", "Electric Master", "Beanie Expert", "Beanie Master", "Hat Expert", "Top Dog"]
 	var names_match := cards.size() == expected.size()
 	for index in mini(cards.size(), expected.size()):
 		if cards[index].character == null or cards[index].character.display_name != expected[index]:
 			names_match = false
-	_check(names_match, "the cards are Scientist, Electric Master, Beanie Expert, Beanie Master and Hat Expert")
+	_check(names_match, "the cards are Scientist, Electric Master, Beanie Expert, Beanie Master, Hat Expert and Top Dog")
 	select.assign_roster_index(1)
 	_check(select.player_one_index == 1 and select.player_two_index == 0, "picking the other slot's fighter swaps them")
 	select.set_player_ai(0, true)
@@ -795,6 +800,7 @@ func _check_select_screen() -> void:
 	lobby.queue_free()
 	_check_random_and_achievements()
 	_check_hat_expert()
+	_check_boss_mode()
 	_check_finisher_prediction()
 	_check_profiles()
 	_check_pause_menu()
@@ -1006,6 +1012,72 @@ func _check_hat_expert() -> void:
 	after.assign_roster_index(MatchSetup.HAT_EXPERT)
 	_check(after.player_one_index == MatchSetup.HAT_EXPERT, "once unlocked he can be picked")
 	_check(after.shuffle_reel().has(MatchSetup.HAT_EXPERT), "and RANDOM can land on him")
+	after.queue_free()
+	Achievements.reset()
+
+
+func _check_boss_mode() -> void:
+	Achievements.reset()
+	var dog := MatchSetup.load_character(MatchSetup.TOP_DOG)
+	var hat := MatchSetup.load_character(MatchSetup.HAT_EXPERT)
+	_check(dog.weapon.weapon_name == "Bone" and SpecialFactory.create(dog.weapon) is BoneRainSpecial, "Top Dog throws a Bone with the Bone Rain special")
+	_check(dog.max_hp > hat.max_hp and dog.weapon.base_damage > hat.weapon.base_damage and dog.max_hp - hat.max_hp <= 10.0 and dog.weapon.base_damage - hat.weapon.base_damage <= 2.0, "Top Dog is a tiny bit better than Hat Expert (%d HP / %d dmg vs %d / %d)" % [dog.max_hp, dog.weapon.base_damage, hat.max_hp, hat.weapon.base_damage])
+	var rain := BoneRainSpecial.fragment_velocities(Vector2(400, 200), 3)
+	_check(rain.size() == 3 and rain[0].x < rain[1].x and rain[1].x < rain[2].x and rain[1].y < 0.0, "Bone Rain bursts into three bones that spread out and pop up before falling")
+	var sfx_script: Variant = load("res://scripts/fx/arena_sfx.gd")
+	_check(sfx_script.hit_cue_for(WeaponData.SpecialType.BONE_RAIN) == sfx_script.Cue.CLACK, "a bone hit clacks")
+	_check(not MatchSetup.boss_mode_open() and not MatchSetup.is_unlocked(MatchSetup.TOP_DOG), "boss mode and Top Dog start locked")
+	for entry in Achievements.LIST:
+		Achievements.unlock(entry["id"])
+	_check(MatchSetup.boss_mode_open() and not MatchSetup.is_unlocked(MatchSetup.TOP_DOG), "every achievement opens boss mode, but Top Dog stays locked until he is beaten")
+	var select := (load(MatchSetup.SELECT_SCENE) as PackedScene).instantiate() as CharacterSelect
+	root.add_child(select)
+	var boss_button := select.find_child("BossButton", true, false) as Button
+	_check(boss_button != null and boss_button.visible, "the select screen shows the BOSS button")
+	_check(not select.shuffle_reel().has(MatchSetup.TOP_DOG), "RANDOM never lands on a locked Top Dog")
+	select.queue_free()
+	# A boss match: the boss is a giant with 10x the challenger's health in the middle of
+	# the volcano, and every hit he lands takes a quarter of their health.
+	MatchSetup.apply_on_start = false
+	var arena: Node = (load(MatchSetup.ARENA_SCENE) as PackedScene).instantiate()
+	arena.set("player_one_roster_index", 0)
+	arena.set("terrain_seed", 5)
+	arena.set("boss_mode", true)
+	root.add_child(arena)
+	var challenger: Fighter = arena.get("player_one")
+	var boss: Fighter = arena.get("player_two")
+	_check(boss.character_data.fighter_id == "top_dog" and boss.is_ai_controlled and int(arena.get("map_theme")) == MapTheme.Id.VOLCANO, "the boss is Top Dog (CPU) on the volcano")
+	_check(is_equal_approx(boss.max_hp, challenger.max_hp * 10.0) and is_equal_approx(boss.current_hp, boss.max_hp), "the boss has 10x the challenger's health (%d vs %d)" % [boss.max_hp, challenger.max_hp])
+	_check(boss.scale.x > 1.3 and is_equal_approx(boss.position.x, 760.0) and boss.ai_profile.angle_error_degrees > 10.0 and boss.ai_profile.special_use_chance == 0.0, "he is a giant in the middle, with wild aim")
+	var surface: PackedVector2Array = arena.get("terrain_surface")
+	var pillar := TerrainGenerator.surface_y(surface, 760.0)
+	var left_gap := TerrainGenerator.surface_y(surface, 560.0)
+	var right_gap := TerrainGenerator.surface_y(surface, 960.0)
+	_check(left_gap > pillar + 300.0 and right_gap > pillar + 300.0, "he stands on a pillar with lava chasms on both sides")
+	var fair := true
+	for zone in [DamageCalculator.ZONE_HEAD, DamageCalculator.ZONE_TORSO, DamageCalculator.ZONE_LIMB]:
+		fair = fair and is_equal_approx(DamageCalculator.direct_hit_damage(boss, challenger, 31.0, zone), roundf(challenger.max_hp * 0.25))
+	_check(fair, "his hits take a quarter of the challenger's health wherever they land")
+	_check(is_equal_approx(DamageCalculator.direct_hit_damage(challenger, boss, 30.0, DamageCalculator.ZONE_TORSO), DamageCalculator.calculate(30.0, DamageCalculator.ZONE_TORSO)), "the challenger's hits do normal damage")
+	_check(boss.knockback_scale < 0.5 and is_equal_approx(challenger.knockback_scale, 1.0), "the boss is heavy: blows barely push him")
+	arena.queue_free()
+	# Beating him unlocks him, once, and it is kept in backups.
+	var tracker := AchievementTracker.new()
+	tracker.boss_mode = true
+	root.add_child(tracker)
+	_check(Achievements.mark_boss_beaten() and not Achievements.mark_boss_beaten(), "beating the boss is recorded once")
+	_check(MatchSetup.is_unlocked(MatchSetup.TOP_DOG), "and unlocks Top Dog")
+	var backup := Achievements.snapshot()
+	Achievements.reset()
+	_check(not MatchSetup.is_unlocked(MatchSetup.TOP_DOG), "(a reset locks him again)")
+	Achievements.restore(backup)
+	_check(MatchSetup.is_unlocked(MatchSetup.TOP_DOG), "restoring a backup brings him back")
+	tracker.queue_free()
+	var after := (load(MatchSetup.SELECT_SCENE) as PackedScene).instantiate() as CharacterSelect
+	root.add_child(after)
+	after.set_active_slot(0)
+	after.assign_roster_index(MatchSetup.TOP_DOG)
+	_check(after.player_one_index == MatchSetup.TOP_DOG and after.shuffle_reel().has(MatchSetup.TOP_DOG), "once unlocked he can be picked, and RANDOM can land on him")
 	after.queue_free()
 	Achievements.reset()
 

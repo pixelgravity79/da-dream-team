@@ -68,6 +68,11 @@ var spawn_x: float = 0.0
 var home_position: Vector2 = Vector2.ZERO
 ## This match's maximum: the character's max_hp plus any head start (grant_head_start).
 var max_hp: float = 100.0
+## Boss mode: every hit this fighter lands takes this share of the target's max HP,
+## wherever it hits (0 = normal damage). See DamageCalculator.direct_hit_damage.
+var boss_hit_share := 0.0
+## How far blows push this fighter (the boss is heavy).
+var knockback_scale := 1.0
 
 var _idle_phase := 0.0
 var _aim_pose := 0.25
@@ -172,6 +177,14 @@ func apply_character_data(data: CharacterData) -> void:
 	name_label.text = data.display_name
 	hp_bar.max_value = data.max_hp
 	hp_bar.value = current_hp
+
+## Sets this match's max HP (the boss: 10x the challenger's), filling the health bar.
+func set_match_max_hp(value: float) -> void:
+	max_hp = value
+	current_hp = value
+	hp_bar.max_value = value
+	hp_bar.value = value
+
 
 ## Extra hit points for this match only (the fighter who throws second gets a head start).
 func grant_head_start(fraction: float) -> void:

@@ -70,6 +70,48 @@ static func generate(seed: int, p1_x: float, p2_x: float) -> PackedVector2Array:
 	return surface
 
 
+## Boss mode: the challenger on a cliff at `player_x`, the boss on a tall rock pillar at
+## `boss_x` rising out of the lava, with a chasm on both sides of it and another cliff
+## beyond. The pillar stands higher than the challenger's cliff: his throne.
+static func generate_boss(seed: int, player_x: float, boss_x: float) -> PackedVector2Array:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash(seed + 31)
+	var noise := FastNoiseLite.new()
+	noise.seed = seed
+	noise.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+	noise.frequency = 0.008
+	noise.fractal_octaves = 2
+	var pad := rng.randf_range(-20.0, 120.0)
+	var throne := pad + rng.randf_range(50.0, 110.0)
+	var edge := player_x + rng.randf_range(CLIFF_REACH_MIN, CLIFF_REACH_MAX)
+	var gap := boss_x - edge
+	var far_edge := boss_x + gap
+	var chasm := BASE_Y - CHASM_Y
+	var count := int(round((RIGHT - LEFT) / STEP)) + 1
+	var surface := PackedVector2Array()
+	surface.resize(count)
+	for i in count:
+		var x := LEFT + i * STEP
+		var h := chasm
+		var from_boss := absf(x - boss_x)
+		if x <= edge:
+			h = _cliff_top(x, player_x, pad, player_x - x, noise)
+		elif from_boss <= BOSS_PAD_HALF_WIDTH:
+			h = throne
+		elif from_boss <= BOSS_PAD_HALF_WIDTH + 40.0:
+			# The pillar's shoulders round off before its sides drop into the lava.
+			var across := (from_boss - BOSS_PAD_HALF_WIDTH) / 40.0
+			h = throne - 50.0 * across * across + noise.get_noise_1d(x * 3.0) * ROUGHNESS * 0.5
+		elif x >= far_edge:
+			h = _cliff_top(x, far_edge + 120.0, pad + 30.0, x - far_edge, noise)
+		surface[i] = Vector2(x, BASE_Y - clampf(h, MIN_HEIGHT, MAX_HEIGHT))
+	return surface
+
+
+## Half-width of the boss's flat pillar top (he is drawn 1.4x as big).
+const BOSS_PAD_HALF_WIDTH := 95.0
+
+
 ## The original level ground.
 static func flat() -> PackedVector2Array:
 	return PackedVector2Array([Vector2(LEFT, BASE_Y), Vector2(RIGHT, BASE_Y)])

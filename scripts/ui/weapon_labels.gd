@@ -15,6 +15,8 @@ static func special_name(special_type: int) -> String:
 			return "Vertical Drop"
 		WeaponData.SpecialType.HAT_TRICK:
 			return "Hat Trick"
+		WeaponData.SpecialType.BONE_RAIN:
+			return "Bone Rain"
 		_:
 			return "Special"
 

@@ -141,7 +141,7 @@ func _predict(projectile: Projectile, incoming: Dictionary) -> void:
 				continue
 			var zone := zone_at(fighter, next, projectile.hit_radius)
 			if zone != "":
-				var damage := DamageCalculator.calculate(projectile.weapon.base_damage * projectile.damage_multiplier, zone)
+				var damage := DamageCalculator.direct_hit_damage(projectile.shooter, fighter, projectile.weapon.base_damage * projectile.damage_multiplier, zone)
 				incoming[fighter] = float(incoming.get(fighter, 0.0)) + damage
 				_predict_splash(projectile, next, fighter, incoming)
 				return

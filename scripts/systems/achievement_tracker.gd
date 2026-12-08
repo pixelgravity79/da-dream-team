@@ -8,6 +8,8 @@ signal unlocked(entry: Dictionary)
 
 @export var turn_manager: TurnManager
 ## Set by the arena: the map being played, the CPU skill, and whether this is online.
+## Boss mode match (Arena sets it): beating the boss unlocks Top Dog.
+var boss_mode := false
 var map_theme := 0
 var ai_difficulty: AIProfile.Difficulty = AIProfile.Difficulty.NORMAL
 var online := false
@@ -111,6 +113,10 @@ func _on_match_over(winner: Fighter) -> void:
 	_record_match(winner)
 	if not is_local_human(winner):
 		return
+	if boss_mode and Achievements.mark_boss_beaten():
+		# Beating the secret boss: Top Dog joins the roster.
+		_queue.append({"header": "BOSS DEFEATED! NEW FIGHTER", "name": "Top Dog"})
+		_show_next()
 	_unlock("first_win")
 	_progress("veteran", "win %d" % Achievements.progress("veteran"))
 	if winner.character_data != null and MatchSetup.ROSTER.find(winner.character_data.resource_path) in range(MatchSetup.STARTERS):
@@ -186,6 +192,7 @@ func _announce(id: String) -> void:
 	if Achievements.all_unlocked():
 		# That was the last one: Hat Expert joins the roster.
 		_queue.append({"header": "NEW FIGHTER UNLOCKED", "name": "Hat Expert"})
+		_queue.append({"header": "SECRET UNLOCKED", "name": "Boss Mode"})
 	_show_next()
 
 

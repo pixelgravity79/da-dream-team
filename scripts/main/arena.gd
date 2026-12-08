@@ -2,8 +2,8 @@ extends Node2D
 ## Duel arena. Roster indexes come from the exports (used by tests and the
 ## standalone scene) unless the character select screen staged a MatchSetup.
 
-@export_range(0, 4) var player_one_roster_index: int = 0
-@export_range(0, 4) var player_two_roster_index: int = 1
+@export_range(0, 5) var player_one_roster_index: int = 0
+@export_range(0, 5) var player_two_roster_index: int = 1
 @export var player_one_is_ai: bool = false
 @export var player_two_is_ai: bool = true
 ## Cliff terrain (TerrainGenerator). -1 rolls a new layout every match and rematch;
@@ -21,6 +21,17 @@ extends Node2D
 @export var map_theme: int = MapTheme.Id.PEAKS
 ## How well CPU fighters aim.
 @export var ai_difficulty: AIProfile.Difficulty = AIProfile.Difficulty.NORMAL
+## Secret boss fight: Player One against Top Dog, a giant (BOSS_SCALE) with
+## BOSS_HP_FACTOR x their health on a lava pillar in the middle of the volcano. He aims
+## badly (AIProfile.create_boss) but every hit takes BOSS_HIT_SHARE of their max health,
+## wherever it lands. The challenger always throws first.
+@export var boss_mode: bool = false
+
+const BOSS_X := 760.0
+const BOSS_SCALE := 1.4
+const BOSS_HP_FACTOR := 10.0
+const BOSS_HIT_SHARE := 0.25
+const BOSS_KNOCKBACK := 0.3
 
 ## Layouts tried before falling back to level ground (each must leave clear shots).
 const TERRAIN_ATTEMPTS := 12
@@ -65,6 +76,8 @@ func _ready() -> void:
 		player_two_is_ai = MatchSetup.player_two_is_ai
 		map_theme = MatchSetup.map_theme
 		ai_difficulty = MatchSetup.ai_difficulty
+		boss_mode = MatchSetup.boss_mode and not MatchSetup.online
+		MatchSetup.boss_mode = false
 		if MatchSetup.online and Net.session().is_connected_to_peer():
 			net_link = Net.session()
 			net_local_slot = Net.session().local_slot()
@@ -73,6 +86,8 @@ func _ready() -> void:
 		MatchSetup.apply_on_start = false
 	if net_link != null:
 		_setup_online()
+	if boss_mode:
+		_setup_boss_mode()
 	apply_map_theme(map_theme)
 	turn_manager.set_ai_difficulty(ai_difficulty)
 	var slow_motion := FinisherSlowMotion.new()
@@ -92,6 +107,7 @@ func _ready() -> void:
 	tracker.map_theme = map_theme
 	tracker.ai_difficulty = ai_difficulty
 	tracker.online = is_online()
+	tracker.boss_mode = boss_mode
 	add_child(tracker)
 	_player_one_facing = player_one.facing_right
 	_player_two_facing = player_two.facing_right
@@ -157,7 +173,9 @@ func _start_duel() -> void:
 		else:
 			first_slot = turn_manager.rng.randi_range(0, 1)
 	var duel: Array[Fighter] = [player_one, player_two]
-	if second_turn_head_start > 0.0:
+	if boss_mode:
+		player_two.set_match_max_hp(player_one.character_data.max_hp * BOSS_HP_FACTOR)
+	elif second_turn_head_start > 0.0:
 		duel[1 - first_slot].grant_head_start(second_turn_head_start)
 	turn_manager.start_match(duel, first_slot)
 
@@ -236,7 +254,7 @@ func build_terrain() -> void:
 		var base_seed := terrain_seed if terrain_seed >= 0 else randi() % 1000000
 		for attempt in TERRAIN_ATTEMPTS:
 			var seed := base_seed + attempt * TERRAIN_SEED_STRIDE
-			var candidate := TerrainGenerator.generate(seed, player_one.spawn_x, player_two.spawn_x)
+			var candidate := TerrainGenerator.generate_boss(seed, player_one.spawn_x, player_two.spawn_x) if boss_mode else TerrainGenerator.generate(seed, player_one.spawn_x, player_two.spawn_x)
 			if has_clear_shots(candidate):
 				surface = candidate
 				current_terrain_seed = seed
@@ -261,8 +279,8 @@ func has_clear_shots(surface: PackedVector2Array) -> bool:
 		var weapon := shooter.get_weapon()
 		if weapon == null:
 			continue
-		var origin := _standing_at(surface, shooter) + shooter.launch_point.position
-		var head := _standing_at(surface, target) + target.head_hitbox.position
+		var origin := _standing_at(surface, shooter) + shooter.launch_point.position * shooter.scale
+		var head := _standing_at(surface, target) + target.head_hitbox.position * target.scale
 		if not solver.solve(origin, head, weapon, 0.0).clear_path:
 			return false
 	return true
@@ -296,6 +314,28 @@ func _prepare_fighter(fighter: Fighter, index: int, facing: bool, ai: bool) -> v
 	fighter.is_ai_controlled = ai
 	var slot := 0 if fighter == player_one else 1
 	fighter.is_network_controlled = net_link != null and slot != net_local_slot
+	var boss := boss_mode and fighter == player_two
+	fighter.scale = Vector2.ONE * (BOSS_SCALE if boss else 1.0)
+	fighter.boss_hit_share = BOSS_HIT_SHARE if boss else 0.0
+	fighter.knockback_scale = BOSS_KNOCKBACK if boss else 1.0
+	if boss:
+		fighter.ai_profile = AIProfile.create_boss()
+		if fighter.get_node_or_null("BossAura") == null:
+			var aura := BossAura.new()
+			aura.name = "BossAura"
+			fighter.add_child(aura)
+
+
+## Boss mode: the challenger (Player One, a human) against Top Dog in the middle of the
+## volcano. Set up before the fighters are prepared.
+func _setup_boss_mode() -> void:
+	player_two_roster_index = MatchSetup.TOP_DOG
+	player_two_is_ai = true
+	map_theme = MapTheme.Id.VOLCANO
+	fair_first_turn = false
+	second_turn_head_start = 0.0
+	player_two.spawn_x = BOSS_X
+	player_two.position.x = BOSS_X
 
 
 func _on_aim_changed(fighter: Fighter, angle: float, _power: float) -> void:

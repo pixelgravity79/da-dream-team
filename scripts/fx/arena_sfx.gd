@@ -15,6 +15,7 @@ extends Node
 ##   Beanie Master (beanie)   a short falling whistle for the drop, a soft woolly thump
 ##   Hat Expert (duck)        a quack for the Hat Trick and on every hit, a rubber squeak
 ##                            off the ground
+##   Top Dog (bone)           a bark for Bone Rain, a hollow wooden clack on every hit
 ## Getting hit sounds like the weapon that hit you (hit_cue_for), over a softer thump.
 ##
 ## Wind: a looping gust that gets louder and higher as the wind gets stronger, silent in
@@ -30,13 +31,13 @@ extends Node
 enum Cue {
 	THROW, SPECIAL, HIT, HEAD, GROUND, WIN, FALL, QUACK,
 	ICE_CHIME, ICE_SHATTER, ZAP, DASH, BOING, DROP, SOFT_THUMP, SQUEAK,
-	TURN, SLOW, SPARKLE,
+	TURN, SLOW, SPARKLE, BARK, CLACK,
 }
 const RATE := 22050
 ## Seconds per cue, in Cue order.
-const DURATIONS := [0.2, 0.27, 0.2, 0.24, 0.22, 0.9, 0.8, 0.26, 0.55, 0.5, 0.28, 0.32, 0.36, 0.42, 0.2, 0.16, 0.32, 0.7, 0.6]
+const DURATIONS := [0.2, 0.27, 0.2, 0.24, 0.22, 0.9, 0.8, 0.26, 0.55, 0.5, 0.28, 0.32, 0.36, 0.42, 0.2, 0.16, 0.32, 0.7, 0.6, 0.34, 0.16]
 ## Loudness per cue (dB), in Cue order.
-const VOLUMES := [-12.0, -10.0, -9.0, -8.0, -10.0, -8.0, -9.0, -6.0, -9.0, -7.0, -10.0, -9.0, -8.0, -11.0, -8.0, -9.0, -12.0, -9.0, -9.0]
+const VOLUMES := [-12.0, -10.0, -9.0, -8.0, -10.0, -8.0, -9.0, -6.0, -9.0, -7.0, -10.0, -9.0, -8.0, -11.0, -8.0, -9.0, -12.0, -9.0, -9.0, -6.0, -7.0]
 ## The map's ambience loop: its length (s) and loudness (dB).
 const AMBIENCE_LOOP := 4.0
 const AMBIENCE_DB := -21.0
@@ -192,6 +193,8 @@ func _on_special(_fighter: Fighter, _shot: Projectile, type: int) -> void:
 			_play(Cue.DASH)
 		WeaponData.SpecialType.VERTICAL_DROP:
 			_play(Cue.DROP)
+		WeaponData.SpecialType.BONE_RAIN:
+			_play(Cue.BARK)
 		_:
 			_play(Cue.SPECIAL)
 
@@ -209,6 +212,8 @@ static func hit_cue_for(special_type: int) -> int:
 			return Cue.SOFT_THUMP
 		WeaponData.SpecialType.HAT_TRICK:
 			return Cue.QUACK
+		WeaponData.SpecialType.BONE_RAIN:
+			return Cue.CLACK
 	return -1
 
 
@@ -249,6 +254,8 @@ func _on_impact(shot: Projectile, hit: ProjectileHit) -> void:
 			return
 		WeaponData.SpecialType.TRIPLE_SPLIT:
 			_play(Cue.ZAP, -5.0)
+		WeaponData.SpecialType.BONE_RAIN:
+			_play(Cue.CLACK, -4.0)
 	_play(Cue.GROUND)
 
 
@@ -424,6 +431,25 @@ static func synthesize(cue: Cue) -> AudioStreamWAV:
 						var f := 1568.0 * pow(1.12, k)
 						bells += 0.12 * sin(TAU * f * (local - start_at)) * exp(-(local - start_at) * 12.0)
 				sample_value = pop + bells
+			Cue.BARK:
+				# A dog's "woof!": a buzzy voice that jumps up and falls, through a nasal
+				# formant, with a breathy edge. Two quick barks.
+				var bark_at := 0.0 if local < 0.17 else 0.17
+				var since := local - bark_at
+				var shape := minf(1.0, since * 90.0) * exp(-since * 14.0)
+				var pitch := (260.0 if bark_at == 0.0 else 300.0) * (1.0 + 0.6 * exp(-since * 35.0))
+				phase += TAU * pitch / RATE
+				var buzz := 2.0 * (phase / TAU - floorf(phase / TAU + 0.5))
+				filtered = lerpf(filtered, buzz, 0.32)
+				filtered_2 = lerpf(filtered_2, filtered, 0.5)
+				var breath := noise.randf_range(-1, 1) * 0.25 * exp(-since * 30.0)
+				sample_value = tanh(2.2 * (filtered - 0.6 * filtered_2 + breath) * shape)
+			Cue.CLACK:
+				# A hollow wooden "tok": two knocking resonances and a click.
+				phase += TAU * 820.0 / RATE
+				phase_2 += TAU * 1340.0 / RATE
+				var knock := 0.7 * sin(phase) * exp(-local * 38.0) + 0.4 * sin(phase_2) * exp(-local * 55.0)
+				sample_value = knock + 0.5 * noise.randf_range(-1, 1) * exp(-local * 400.0)
 			Cue.SQUEAK:
 				# A rubber squeak: a quick bright tone bending up.
 				phase += TAU * lerpf(900.0, 1500.0, sqrt(t)) / RATE

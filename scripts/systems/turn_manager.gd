@@ -422,6 +422,8 @@ func _enter_resolving() -> void:
 		var impulse: Vector2 = entry["impulse"]
 		var knockout := target.is_defeated()
 		var velocity := Knockback.launch_velocity(impulse, entry["damage"])
+		if not knockout:
+			velocity *= target.knockback_scale
 		var others: Array[float] = []
 		for other: Fighter in fighters:
 			if other != target and is_instance_valid(other):
