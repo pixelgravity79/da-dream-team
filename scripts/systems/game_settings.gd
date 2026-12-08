@@ -95,6 +95,6 @@ static func _ensure_loaded() -> void:
 	if WebStorage.load_config(config, PATH):
 		_blood = bool(config.get_value("effects", "blood", true))
 		_map = clampi(int(config.get_value("match", "map", 0)), MapTheme.RANDOM, MapTheme.count() - 1)
-		_difficulty = clampi(int(config.get_value("match", "difficulty", 1)), 0, 2)
+		_difficulty = clampi(int(config.get_value("match", "difficulty", 1)), 0, AIProfile.Difficulty.EXPERT)
 		_sound = clampi(int(config.get_value("audio", "sound", 2)), 0, 2)
 		_roster_rows = clampi(int(config.get_value("ui", "roster_rows", 1)), 1, 2)

@@ -793,6 +793,11 @@ func _check_select_screen() -> void:
 	select.commit_selection()
 	_check(GameSettings.map_choice() == MapTheme.Id.VOLCANO and MatchSetup.map_theme == MapTheme.Id.VOLCANO, "MAP cycles to the next map and the match uses it")
 	_check(GameSettings.ai_difficulty() == 1 and MatchSetup.ai_difficulty == AIProfile.Difficulty.NORMAL, "BOTS cycles Easy -> Normal")
+	select.cycle_difficulty()
+	select.cycle_difficulty()
+	var expert_named := (select.get("_bots_button") as Button).text == "BOTS: EXPERT"
+	select.cycle_difficulty()
+	_check(expert_named and GameSettings.ai_difficulty() == AIProfile.Difficulty.EASY, "then Hard -> Expert -> back to Easy")
 	select.cycle_map()
 	select.commit_selection()
 	_check(GameSettings.map_choice() == MapTheme.RANDOM and MatchSetup.map_theme >= 0 and MatchSetup.map_theme < MapTheme.count(), "after the last map comes Random, which picks a real map")
@@ -854,7 +859,28 @@ func _check_setup_reaches_arena() -> void:
 	var sky := arena.get_node("SkyLayer/Sky") as TextureRect
 	_check((sky.texture as GradientTexture2D).gradient.colors[0] == MapTheme.palette(MapTheme.Id.DESERT)["sky_top"], "the sky takes the map's colours")
 	_check((arena.get_node("Ground/TerrainArt").get("palette") as Dictionary)["rock"] == MapTheme.palette(MapTheme.Id.DESERT)["rock"], "the cliffs take the map's colours")
+	_check(second.scale.x == 1.0 and second.max_hp < 200.0, "on Hard the CPU is an ordinary fighter")
 	arena.queue_free()
+	# Expert: whichever fighter the CPU plays is a mini boss; the human's is not.
+	MatchSetup.player_one_index = 3
+	MatchSetup.player_two_index = 1
+	MatchSetup.player_one_is_ai = false
+	MatchSetup.player_two_is_ai = true
+	MatchSetup.ai_difficulty = AIProfile.Difficulty.EXPERT
+	MatchSetup.apply_on_start = true
+	var expert := scene.instantiate()
+	root.add_child(expert)
+	var human := expert.get_node("PlayerOne") as Fighter
+	var mini := expert.get_node("PlayerTwo") as Fighter
+	var aura := mini.get_children().any(func(c: Node) -> bool: return c is BossAura)
+	_check(is_equal_approx(mini.max_hp, 250.0) and is_equal_approx(mini.current_hp, 250.0) and is_equal_approx(mini.scale.x, 1.5) and aura, "on Expert the CPU's fighter is a mini boss: 250 HP, 1.5x size, an aura")
+	_check(is_equal_approx(human.scale.x, 1.0) and human.max_hp < 200.0, "the player's own fighter stays normal")
+	var expert_profile := AIProfile.create_preset(AIProfile.Difficulty.EXPERT)
+	var normal_profile := AIProfile.create_preset(AIProfile.Difficulty.NORMAL)
+	_check(expert_profile.angle_error_degrees < normal_profile.angle_error_degrees and (expert.get_node("TurnManager") as TurnManager).default_ai_difficulty == AIProfile.Difficulty.EXPERT, "the mini boss aims better than Normal")
+	expert.call("rematch")
+	_check(is_equal_approx(mini.max_hp, 250.0) and is_equal_approx(mini.scale.x, 1.5), "a rematch keeps the mini boss")
+	expert.queue_free()
 
 
 func _pointer_ignored(node: Node) -> bool:
