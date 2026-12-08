@@ -41,8 +41,10 @@ func _ready() -> void:
 			beanie.set("weapon", source.weapon)
 		beanie.set("primary_color", CartoonStyle.VERSUS_P1 if side == 0 else CartoonStyle.VERSUS_P2)
 		beanie.set("accent_color", Color.WHITE)
-		add_child(beanie)
-		_beanies.append(beanie)
+		# Shown as a cached picture: the knitted beanie is many draw calls live.
+		var picture := ArtSnapshot.new(beanie, Rect2(-19, -25, 38, 40))
+		add_child(picture)
+		_beanies.append(picture)
 
 
 func _gui_input(event: InputEvent) -> void:

@@ -650,3 +650,16 @@ The return now ends in a cartoon splat (`Fighter._play_return`, `splat_scale`, `
 - **Aim** (`AIProfile.Difficulty.EXPERT`): between Normal and Hard (1.7 degrees). The extra health and size are the threat.
 - **Simulated over 40 matches each:** a Normal CPU challenger wins 8% against the mini boss (about 7 turns) and 15% against a plain Hard bot. With Hard's aim the mini boss was unbeatable (0%); with Normal's it was 18%.
 - **Achievements:** no achievement needs Expert. Beating it counts for Bot Basher, like Hard (`ai_difficulty >= HARD`).
+
+## Smoother select screen (cached pictures)
+
+- **The problem:** the spinning weapons on the select screen looked choppy because the screen was slow. It took about 3,600 draw calls a frame, mostly from the crisp outlines on every fighter, and the showcase fighters redrew completely every frame as their arms wound up.
+- **The arm on its own layer:** `FighterArt` draws the throwing arm on a child layer (`ShoulderLayer`, `_draw_arm`). Turning it is now a rotation, not a full redraw of about 4 ms. This also helps the aiming fighter in the arena.
+- **Cached pictures** (`ArtSnapshot`): a drawing is rendered once into an off-screen viewport at its on-screen size and shown as one sprite. It re-renders only when the size changes by more than 6%. Used for:
+  - the roster card portraits (`FighterCard`, its own viewport);
+  - the showcase bodies (`show_arm = false`, with a live arm layer over the picture);
+  - the title's beanies.
+- **Result:**
+  - Draw calls went from 3,613 to 1,077 a frame (1,188 before the crisp edges).
+  - Frame time on the test machine went from 69 to 45 ms. The test browser (software GPU) went from 5.2 to 8.5 fps.
+  - The screen looks the same, checked in screenshots.
