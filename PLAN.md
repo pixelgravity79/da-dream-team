@@ -598,3 +598,11 @@ The return now ends in a cartoon splat (`Fighter._play_return`, `splat_scale`, `
   - 20 boss-mode checks: stats, unlocks, terrain, damage rule, weight, and backup restore.
   - The flock test now stops new flocks before checking that birds clear.
   - The knockback fall test reads health at the moment of the fall (the CPU sometimes threw again before the check).
+
+## Roster in one or two rows
+
+- A toggle in the select screen's top bar (next to the trophy) switches the roster between one row of tall cards and **two rows of wide name tags**: the face on the left and the name beside it.
+- In two rows, the four starters are on top; Hat Expert, Top Dog and RANDOM are below, with an empty end so every tag keeps the same width.
+- Two rows of tags take exactly the same height as one row of cards, so the face-off panels keep their full size and nothing overlaps.
+- P1 / P2 badges sit at the tag's right end, with room kept for them. Locked fighters show a padlock over the face.
+- The choice is saved on the device (`GameSettings.roster_rows`, `[ui] roster_rows`). The toggle's icon shows the layout you switch to.
