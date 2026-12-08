@@ -617,3 +617,24 @@ The return now ends in a cartoon splat (`Fighter._play_return`, `splat_scale`, `
   - The music stops dead (`GameAudio.music_frozen` pauses it in place) and a stuck-audio stutter plays (`UiSfx.Cue.FREEZE`: the same 60 ms scrap of buzz repeating, then cut).
   - At the end, the picture shakes for 0.3 s and the game comes back to life. The music picks up where it stopped.
 - **The unlock:** the first time, Brain Freeze is earned with a toast. If that completes the set, Hat Expert and Boss Mode are announced too, and their card and button unlock on the spot. Later tries still freeze, just without a new award.
+
+## Boss mini clones and the new Bone Rain
+
+- **Mini clones** (`Arena.summon_minions`):
+  - **When:** every 300 HP the boss loses (falls included), checked once the shot is over, three mini clones of him (0.6x size) pop up on his pillar, in front of him, with a bark.
+  - **Their stats:** each has 1 HP, so any hit finishes it, and every hit it lands does a flat 15 (`Fighter.fixed_hit_damage`).
+  - **Their look:** no name or health bar is shown. A beaten clone fades and leaves the field at the next turn. A later wave brings fallen clones back (never more than three).
+- **Sides** (`Fighter.team`, `is_ally`, `is_minion`):
+  - Clones and boss never target each other (`AIController.choose_target`), and throws pass through allies (`Projectile._build_exclusions`).
+  - The match ends when the challenger or the boss is beaten; clones do not keep it going.
+  - The slow-motion finisher skips clones. `TurnManager.add_fighter` brings clones into a running match.
+- **Turns** (`TurnManager.turn_picker`, `Arena._pick_boss_mode_turn`): the challenger and the boss's side alternate. The boss's side swaps between the boss and the next living clone: boss, clone 1, boss, clone 2...
+- **Aim:**
+  - Clones (`AIProfile.create_minion`, 5.5 degrees, no zeroing in) land about half to two thirds of their throws.
+  - The boss's aim went wilder (34 degrees / 32% power), so he lands about one in ten.
+  - The pillar top is wider (half-width 125) to fit the clones.
+- **Balance** (`tests/boss_report.gd`, 40 matches, Normal CPU challenger): it wins 45% in about 52 turns. Per match: about 3 clone waves with about 9 clones knocked out, and the challenger takes about 54 damage from clones and 67 from the boss.
+- **Bone Rain, reworked** (`BoneRainSpecial`): tap mid-air and the bone drops straight down (no sideways speed, no wind), then duplicates.
+  - Two copies fan out to either side as they fall, three bones in all.
+  - The middle bone hits with the full special bonus; each copy deals half of that.
+  - The CPU plans it like a vertical drop.

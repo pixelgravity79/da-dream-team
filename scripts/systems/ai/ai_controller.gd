@@ -48,7 +48,7 @@ func choose_target(shooter: Fighter, candidates: Array[Fighter]) -> Fighter:
 	var best_hp: float = INF
 	var best_distance: float = INF
 	for candidate: Fighter in candidates:
-		if not is_instance_valid(candidate) or candidate == shooter or candidate.is_defeated():
+		if not is_instance_valid(candidate) or candidate == shooter or candidate.is_defeated() or shooter.is_ally(candidate):
 			continue
 		var distance: float = shooter.global_position.distance_to(candidate.global_position)
 		var hp: float = candidate.current_hp

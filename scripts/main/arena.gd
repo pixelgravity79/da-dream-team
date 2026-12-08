@@ -25,6 +25,8 @@ extends Node2D
 ## BOSS_HP_FACTOR x their health on a lava pillar in the middle of the volcano. He aims
 ## badly (AIProfile.create_boss) but every hit takes BOSS_HIT_SHARE of their max health,
 ## wherever it lands. The challenger always throws first.
+## Boss mode: a wave of mini clones just appeared on the pillar.
+signal minions_summoned(clones: Array[Fighter])
 @export var boss_mode: bool = false
 
 const BOSS_X := 760.0
@@ -32,6 +34,22 @@ const BOSS_SCALE := 1.4
 const BOSS_HP_FACTOR := 10.0
 const BOSS_HIT_SHARE := 0.25
 const BOSS_KNOCKBACK := 0.3
+## Every BOSS_WAVE_HP the boss loses, he summons MINION_COUNT mini clones of himself
+## (MINION_SCALE size) on his pillar, in front of him. They aim really well and every
+## hit does MINION_DAMAGE, but one hit of any kind finishes them. His side throws one at
+## a time, alternating with the challenger: the boss, then a clone, then the boss...
+const BOSS_WAVE_HP := 300.0
+const ArenaSfxScript = preload("res://scripts/fx/arena_sfx.gd")
+const MINION_COUNT := 3
+const MINION_SCALE := 0.6
+const MINION_DAMAGE := 15.0
+const MINION_X: Array[float] = [652.0, 682.0, 712.0]
+
+var minions: Array[Fighter] = []
+var _waves_done := 0
+var _wave_pending := false
+var _enemy_cursor := -1
+var _clone_cursor := -1
 
 ## Layouts tried before falling back to level ground (each must leave clear shots).
 const TERRAIN_ATTEMPTS := 12
@@ -175,13 +193,146 @@ func _start_duel() -> void:
 	var duel: Array[Fighter] = [player_one, player_two]
 	if boss_mode:
 		player_two.set_match_max_hp(player_one.character_data.max_hp * BOSS_HP_FACTOR)
+		_reset_minions()
 	elif second_turn_head_start > 0.0:
 		duel[1 - first_slot].grant_head_start(second_turn_head_start)
 	turn_manager.start_match(duel, first_slot)
 
 
+# --- Boss mode: mini clones ----------------------------------------------------------
+
+## A new match or rematch: no clones, no waves yet, and the turns alternate sides.
+func _reset_minions() -> void:
+	_waves_done = 0
+	_wave_pending = false
+	_enemy_cursor = -1
+	_clone_cursor = -1
+	for minion in minions:
+		_bench(minion)
+	turn_manager.turn_picker = _pick_boss_mode_turn
+	if not player_two.damaged.is_connected(_on_boss_damaged):
+		player_two.damaged.connect(_on_boss_damaged)
+	if not turn_manager.turn_ended.is_connected(_on_boss_turn_ended):
+		turn_manager.turn_ended.connect(_on_boss_turn_ended)
+	if not turn_manager.turn_started.is_connected(_on_boss_turn_started):
+		turn_manager.turn_started.connect(_on_boss_turn_started)
+
+
+## Each BOSS_WAVE_HP lost (falls included) calls a wave, summoned once the shot is over.
+func _on_boss_damaged(_fighter: Fighter, _amount: float, _zone: String, hp: float) -> void:
+	if hp <= 0.0:
+		return
+	var due := int((player_two.max_hp - hp) / BOSS_WAVE_HP)
+	if due > _waves_done:
+		_waves_done = due
+		_wave_pending = true
+
+
+func _on_boss_turn_ended(_fighter: Fighter) -> void:
+	if _wave_pending and boss_mode and not player_two.is_defeated() and not player_one.is_defeated():
+		_wave_pending = false
+		summon_minions()
+
+
+## Brings up to MINION_COUNT mini clones onto the pillar (fresh ones replace the fallen).
+func summon_minions() -> void:
+	while minions.size() < MINION_COUNT:
+		minions.append(_make_minion())
+	for index in minions.size():
+		var minion := minions[index]
+		if minion.visible and not minion.is_defeated():
+			continue
+		minion.apply_character_data(_minion_data())
+		minion.set_match_max_hp(1.0)
+		minion.spawn_x = MINION_X[index]
+		minion.place_at_home(terrain_surface)
+		minion.set_facing(false)
+		minion.visible = true
+		minion.scale = Vector2.ONE * MINION_SCALE * 0.2
+		create_tween().tween_property(minion, "scale", Vector2.ONE * MINION_SCALE, 0.35).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		turn_manager.add_fighter(minion)
+	var sfx := get_node_or_null("SFX")
+	if sfx != null and sfx.has_method("_play"):
+		sfx.call("_play", ArenaSfxScript.Cue.BARK)
+	minions_summoned.emit(minions)
+
+
+func _make_minion() -> Fighter:
+	var minion := (load("res://scenes/fighters/fighter.tscn") as PackedScene).instantiate() as Fighter
+	minion.name = "MiniClone%d" % (minions.size() + 1)
+	add_child(minion)
+	move_child(minion, player_two.get_index())
+	minion.is_ai_controlled = true
+	minion.is_minion = true
+	minion.team = 1
+	minion.fixed_hit_damage = MINION_DAMAGE
+	minion.ai_profile = AIProfile.create_minion()
+	minion.defeated.connect(func(_f: Fighter) -> void:
+		# One hit and it fades away (it leaves the field when the next turn starts, once
+		# its knockback is over).
+		create_tween().tween_property(minion, "modulate:a", 0.0, 0.4).set_delay(0.5))
+	# Made off the field: summon_minions brings it on.
+	_bench(minion)
+	return minion
+
+
+## Takes a clone off the field: hidden, out of the way of every shot, skipped in turns
+## (quietly: no knockout is reported for it).
+func _bench(minion: Fighter) -> void:
+	minion.current_hp = 0.0
+	minion.visible = false
+	minion.modulate = Color.WHITE
+	minion.position = Vector2(minion.spawn_x, 5000.0)
+
+
+## Fallen clones leave the field once the shot that got them is over.
+func _on_boss_turn_started(_fighter: Fighter, _turn: int) -> void:
+	for minion in minions:
+		if minion.visible and minion.is_defeated():
+			_bench(minion)
+
+
+func _minion_data() -> CharacterData:
+	var data := MatchSetup.load_character(MatchSetup.TOP_DOG).duplicate() as CharacterData
+	data.display_name = "Mini Dog"
+	return data
+
+
+## Boss mode turns: the challenger, then the boss's side, then the challenger again.
+## The boss's side takes turns between the boss and his clones (boss, a clone, boss, the
+## next clone, ...), so the clones throw half as often as they would one after another.
+func _pick_boss_mode_turn(just_threw: int) -> int:
+	var fighters := turn_manager.fighters
+	var challenger := fighters.find(player_one)
+	if just_threw != challenger:
+		return challenger
+	var boss := fighters.find(player_two)
+	var clones: Array[int] = []
+	for index in fighters.size():
+		var fighter := fighters[index]
+		if fighter.is_minion and is_instance_valid(fighter) and not fighter.is_defeated():
+			clones.append(index)
+	if clones.is_empty() or _enemy_cursor < 0 or _enemy_cursor != boss:
+		_enemy_cursor = boss
+		return boss
+	# The boss threw last: the next clone in rotation.
+	var next := clones[0]
+	for index in clones:
+		if index > _clone_cursor:
+			next = index
+			break
+	_clone_cursor = next
+	_enemy_cursor = next
+	return next
+
+
 func _on_match_over(winner: Fighter) -> void:
 	_last_winner_slot = -1 if winner == null else (0 if winner == player_one else 1)
+	if boss_mode and winner == player_one:
+		# The boss is beaten: his clones fade away with him.
+		for minion in minions:
+			if minion.visible:
+				create_tween().tween_property(minion, "modulate:a", 0.0, 0.6)
 
 
 func is_online() -> bool:
@@ -318,6 +469,7 @@ func _prepare_fighter(fighter: Fighter, index: int, facing: bool, ai: bool) -> v
 	fighter.scale = Vector2.ONE * (BOSS_SCALE if boss else 1.0)
 	fighter.boss_hit_share = BOSS_HIT_SHARE if boss else 0.0
 	fighter.knockback_scale = BOSS_KNOCKBACK if boss else 1.0
+	fighter.team = (1 if boss else 0) if boss_mode else -1
 	if boss:
 		fighter.ai_profile = AIProfile.create_boss()
 		if fighter.get_node_or_null("BossAura") == null:

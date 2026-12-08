@@ -13,7 +13,7 @@ special_type = 5
 special_power = 3.0
 primary_color = Color(0.97, 0.94, 0.85, 1)
 accent_color = Color(0.82, 0.74, 0.58, 1)
-description = "Tap mid-air for Bone Rain: with a bark, the bone bursts into three mini bones that rain down."
+description = "Tap mid-air for Bone Rain: the bone drops straight down, then duplicates into three falling bones."
 [resource]
 script = ExtResource("1")
 fighter_id = "top_dog"

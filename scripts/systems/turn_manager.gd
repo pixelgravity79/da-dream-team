@@ -79,6 +79,9 @@ var ai_controller: AIController
 ## The ground the fighters stand on, for knockback (Arena sets it with each layout).
 var terrain_surface: PackedVector2Array = TerrainGenerator.flat()
 
+## Optional: picks who throws next, given the index of who just threw (returns an index
+## into `fighters`, or -1 for the usual order). Boss mode alternates sides with it.
+var turn_picker: Callable
 var _current_index: int = -1
 var _state_time: float = 0.0
 var _active_projectiles: Array[Projectile] = []
@@ -145,6 +148,20 @@ func start_match(match_fighters: Array[Fighter], first_index: int = -1) -> void:
 		start = rng.randi_range(0, fighters.size() - 1) if random_first_turn else 0
 	match_started.emit(fighters)
 	_begin_turn(start)
+
+
+## Adds a fighter to the running match (the boss's mini clones). It takes turns, can be
+## targeted and hit, and reports like the others.
+func add_fighter(fighter: Fighter) -> void:
+	if fighters.has(fighter) or fighter.get_weapon() == null:
+		return
+	fighters.append(fighter)
+	if not fighter.defeated.is_connected(_on_fighter_defeated):
+		fighter.defeated.connect(_on_fighter_defeated)
+	if not fighter.fell_off.is_connected(_on_fighter_fell_off):
+		fighter.fell_off.connect(_on_fighter_fell_off)
+	if not fighter.returned.is_connected(_on_fighter_returned):
+		fighter.returned.connect(_on_fighter_returned)
 
 
 ## Stops the match where it is (e.g. leaving to a menu).
@@ -451,7 +468,8 @@ func fighters_settled() -> bool:
 
 
 func _finish_resolution() -> void:
-	var alive: Array[Fighter] = get_alive_fighters()
+	# Minions (the boss's mini clones) do not keep a match going.
+	var alive: Array[Fighter] = get_alive_fighters().filter(func(f: Fighter) -> bool: return not f.is_minion)
 	if alive.size() <= 1:
 		var winner: Fighter = alive[0] if alive.size() == 1 else null
 		_change_state(State.MATCH_OVER)
@@ -462,6 +480,11 @@ func _finish_resolution() -> void:
 
 
 func _advance_turn() -> void:
+	if turn_picker.is_valid():
+		var picked: int = turn_picker.call(_current_index)
+		if picked >= 0 and picked < fighters.size():
+			_begin_turn(picked)
+			return
 	var count: int = fighters.size()
 	for offset in range(1, count + 1):
 		var index: int = (_current_index + offset) % count

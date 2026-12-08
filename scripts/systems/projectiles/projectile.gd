@@ -371,6 +371,12 @@ func _build_exclusions() -> Array[RID]:
 	rids.append_array(_ignored_rids)
 	if _ignore_shooter and is_instance_valid(shooter):
 		rids.append_array(shooter.get_hitbox_rids())
+	# Throws pass through the thrower's allies (the boss and his mini clones).
+	if is_instance_valid(shooter) and shooter.team >= 0:
+		for node in get_tree().get_nodes_in_group(Fighter.GROUP):
+			var ally := node as Fighter
+			if ally != null and shooter.is_ally(ally):
+				rids.append_array(ally.get_hitbox_rids())
 	return rids
 
 
