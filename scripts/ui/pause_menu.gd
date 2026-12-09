@@ -344,6 +344,34 @@ func _build_overlay() -> void:
 	sound_label.text = _sound_text()
 	sound.pressed.connect(func() -> void: sound_label.text = _sound_text())
 	sound_row.add_child(sound_label)
+	# The FPS counter and the 60 FPS switch (for higher-end devices), side by side.
+	var speed_row := HBoxContainer.new()
+	speed_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	speed_row.add_theme_constant_override("separation", 10)
+	_card_column.add_child(speed_row)
+	_toggle_button(speed_row, "FpsToggle", func() -> String: return "FPS COUNTER: %s" % ("ON" if GameSettings.show_fps() else "OFF"), func() -> void:
+		GameSettings.set_show_fps(not GameSettings.show_fps())
+		var meter := get_node_or_null("/root/FpsMeter")
+		if meter != null:
+			meter.call("refresh"))
+	_toggle_button(speed_row, "Fps60Toggle", func() -> String: return "60 FPS: %s" % ("ON" if GameSettings.fps_60() else "OFF"), func() -> void:
+		FrameRate.toggle())
+
+
+## A small on/off button: `text_for` gives its label, `flip` changes the setting.
+func _toggle_button(row: Container, button_name: String, text_for: Callable, flip: Callable) -> void:
+	var button := Button.new()
+	button.name = button_name
+	button.custom_minimum_size = Vector2(200, 44)
+	row.add_child(button)
+	var refresh := func() -> void:
+		button.text = text_for.call()
+		var on: bool = button.text.ends_with("ON")
+		CartoonStyle.style_button(button, Color(0.45, 0.95, 0.45) if on else Color(0.18, 0.2, 0.3), Color(0.08, 0.1, 0.16), Color(0.08, 0.1, 0.16) if on else Color(0.85, 0.88, 0.95), 15, 12)
+	refresh.call()
+	button.pressed.connect(func() -> void:
+		flip.call()
+		refresh.call())
 
 
 static func _sound_text() -> String:

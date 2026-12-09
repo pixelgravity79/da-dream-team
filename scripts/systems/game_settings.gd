@@ -15,6 +15,8 @@ static var _sound := 2
 static var _roster_rows := 1
 ## Show the frames-per-second counter (FpsMeter).
 static var _show_fps := false
+## 60 frames a second (higher-end devices) instead of the default 30 (see FrameRate).
+static var _fps_60 := false
 static var _loaded := false
 
 
@@ -84,6 +86,17 @@ static func set_show_fps(shown: bool) -> void:
 	save()
 
 
+static func fps_60() -> bool:
+	_ensure_loaded()
+	return _fps_60
+
+
+static func set_fps_60(on: bool) -> void:
+	_ensure_loaded()
+	_fps_60 = on
+	save()
+
+
 ## Re-reads the file (tests use this to check what was saved).
 static func reread() -> void:
 	_loaded = false
@@ -98,6 +111,7 @@ static func save() -> void:
 	config.set_value("audio", "sound", _sound)
 	config.set_value("ui", "roster_rows", _roster_rows)
 	config.set_value("ui", "fps", _show_fps)
+	config.set_value("ui", "fps_60", _fps_60)
 	WebStorage.save_config(config, PATH)
 
 
@@ -113,3 +127,4 @@ static func _ensure_loaded() -> void:
 		_sound = clampi(int(config.get_value("audio", "sound", 2)), 0, 2)
 		_roster_rows = clampi(int(config.get_value("ui", "roster_rows", 1)), 1, 2)
 		_show_fps = bool(config.get_value("ui", "fps", false))
+		_fps_60 = bool(config.get_value("ui", "fps_60", false))

@@ -29,6 +29,8 @@ func _ready() -> void:
 	box.content_margin_bottom = 3
 	_panel.add_theme_stylebox_override("panel", box)
 	add_child(_panel)
+	# The saved frame-rate cap (30, or 60 on higher-end devices) applies from the start.
+	FrameRate.apply()
 	_label = Label.new()
 	_label.add_theme_font_size_override("font_size", 16)
 	_label.text = "-- FPS"

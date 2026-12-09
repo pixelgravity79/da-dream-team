@@ -492,6 +492,7 @@ func _start_knockback_arena() -> void:
 		if zone == DamageCalculator.ZONE_FALL:
 			# Health right after the fall: the CPU may throw again before the check runs.
 			_kb_expect["hp_after_fall"] = target.current_hp
+			_kb_expect["spot_after_fall"] = target.position
 			_kb_fall_hits.append("%s %d %s" % [target.name, roundi(damage), "nobody" if attacker == null else attacker.name]))
 	_kb_turns.match_over.connect(func(_w: Fighter) -> void: _kb_settled_at_match_over = _kb_turns.fighters_settled())
 	for path in ["PlayerOne", "PlayerTwo"]:
@@ -572,7 +573,9 @@ func _knockback_step() -> bool:
 			_check(_kb_falls == 1 and _kb_fell_popup, "falling off shows FELL OFF! (and plays the falling whistle)")
 			_check(_kb_drop > 300.0 and _kb_spot_sank < 40.0, "only the picture drops into the chasm (%.0f px), so the camera stays up" % _kb_drop)
 			_check(_kb_touchdowns >= 1, "they land back on their spot from the sky")
-			_check(is_equal_approx(one.position.x, one.spawn_x) and is_equal_approx(one.position.y, TerrainGenerator.surface_y(surface, one.spawn_x)), "after the fall they come back on their starting spot")
+			# Where they were as they landed back (the CPU may throw again before this check).
+			var back: Vector2 = _kb_expect.get("spot_after_fall", Vector2.INF)
+			_check(is_equal_approx(back.x, one.spawn_x) and is_equal_approx(back.y, TerrainGenerator.surface_y(surface, one.spawn_x)), "after the fall they come back on their starting spot")
 			_check_near(float(_kb_expect.get("hp_after_fall", -1.0)), _kb_expect["hp"] - Knockback.FALL_DAMAGE, "coming back costs %d HP" % int(Knockback.FALL_DAMAGE), 0.01)
 			_check(_kb_fall_hits == ["PlayerOne 20 nobody"], "the fall shows up as a 20 HP hit from nobody (%s)" % [_kb_fall_hits])
 			_check(is_equal_approx(one.visuals.modulate.a, 1.0) and (one.get_node("UI") as CanvasItem).visible, "they are fully visible again, nameplate included, once they land")
@@ -1222,6 +1225,7 @@ func _check_brain_freeze() -> void:
 	_check(GameSettings.show_fps() and select.find_child("FpsButton", true, false) != null, "the FPS button turns the counter on, and it is saved")
 	select.toggle_fps()
 	_check(not GameSettings.show_fps(), "and off again")
+	_check(select.find_child("Fps60Button", true, false) != null, "the select screen has the 30 / 60 FPS switch")
 	GameSettings.set_show_fps(fps_was)
 	if meter != null:
 		meter.call("refresh")
@@ -1346,6 +1350,20 @@ func _check_pause_menu() -> void:
 	_check(menu != null and menu.pause_button.visible and not menu.is_online(), "the arena has a pause button")
 	menu.open()
 	_check(paused and menu.is_open(), "against the CPU, pausing freezes the game")
+	var fps_toggle := menu.find_child("FpsToggle", true, false) as Button
+	var fps60_toggle := menu.find_child("Fps60Toggle", true, false) as Button
+	_check(fps_toggle != null and fps60_toggle != null and fps_toggle.text.begins_with("FPS COUNTER") and fps60_toggle.text.begins_with("60 FPS"), "the pause menu has FPS COUNTER and 60 FPS switches")
+	var fps60_was := GameSettings.fps_60()
+	GameSettings.set_fps_60(false)
+	FrameRate.apply()
+	_check(Engine.max_fps == 30, "by default the game runs at a steady 30 FPS (easy on slower devices)")
+	fps60_toggle.pressed.emit()
+	GameSettings.reread()
+	_check(GameSettings.fps_60() and Engine.max_fps == 60 and fps60_toggle.text.ends_with("ON"), "60 FPS on: capped at 60 for higher-end devices, saved, at once mid-match")
+	fps60_toggle.pressed.emit()
+	_check(not GameSettings.fps_60() and Engine.max_fps == 30, "and off again: back to 30")
+	GameSettings.set_fps_60(fps60_was)
+	FrameRate.apply()
 	menu.close()
 	_check(not paused and not menu.is_open(), "resume unfreezes it")
 	arena.queue_free()

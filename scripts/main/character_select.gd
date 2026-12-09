@@ -63,6 +63,8 @@ var _roster_box: VBoxContainer
 var _rows_button: Button
 ## Shows / hides the frames-per-second counter (FpsMeter).
 var _fps_button: Button
+## 60 FPS for higher-end devices (the default is 30, see FrameRate).
+var _lite_button: Button
 
 
 func _ready() -> void:
@@ -557,6 +559,16 @@ func _build_settings_corner() -> void:
 	_fps_button.tooltip_text = "Show / hide the frames-per-second counter"
 	_fps_button.pressed.connect(toggle_fps)
 	_refresh_fps_button()
+	_lite_button = Button.new()
+	_lite_button.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	_lite_button.offset_top = 6.0
+	_lite_button.offset_bottom = 46.0
+	_lite_button.name = "Fps60Button"
+	_lite_button.text = "30"
+	_lite_button.tooltip_text = "60 FPS (for faster devices). Off: 30 FPS, steadier on slower devices."
+	_lite_button.pressed.connect(toggle_lite)
+	add_child(_lite_button)
+	_refresh_lite_button()
 	_place_sound_button()
 
 
@@ -621,6 +633,18 @@ func toggle_fps() -> void:
 func _refresh_fps_button() -> void:
 	var on := GameSettings.show_fps()
 	CartoonStyle.style_button(_fps_button, Color(0.45, 0.95, 0.45) if on else Color(0.13, 0.15, 0.24), INK, INK if on else Color(0.8, 0.84, 0.92), 15, 12)
+
+
+## 60 FPS on or off (saved on this device; applies at once).
+func toggle_lite() -> void:
+	FrameRate.toggle()
+	_refresh_lite_button()
+
+
+func _refresh_lite_button() -> void:
+	var on := GameSettings.fps_60()
+	_lite_button.text = "60" if on else "30"
+	CartoonStyle.style_button(_lite_button, Color(0.45, 0.95, 0.45) if on else Color(0.13, 0.15, 0.24), INK, INK if on else Color(0.8, 0.84, 0.92), 15, 12)
 
 
 ## Switches the roster between one row and two (saved on this device).
@@ -856,6 +880,9 @@ func _place_sound_button() -> void:
 	if _fps_button != null:
 		_fps_button.offset_right = right - 58.0
 		_fps_button.offset_left = right - 58.0 - 60.0
+	if _lite_button != null:
+		_lite_button.offset_right = right - 124.0
+		_lite_button.offset_left = right - 124.0 - 52.0
 
 
 func _build_device_corner() -> void:
