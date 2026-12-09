@@ -1210,6 +1210,21 @@ func _check_brain_freeze() -> void:
 	root.add_child(select)
 	var logo := select.find_children("*", "GameLogo", true, false)[0] as GameLogo
 	_check(logo.clickable and logo.mouse_filter == Control.MOUSE_FILTER_STOP, "the select screen's title takes clicks")
+	# Laid out as on screen: a wide strip across the top, with the title in its middle.
+	logo.size = Vector2(1224.0, 66.0)
+	var middle := logo.size * 0.5
+	_check(logo._has_point(middle) and not logo._has_point(Vector2(6.0, middle.y)) and not logo._has_point(Vector2(logo.size.x - 6.0, middle.y)), "only the title itself takes clicks, not the strip beside it (where the top buttons are)")
+	var fps_was := GameSettings.show_fps()
+	GameSettings.set_show_fps(false)
+	select.toggle_fps()
+	GameSettings.reread()
+	var meter := root.get_node_or_null("FpsMeter")
+	_check(GameSettings.show_fps() and select.find_child("FpsButton", true, false) != null, "the FPS button turns the counter on, and it is saved")
+	select.toggle_fps()
+	_check(not GameSettings.show_fps(), "and off again")
+	GameSettings.set_show_fps(fps_was)
+	if meter != null:
+		meter.call("refresh")
 	for i in 4:
 		logo.tapped.emit()
 	_check(not select.is_frozen(), "four taps do nothing")
