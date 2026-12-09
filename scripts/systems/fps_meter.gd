@@ -8,6 +8,10 @@ const UPDATE_SECONDS := 0.5
 var _label: Label
 var _panel: PanelContainer
 var _wait := 0.0
+## Web, with ?fpslog=1 in the address: the frame rate is also logged to the browser
+## console every 2 s (for checking performance on a device).
+var _log := false
+var _log_wait := 2.0
 
 
 func _ready() -> void:
@@ -29,6 +33,11 @@ func _ready() -> void:
 	box.content_margin_bottom = 3
 	_panel.add_theme_stylebox_override("panel", box)
 	add_child(_panel)
+	if OS.has_feature("web"):
+		_log = str(JavaScriptBridge.eval("new URLSearchParams(location.search).get('fpslog') || ''", true)) == "1"
+		var cap := str(JavaScriptBridge.eval("new URLSearchParams(location.search).get('fpscap') || ''", true))
+		if cap.is_valid_int():
+			GameSettings.set_fps_60(int(cap) >= 60)
 	# The saved frame-rate cap (30, or 60 on higher-end devices) applies from the start.
 	FrameRate.apply()
 	_label = Label.new()
@@ -47,6 +56,11 @@ func refresh() -> void:
 
 
 func _process(delta: float) -> void:
+	if _log:
+		_log_wait -= delta
+		if _log_wait <= 0.0:
+			_log_wait = 2.0
+			print("Beanie Masters fps: %d (cap %d)" % [roundi(Engine.get_frames_per_second()), Engine.max_fps])
 	if not _panel.visible:
 		return
 	_wait -= delta
@@ -54,6 +68,6 @@ func _process(delta: float) -> void:
 		return
 	_wait = UPDATE_SECONDS
 	var fps := Engine.get_frames_per_second()
-	_label.text = "%d FPS" % roundi(fps)
+	_label.text = "%d FPS / %d" % [roundi(fps), FrameRate.target()]
 	var color := Color(0.45, 0.95, 0.45) if fps >= 55.0 else (Color(1.0, 0.85, 0.3) if fps >= 30.0 else Color(1.0, 0.45, 0.4))
 	_label.add_theme_color_override("font_color", color)

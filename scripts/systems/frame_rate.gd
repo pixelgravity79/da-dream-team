@@ -10,9 +10,16 @@ const DEFAULT_FPS := 30
 const HIGH_FPS := 60
 
 
-## Applies the saved setting.
+## Applies the saved setting. "60 FPS" leaves the engine uncapped so it draws once per
+## screen refresh: a cap that equals the refresh rate makes the web build skip frames
+## whenever the browser's frame timing jitters by a hair, which held phones near 45.
 static func apply() -> void:
-	Engine.max_fps = HIGH_FPS if GameSettings.fps_60() else DEFAULT_FPS
+	Engine.max_fps = 0 if GameSettings.fps_60() else DEFAULT_FPS
+
+
+## The frame rate the game is aiming for, for the FPS counter.
+static func target() -> int:
+	return HIGH_FPS if GameSettings.fps_60() else DEFAULT_FPS
 
 
 ## Switches between 30 and 60. Returns true if now at 60.

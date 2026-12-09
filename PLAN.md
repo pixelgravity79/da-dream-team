@@ -757,3 +757,10 @@ The return now ends in a cartoon splat (`Fighter._play_return`, `splat_scale`, `
   - Gameplay and online play are unaffected: physics runs on its own fixed 60 ticks a second.
 - **Pause menu:** it also has an FPS COUNTER switch (`FpsMeter`).
 - **Test fix:** the "come back on their starting spot" check reads the spot at the moment they land back from the fall. At 30 FPS, the CPU's next throw always hit them before the old check ran.
+
+## Reaching 60 FPS on phones
+- 60 FPS mode is now uncapped (`Engine.max_fps = 0`): the game draws once per screen refresh. On the web, a cap equal to the refresh rate skipped frames whenever the browser's frame timing jittered, which held phones well under 60. 30 FPS mode keeps its cap.
+- The FPS counter shows the target too, e.g. "58 FPS / 60".
+- Smooth shapes are batched: between `Smooth.begin(item)` and `Smooth.end(item)`, solid fills, circles and outlines (with their soft rims) collect into one triangle list sent by `RenderingServer.canvas_item_add_triangle_array`. Anything drawn natively in between (photos, transforms, thin lines) flushes first, so the layering stays the same. Fighters, arms, weapons and the scenery layers use it.
+- Result: an arena frame went from about 1,700-2,200 draw calls to about 110-180, with the same picture. Draw calls are the main cost on phone browsers.
+- Web debug: `?fpslog=1` logs the frame rate to the console every 2 s, and `?fpscap=60` / `?fpscap=30` picks the mode.

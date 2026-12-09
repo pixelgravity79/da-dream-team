@@ -24,6 +24,16 @@ func _c(key: String) -> Color:
 
 
 func _draw() -> void:
+	# Each layer is one batched draw (see Smooth.begin): it was hundreds of calls a frame.
+	if layer == Layer.GROUND:
+		_ground()
+		return
+	Smooth.begin(self)
+	_draw_layer()
+	Smooth.end(self)
+
+
+func _draw_layer() -> void:
 	match layer:
 		Layer.CLOUDS:
 			_cloud(Vector2(160, 150), 0.8)
@@ -122,9 +132,11 @@ func _cloud(at: Vector2, size_factor: float) -> void:
 		_circle_points(Vector2(18, -12), 20), _circle_points(Vector2(41, -2), 13),
 		PackedVector2Array([Vector2(-37, -3), Vector2(43, -3), Vector2(43, 11), Vector2(-37, 11)]),
 	]
+	Smooth.flush(self)
 	draw_set_transform(at, 0, Vector2.ONE * size_factor)
 	_fill_merged(parts, _c("cloud"))
-	draw_line(Vector2(-33, 12), Vector2(45, 12), _c("cloud_shade"), 4, true)
+	Smooth.stroke(self, PackedVector2Array([Vector2(-33, 12), Vector2(45, 12)]), _c("cloud_shade"), 4.0)
+	Smooth.flush(self)
 	draw_set_transform(Vector2.ZERO, 0, Vector2.ONE)
 
 
@@ -194,6 +206,8 @@ func _ground() -> void:
 	if top.size() < 2:
 		return
 	_draw_chasm_mist(top)
+	# The mist is drawn first, on its own; the rest of the ground is one batched draw.
+	Smooth.begin(self)
 	var body := top.duplicate()
 	body.append(Vector2(top[top.size() - 1].x, TerrainGenerator.BOTTOM_Y))
 	body.append(Vector2(top[0].x, TerrainGenerator.BOTTOM_Y))
@@ -226,6 +240,7 @@ func _ground() -> void:
 		if i > 0 and _is_wall(top[i - 1], p) and top[i - 1].y > p.y:
 			_tuft(p, -1.0)
 	_grass_run(run)
+	Smooth.end(self)
 
 
 ## One run of grass along `run` (ground-line points): the green band and its light lip.
@@ -242,7 +257,7 @@ func _grass_run(run: PackedVector2Array) -> void:
 		var p := run[k]
 		band.append(p + Vector2(0, 20.0 + 6.0 * absf(sin(p.x * 0.05))))
 	Smooth.fill(self, band, _c("top"))
-	draw_polyline(lip, _c("lip"), 7.0, true)
+	Smooth.stroke(self, lip, _c("lip"), 7.0)
 
 
 func _is_wall(p: Vector2, q: Vector2) -> bool:
@@ -289,12 +304,12 @@ func _draw_strata(top: PackedVector2Array) -> void:
 					line.append(Vector2(p.x, y + 3.0 * sin(p.x * 0.03 + k)))
 				line.append(Vector2(q.x, y + 3.0 * sin(q.x * 0.03 + k)))
 			elif line.size() >= 2:
-				draw_polyline(line, _c("strata"), 3.0, true)
+				Smooth.stroke(self, line, _c("strata"), 3.0)
 				line = PackedVector2Array()
 			else:
 				line = PackedVector2Array()
 		if line.size() >= 2:
-			draw_polyline(line, _c("strata"), 3.0, true)
+			Smooth.stroke(self, line, _c("strata"), 3.0)
 		y += 46.0
 		k += 1
 

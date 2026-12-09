@@ -1359,7 +1359,7 @@ func _check_pause_menu() -> void:
 	_check(Engine.max_fps == 30, "by default the game runs at a steady 30 FPS (easy on slower devices)")
 	fps60_toggle.pressed.emit()
 	GameSettings.reread()
-	_check(GameSettings.fps_60() and Engine.max_fps == 60 and fps60_toggle.text.ends_with("ON"), "60 FPS on: capped at 60 for higher-end devices, saved, at once mid-match")
+	_check(GameSettings.fps_60() and Engine.max_fps == 0 and FrameRate.target() == 60 and fps60_toggle.text.ends_with("ON"), "60 FPS on: uncapped (one frame per screen refresh) for higher-end devices, saved, at once mid-match")
 	fps60_toggle.pressed.emit()
 	_check(not GameSettings.fps_60() and Engine.max_fps == 30, "and off again: back to 30")
 	GameSettings.set_fps_60(fps60_was)
