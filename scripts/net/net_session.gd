@@ -14,6 +14,9 @@ extends Node
 
 signal status_changed(status: int, detail: String)
 signal peer_disconnected
+## The link went shaky (no word from the other device for a moment, or the browser says
+## the connection dropped) or recovered. A banner shows while it is shaky.
+signal link_shaky_changed(shaky: bool)
 
 enum Role { NONE, HOST, GUEST }
 enum Status { IDLE, REGISTERING, WAITING, CONNECTING, CONNECTED, FAILED }
@@ -32,6 +35,16 @@ const HEARTBEAT_SECONDS := 5.0
 ## Waiting this long for the direct connection means the devices cannot reach each other.
 const CONNECT_TIMEOUT := 25.0
 const CHANNEL_ID := 1
+## Staying connected. Phones and Wi-Fi drop a few packets now and then: the browser then
+## reports the link as "disconnected" for a moment and usually recovers by itself. So
+## the other player has only left when they said goodbye, when the connection is closed
+## or failed for good, or when nothing at all has come from them for SILENT_LIMIT
+## seconds. Each side sends a small ping every PING_SECONDS so silence means something;
+## after SHAKY_AFTER seconds of it (or while "disconnected") a banner says we are waiting.
+const PING_SECONDS := 1.0
+const SHAKY_AFTER := 3.0
+const SILENT_LIMIT := 30.0
+enum Link { OK, SHAKY, LOST }
 const MAX_CODE_TRIES := 5
 
 var signal_server: String = DEFAULT_SIGNAL_SERVER
@@ -54,6 +67,25 @@ var _connection_id := ""
 var _heartbeat := 0.0
 var _connect_time := 0.0
 var _inbox: Array[Dictionary] = []
+var _ping_in := 0.0
+## Seconds since anything arrived from the other device.
+var _silent := 0.0
+var _shaky := false
+var _banner: CanvasLayer
+
+
+
+## How the link is doing: LOST only for a real goodbye, a closed or failed connection,
+## or SILENT_LIMIT seconds of silence; SHAKY while the browser reports a drop or after
+## SHAKY_AFTER seconds of silence; OK otherwise.
+static func judge_link(link: int, channel: int, silent: float) -> Link:
+	if link == WebRTCPeerConnection.STATE_FAILED or link == WebRTCPeerConnection.STATE_CLOSED or channel == WebRTCDataChannel.STATE_CLOSED:
+		return Link.LOST
+	if silent >= SILENT_LIMIT:
+		return Link.LOST
+	if link == WebRTCPeerConnection.STATE_DISCONNECTED or silent >= SHAKY_AFTER:
+		return Link.SHAKY
+	return Link.OK
 
 
 ## The NetSession autoload. Scripts use this rather than the bare autoload name, which
@@ -135,6 +167,7 @@ func leave() -> void:
 
 
 func _teardown() -> void:
+	_set_shaky(false)
 	_close_socket()
 	if _channel != null:
 		_channel.close()
@@ -332,31 +365,88 @@ func _poll_rtc(delta: float) -> void:
 		if _channel != null and _channel.get_ready_state() == WebRTCDataChannel.STATE_OPEN:
 			# Direct link is up: the signalling service is no longer needed.
 			_close_socket()
+			_silent = 0.0
+			_ping_in = 0.0
+			_set_shaky(false)
 			_set_status(Status.CONNECTED, "Connected!")
 		elif _connect_time > CONNECT_TIMEOUT or _rtc.get_connection_state() == WebRTCPeerConnection.STATE_FAILED:
 			_fail("Couldn't connect the two devices. Make sure both are on the same Wi-Fi, then try again.")
 		return
 	if status != Status.CONNECTED or _channel == null:
 		return
+	_silent += delta
 	while _channel != null and _channel.get_available_packet_count() > 0:
 		var msg: Variant = bytes_to_var(_channel.get_packet())
+		_silent = 0.0
 		if msg is Dictionary:
 			if msg.get("t") == "bye":
 				_lost()
 				return
+			if msg.get("t") == "ping":
+				continue
 			_inbox.append(msg)
-	if _rtc == null:
+	if _rtc == null or _channel == null:
 		return
-	var link := _rtc.get_connection_state()
-	if link == WebRTCPeerConnection.STATE_FAILED or link == WebRTCPeerConnection.STATE_CLOSED or link == WebRTCPeerConnection.STATE_DISCONNECTED or _channel.get_ready_state() == WebRTCDataChannel.STATE_CLOSED:
-		_lost()
+	_ping_in -= delta
+	if _ping_in <= 0.0:
+		_ping_in = PING_SECONDS
+		send({"t": "ping"})
+	match judge_link(_rtc.get_connection_state(), _channel.get_ready_state(), _silent):
+		Link.LOST:
+			_lost()
+		Link.SHAKY:
+			_set_shaky(true)
+		Link.OK:
+			_set_shaky(false)
 
 
 func _lost() -> void:
 	print("Beanie Masters online: the other player left")
+	_set_shaky(false)
 	_teardown()
 	_set_status(Status.IDLE, "The other player left.")
 	peer_disconnected.emit()
+
+
+## Shows or hides the "Connection hiccup" banner.
+func _set_shaky(shaky: bool) -> void:
+	if shaky == _shaky:
+		return
+	_shaky = shaky
+	if shaky:
+		print("Beanie Masters online: connection hiccup, waiting for the other device")
+	link_shaky_changed.emit(shaky)
+	if DisplayServer.get_name() == "headless":
+		return
+	if _banner == null:
+		_banner = CanvasLayer.new()
+		_banner.layer = 240
+		var holder := CenterContainer.new()
+		holder.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+		holder.offset_top = 10
+		holder.offset_bottom = 60
+		holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_banner.add_child(holder)
+		var panel := PanelContainer.new()
+		panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var box := StyleBoxFlat.new()
+		box.bg_color = Color(0.08, 0.1, 0.16, 0.92)
+		box.border_color = Color(1.0, 0.82, 0.2)
+		box.set_border_width_all(3)
+		box.set_corner_radius_all(14)
+		box.content_margin_left = 16
+		box.content_margin_right = 16
+		box.content_margin_top = 6
+		box.content_margin_bottom = 6
+		panel.add_theme_stylebox_override("panel", box)
+		holder.add_child(panel)
+		var label := Label.new()
+		label.text = "Connection hiccup - reconnecting..."
+		label.add_theme_font_size_override("font_size", 18)
+		label.add_theme_color_override("font_color", Color.WHITE)
+		panel.add_child(label)
+		add_child(_banner)
+	_banner.visible = shaky
 
 
 # Physics rate: moves reach NetMatch on the same fixed ticks the duel runs on.

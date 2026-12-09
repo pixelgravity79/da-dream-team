@@ -220,6 +220,13 @@ func _report(done: bool) -> void:
 	_check(host["arena"].net_match.corrections == 0 and guest["arena"].net_match.corrections == 0, "no hit-point or position corrections were needed")
 	_check(host["arena"].current_terrain_seed == guest["arena"].current_terrain_seed and host["arena"].terrain_surface == guest["arena"].terrain_surface, "both devices built the same cliffs")
 	_check(host["link"].sent > 20 and guest["link"].sent > 20, "live aim and flight progress were streamed (host %d, guest %d messages)" % [host["link"].sent, guest["link"].sent])
+	# Staying connected: a brief drop is a hiccup, not the other player leaving.
+	var connected := WebRTCPeerConnection.STATE_CONNECTED
+	var dropped := WebRTCPeerConnection.STATE_DISCONNECTED
+	var open := WebRTCDataChannel.STATE_OPEN
+	_check(Net.judge_link(connected, open, 0.5) == Net.Link.OK and Net.judge_link(connected, open, 2.0) == Net.Link.OK, "a connected link with steady pings is fine")
+	_check(Net.judge_link(dropped, open, 1.0) == Net.Link.SHAKY and Net.judge_link(connected, open, 5.0) == Net.Link.SHAKY, "a momentary drop or a few quiet seconds is only a hiccup (the game waits, it does not say they left)")
+	_check(Net.judge_link(WebRTCPeerConnection.STATE_FAILED, open, 0.0) == Net.Link.LOST and Net.judge_link(connected, WebRTCDataChannel.STATE_CLOSED, 0.0) == Net.Link.LOST and Net.judge_link(dropped, open, Net.SILENT_LIMIT + 1.0) == Net.Link.LOST, "they have left only when the connection is closed or failed, or after %d s of silence" % int(Net.SILENT_LIMIT))
 
 
 func _finish() -> void:

@@ -726,3 +726,15 @@ The return now ends in a cartoon splat (`Fighter._play_return`, `splat_scale`, `
   - **The chasm** is only ground more than `CHASM_DROP` (320 px) below the start. Cliff tops differ by at most 280 px, so lower cliffs and ledges are landed on. The fighter's camera spot uses the same rule.
 - **Result:** 0 of 3,000 random hits pass through rock, on normal layouts and on the boss arena. The simulation is still deterministic, so online matches stay in sync.
 - **Test:** a new systems check throws bodies at a cliff wall at four speeds. They stop against it and fall down its face, never through it or onto its top.
+
+## Online: no more false "The other player left"
+
+- **The cause:** `NetSession` treated the WebRTC connection's "disconnected" state as the other player leaving. Browsers report "disconnected" for momentary packet loss (common on Wi-Fi and phones) and usually recover by themselves within seconds.
+- **Now** (`Net.judge_link`):
+  - **Left:** only on a "bye" (they pressed Leave), a closed or failed connection, a closed channel, or `SILENT_LIMIT` (30 s) of total silence.
+  - **Pings:** each side sends a small ping every second, so silence means something.
+  - **Hiccup:** while the link reports a drop, or after 3 s of silence, it is only shaky. A "Connection hiccup - reconnecting..." banner shows until it recovers; lockstep play simply waits.
+- **Tests:**
+  - New net checks cover the three outcomes (fine, hiccup, left).
+  - With two real browsers on a local signalling server, the devices stayed connected for 60 s idle with no false leave.
+  - Killing the host's tab abruptly showed the hiccup banner, then "left" after about 17 s. A real Leave (bye) is still instant.
