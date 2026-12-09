@@ -713,3 +713,16 @@ The return now ends in a cartoon splat (`Fighter._play_return`, `splat_scale`, `
 - **Motion:** they grow in over 0.06 s with a small stagger, so they leave as a spray instead of all popping on one frame, and arc with light air drag.
 - **Fading:** they shrink as they fade, and the whole splatter fades as one (node alpha), so overlapping drops never go muddy.
 - **Details:** a soft puff opens at the hit point. Edges are crisp (Smooth), with a darker rim and a faint shine.
+
+## Knockback never passes through terrain
+
+- **The problem:** fighters knocked off a cliff sometimes went through the rock. Stress test: 717 of 3,000 random hits on 200 layouts passed through solid rock at some point. There were three causes in `Knockback.simulate`:
+  1. Once a body was marked as falling, terrain was ignored, so a sideways fall went straight through cliff walls and spires.
+  2. Airborne collision only compared the new spot with the ground height there, so flying sideways into a wall below its top counted as landing and teleported the body onto the top.
+  3. Any ground 60 px below the start counted as the chasm, so a lower cliff or ledge was fallen through.
+- **The fixes:**
+  - **Walls** (`_wall_ahead`, `BODY_HALF_WIDTH` 16, `WALL_STEP` 14): ground rising more than 14 px above the feet where the body's front would be is a wall. The body stops against it, bounces back lightly (`WALL_BOUNCE`), and slides down its face.
+  - **Falling bodies** never land, so for them any ground at their height is a wall. They also stay over the open chasm: they are never moved, or drifted by the wind, over a ledge. When blocked, they ease back over open air (up to 40 px).
+  - **The chasm** is only ground more than `CHASM_DROP` (320 px) below the start. Cliff tops differ by at most 280 px, so lower cliffs and ledges are landed on. The fighter's camera spot uses the same rule.
+- **Result:** 0 of 3,000 random hits pass through rock, on normal layouts and on the boss arena. The simulation is still deterministic, so online matches stay in sync.
+- **Test:** a new systems check throws bodies at a cliff wall at four speeds. They stop against it and fall down its face, never through it or onto its top.
