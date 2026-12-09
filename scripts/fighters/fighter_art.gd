@@ -4,6 +4,8 @@ extends Node2D
 const INK := Color("#233046")
 const CREAM := Color("#fff4dc")
 const STEEL := Color("#aebfd1")
+## The ink outline's width around each shape.
+const OUTLINE := 2.6
 ## Photo heads are an oversized "bobblehead" oval around the head hitbox
 ## (0, -108, r 20). With the 10 px projectile radius, shots register out to
 ## r 30, which covers nearly all of this oval.
@@ -103,13 +105,21 @@ func _init() -> void:
 
 ## Fills `points` with an ink outline. The corners are rounded off first (`smooth`
 ## rounds of corner cutting; 0 keeps them sharp, e.g. for a lightning bolt).
+## Drawn as the ink shape (grown by half the outline) with the colour shape (shrunk by
+## half) on top: the same look as a fill plus an outline, in about half the draw calls.
+## Returns the colour shape, so shading drawn into it stays inside the outline.
 func _patch(points: PackedVector2Array, fill: Color, smooth: int = 3) -> PackedVector2Array:
 	var shape := rounded(points, smooth)
-	Smooth.fill(self, shape, fill)
-	var ring := shape.duplicate()
-	ring.append(shape[0])
-	Smooth.stroke(self, ring, INK, 2.6)
-	return shape
+	for outer in Geometry2D.offset_polygon(shape, OUTLINE * 0.5, Geometry2D.JOIN_ROUND):
+		if not Geometry2D.is_polygon_clockwise(outer):
+			Smooth.fill(self, outer, INK)
+	var inner := shape
+	for piece in Geometry2D.offset_polygon(shape, -OUTLINE * 0.5, Geometry2D.JOIN_ROUND):
+		if not Geometry2D.is_polygon_clockwise(piece):
+			inner = piece
+			break
+	Smooth.fill(self, inner, fill)
+	return inner
 
 
 ## Chaikin corner cutting on a closed outline: each round replaces every corner with two
@@ -181,9 +191,6 @@ func _draw() -> void:
 			2
 		)
 		_shade(shape, leg[0] + 4.0, leg[1] - 4.0, pants.lightened(0.1), pants.darkened(0.2))
-		var outline := shape.duplicate()
-		outline.append(shape[0])
-		Smooth.stroke(self, outline, INK, 2.6)
 		if hat_expert:
 			# A pale stitched seam down each jean leg.
 			var seam_x: float = (leg[0] + leg[1]) * 0.5 + 2.0
@@ -192,10 +199,6 @@ func _draw() -> void:
 	# The body: a rounded bean, wider at the shoulders, shaded so it reads as round.
 	var torso := _patch(PackedVector2Array(TORSO_POINTS), body)
 	_shade(torso, -15.0, 11.0, body.lightened(0.12), body.darkened(0.14))
-	# The outline again over the shading.
-	var ring := torso.duplicate()
-	ring.append(torso[0])
-	Smooth.stroke(self, ring, INK, 2.6)
 	if face == null:
 		_draw_vector_head(id, skin, body, trim)
 		_draw_costume_body(id, body, trim)
@@ -357,7 +360,6 @@ func _paw(fur: Color) -> void:
 		3
 	)
 	_shade(paw, -4.0, 8.0, fur.lightened(0.18), fur.darkened(0.1))
-	Smooth.ring(self, paw, INK, 2.6)
 	for k in 3:
 		var x := 4.0 + k * 3.4
 		Smooth.stroke(self, PackedVector2Array([Vector2(x, -5.5 + k * 0.6), Vector2(x + 0.6, 1.0)]), INK, 1.4)
@@ -487,18 +489,20 @@ func _draw_vector_head(id: String, skin: Color, body: Color, trim: Color) -> voi
 func _draw_costume_body(id: String, body: Color, trim: Color) -> void:
 	match id:
 		"top_dog":
-			# Top Dog: shaggy fur tufts, the white chest patch, his blue collar and tag.
-			# The chest patch has no ink line: fur blends, with a few wisps at its edge.
+			# Top Dog: soft fur strokes, the white chest patch, his blue collar and tag.
+			# The chest patch has no ink line: it blends into the fur through a pale rim.
 			var patch := rounded(PackedVector2Array([Vector2(-11, -74), Vector2(1, -76), Vector2(6, -62), Vector2(2, -48), Vector2(-7, -46), Vector2(-12, -58)]), 3)
+			for rim in Geometry2D.offset_polygon(patch, 1.6, Geometry2D.JOIN_ROUND):
+				if not Geometry2D.is_polygon_clockwise(rim):
+					Smooth.fill(self, rim, body.lerp(Color(0.94, 0.93, 0.9), 0.45))
 			Smooth.fill(self, patch, Color(0.94, 0.93, 0.9))
 			_shade(patch, -9.0, 1.0, Color(0.99, 0.99, 0.97), Color(0.84, 0.83, 0.8))
-			for wisp: Vector2 in [Vector2(5, -60), Vector2(3, -52), Vector2(-11, -64), Vector2(-9, -50)]:
-				Smooth.stroke(self, PackedVector2Array([wisp, wisp + Vector2(signf(wisp.x) * 2.5, 2.0)]), Color(0.94, 0.93, 0.9), 1.4)
-			for tuft: Array in [[Vector2(-18, -66), 1.0], [Vector2(13, -70), -1.0], [Vector2(-16, -44), 1.0], [Vector2(12, -48), -1.0], [Vector2(4, -40), 1.0]]:
-				var at: Vector2 = tuft[0]
-				var turn: float = tuft[1]
-				Smooth.arc(self, at, 4.0, PI * 0.15, PI * 0.95, body.lightened(0.22), 1.5)
-				Smooth.arc(self, at + Vector2(turn * 4.0, 3.0), 3.2, PI * 0.1, PI * 0.9, body.darkened(0.2), 1.3)
+			# Fur: short soft strokes, lighter where the light falls and darker in shadow.
+			for strand: Array in [[Vector2(-17, -70), Vector2(-14, -65)], [Vector2(-18, -56), Vector2(-15, -51)], [Vector2(-16, -44), Vector2(-13, -40)], [Vector2(10, -72), Vector2(12, -67)], [Vector2(13, -58), Vector2(14, -53)], [Vector2(11, -46), Vector2(12, -41)], [Vector2(-3, -42), Vector2(-1, -38)]]:
+				var from: Vector2 = strand[0]
+				var to: Vector2 = strand[1]
+				var shade := body.lightened(0.2) if from.x < 0.0 else body.darkened(0.18)
+				Smooth.stroke(self, PackedVector2Array([from, from.lerp(to, 0.5) + Vector2(0.8, 0), to]), shade, 1.4)
 			Smooth.stroke(self, PackedVector2Array([Vector2(-15, -88), Vector2(0, -85.5), Vector2(14, -88)]), INK, 6.0)
 			Smooth.stroke(self, PackedVector2Array([Vector2(-14, -88), Vector2(0, -85.5), Vector2(13, -88)]), trim, 3.6)
 			Smooth.circle(self, Vector2(2, -80), 3.6, INK)

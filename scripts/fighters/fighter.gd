@@ -89,6 +89,11 @@ func is_ally(other: Fighter) -> bool:
 
 var _idle_phase := 0.0
 var _aim_pose := 0.25
+## The arm as shown: it glides toward _aim_pose instead of jumping.
+var _aim_shown := 0.25
+## Facing as shown (-1 left .. 1 right): turning around is a quick paper-thin flip.
+var _turn := 1.0
+const TURN_TIME := 0.15
 var _throw_time := 0.0
 var _recoil_time := 0.0
 var _ko_time := 0.0
@@ -176,6 +181,8 @@ func apply_character_data(data: CharacterData) -> void:
 	current_hp = data.max_hp
 	visuals.character = data
 	_aim_pose = 0.25
+	_aim_shown = _aim_pose
+	_turn = 1.0 if facing_right else -1.0
 	_throw_time = 0.0
 	_recoil_time = 0.0
 	_ko_time = 0.0
@@ -598,6 +605,8 @@ func _set_ground_x(x: float) -> void:
 
 
 func _reset_visuals() -> void:
+	_turn = 1.0 if facing_right else -1.0
+	_aim_shown = _aim_pose
 	visuals.position = Vector2.ZERO
 	visuals.rotation = 0.0
 	visuals.modulate = Color.WHITE
@@ -751,6 +760,9 @@ func pose_throw() -> void:
 
 func _process(delta: float) -> void:
 	visuals.grounded = _motion == Motion.NONE and not is_defeated() and not _celebrating
+	if not visuals.grounded:
+		# Flying, knocked out or celebrating: no turning animation, just the real facing.
+		_turn = 1.0 if facing_right else -1.0
 	if _motion != Motion.NONE:
 		_update_motion(delta)
 		return
@@ -779,13 +791,17 @@ func _process(delta: float) -> void:
 		_apply_squash()
 	var recoil := sin(PI * _recoil_time / 0.24)
 	var release := sin(PI * _throw_time / 0.34)
-	visuals.arm_angle = _aim_pose + release * 0.85
+	_aim_shown = lerp_angle(_aim_shown, _aim_pose, 1.0 - exp(-22.0 * delta))
+	visuals.arm_angle = _aim_shown + release * 0.85
 	_update_arm_hitbox()
 	visuals.rotation = facing * (release * 0.06 - recoil * 0.16)
 	# Feet stay planted: idle breathing is a slight stretch up from the feet, not a hop.
 	visuals.position = Vector2(facing * (release * 3.0 - recoil * 5.0), 0.0)
 	var breath := 0.012 * sin(_idle_phase * 2.0)
-	visuals.scale = Vector2(facing * (1.0 + 0.1 * _squash), 1.0 - 0.18 * _squash + breath)
+	# Turning around: a quick paper-thin flip through the middle, not a one-frame snap.
+	_turn = move_toward(_turn, facing, delta * 2.0 / TURN_TIME)
+	var shown_facing := sin(_turn * PI * 0.5)
+	visuals.scale = Vector2(shown_facing * (1.0 + 0.1 * _squash), 1.0 - 0.18 * _squash + breath)
 	visuals.foot_drop = _foot_drops(facing)
 
 

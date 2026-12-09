@@ -107,6 +107,23 @@ func _test_planted_feet() -> void:
 	fighter.facing_right = false
 	fighter._process(0.05)
 	_check(fighter.visuals.foot_drop.x > 3.0 and is_zero_approx(fighter.visuals.foot_drop.y), "facing the other way, the other foot is the downhill one")
+	# Turning around is a quick flip through the middle, not a one-frame snap.
+	fighter.set_facing(true)
+	for frame in 20:
+		fighter._process(0.05)
+	fighter.set_facing(false)
+	fighter._process(0.03)
+	var mid_turn := fighter.visuals.scale.x
+	for frame in 10:
+		fighter._process(0.03)
+	_check(mid_turn > -0.95 and mid_turn < 0.95 and is_equal_approx(fighter.visuals.scale.x, -1.0), "turning around flips smoothly (%.2f mid-turn), then faces the new way" % mid_turn)
+	# The arm glides to a new aim.
+	fighter.pose_aim(-1.2)
+	fighter._process(0.016)
+	var partway := fighter.visuals.arm_angle
+	for frame in 40:
+		fighter._process(0.016)
+	_check(absf(partway - fighter.visuals.arm_angle) > 0.1 and absf(angle_difference(fighter.visuals.arm_angle, fighter.get("_aim_pose"))) < 0.02, "the arm glides to a new aim instead of jumping")
 	fighter.queue_free()
 
 

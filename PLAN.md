@@ -699,3 +699,10 @@ The return now ends in a cartoon splat (`Fighter._play_return`, `splat_scale`, `
   - He won 80% before, and 45% now.
   - A strong starter, Beanie Master, wins 56% the same way.
   - A first cut to 125 HP / 24 damage overshot to 33%.
+
+## Character smoothness sweep
+
+- **Turning around:** fighters turn with a quick paper-thin flip (`Fighter._turn`, 0.15 s, eased) instead of mirroring in one frame. Only while standing; flying, knocked out or celebrating use the real facing. Hitboxes still flip at once.
+- **The arm glides:** it eases toward the aim (`_aim_shown`, rate 22/s), so a new turn's remembered aim no longer makes it jump. The throw swing still plays on top.
+- **Fewer draw calls:** each outlined shape (`FighterArt._patch`) is the ink shape grown by half the outline with the colour shape shrunk by half on top. Shading stays inside, so the extra outline passes over the legs, body and paws are gone. The look is the same; the fighters' draw calls roughly halve (Snow map: 2,369 -> 1,904 a frame).
+- **Top Dog's fur:** the chest patch blends into the fur through a pale rim, and the "bug leg" wisps and hook-like tufts became soft fur strokes, lighter on the lit side.
