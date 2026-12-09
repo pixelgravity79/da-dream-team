@@ -706,3 +706,10 @@ The return now ends in a cartoon splat (`Fighter._play_return`, `splat_scale`, `
 - **The arm glides:** it eases toward the aim (`_aim_shown`, rate 22/s), so a new turn's remembered aim no longer makes it jump. The throw swing still plays on top.
 - **Fewer draw calls:** each outlined shape (`FighterArt._patch`) is the ink shape grown by half the outline with the colour shape shrunk by half on top. Shading stays inside, so the extra outline passes over the legs, body and paws are gone. The look is the same; the fighters' draw calls roughly halve (Snow map: 2,369 -> 1,904 a frame).
 - **Top Dog's fur:** the chest patch blends into the fur through a pale rim, and the "bug leg" wisps and hook-like tufts became soft fur strokes, lighter on the lit side.
+
+## Smoother blood
+
+- **Shape:** droplets (`BloodSplatter`) are teardrops stretched along their flight, longer when fast and rounder as they slow, so fast drops no longer read as dots jumping frame to frame.
+- **Motion:** they grow in over 0.06 s with a small stagger, so they leave as a spray instead of all popping on one frame, and arc with light air drag.
+- **Fading:** they shrink as they fade, and the whole splatter fades as one (node alpha), so overlapping drops never go muddy.
+- **Details:** a soft puff opens at the hit point. Edges are crisp (Smooth), with a darker rim and a faint shine.
