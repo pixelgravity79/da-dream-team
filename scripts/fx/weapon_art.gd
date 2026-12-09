@@ -60,6 +60,13 @@ func _sync_clone() -> void:
 func _draw() -> void:
 	if weapon == null or is_showing_clone():
 		return
+	# One batched draw (see Smooth.begin).
+	Smooth.begin(self)
+	_draw_weapon()
+	Smooth.end(self)
+
+
+func _draw_weapon() -> void:
 	var body := primary_color
 	var trim := accent_color
 	match weapon.special_type:
@@ -155,7 +162,7 @@ func _draw_beanie(body: Color, trim: Color) -> void:
 	Smooth.fill(self, dome, body)
 	# Shading: darker on the right, a soft highlight on the left.
 	for piece in Geometry2D.intersect_polygons(dome, PackedVector2Array([Vector2(5, -30), Vector2(20, -30), Vector2(20, 10), Vector2(5, 10)])):
-		draw_colored_polygon(piece, Color(body.darkened(0.15), 0.85))
+		Smooth.fill_flat(self, piece, Color(body.darkened(0.15), 0.85))
 	Smooth.arc(self, Vector2(-1, 5), 8.5, PI * 1.18, PI * 1.42, Color(1, 1, 1, 0.35), 2.2)
 	# Knit stitches: little V's in rows up the dome.
 	var stitch := body.darkened(0.22)

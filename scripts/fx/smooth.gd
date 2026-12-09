@@ -12,12 +12,60 @@ const MAX_EDGE := 1.0
 const MIN_EDGE := 0.15
 
 
+## Batching. Every shape drawn on its own is a separate draw call, and on phones each
+## call costs real time (the fighters and scenery were well over a thousand a frame).
+## Between begin(item) and end(item), every fill, circle, stroke and ring on `item` is
+## collected into ONE triangle list (in drawing order, so layering is unchanged) and
+## sent as a single draw call. The smooth edge is built in: a one-pixel strip around
+## each opaque shape fading from its colour to clear. Call flush(item) before drawing
+## anything else on the item (a texture, text, a transform change), to keep the order.
+static var _batches: Dictionary = {}
+
+
+static func begin(item: CanvasItem) -> void:
+	_batches[item.get_instance_id()] = _Batch.new(edge_width(item))
+
+
+static func flush(item: CanvasItem) -> void:
+	var batch: _Batch = _batches.get(item.get_instance_id())
+	if batch != null:
+		batch.send(item)
+
+
+static func end(item: CanvasItem) -> void:
+	flush(item)
+	_batches.erase(item.get_instance_id())
+
+
+static func _batch_of(item: CanvasItem) -> _Batch:
+	return _batches.get(item.get_instance_id())
+
+
+## Fills `points` with no smooth edge (shading inside a shape, shadows).
+static func fill_flat(item: CanvasItem, shape: Variant, color: Color) -> void:
+	var points := PackedVector2Array(shape)
+	if points.size() < 3:
+		return
+	var batch := _batch_of(item)
+	if batch != null and batch.add(points, color, false):
+		return
+	if batch != null:
+		batch.send(item)
+	item.draw_colored_polygon(points, color)
+
+
 ## Fills `points` with `color` on `item`, with a smooth edge. See-through fills (shadows,
 ## glows, gloss) are left as they are: an outline would show as a darker ring on them.
 static func fill(item: CanvasItem, shape: Variant, color: Color) -> void:
 	var points := PackedVector2Array(shape)
 	if points.size() < 3:
 		return
+	var batch := _batch_of(item)
+	if batch != null:
+		if batch.add(points, color, color.a >= 0.99):
+			return
+		# A shape the batch cannot cut into triangles: drawn on its own, in order.
+		batch.send(item)
 	item.draw_colored_polygon(points, color)
 	if color.a < 0.99:
 		return
@@ -43,6 +91,9 @@ static func circle(item: CanvasItem, center: Vector2, radius: float, color: Colo
 	points.resize(count)
 	for i in count:
 		points[i] = center + Vector2.from_angle(TAU * i / count) * radius
+	if _batch_of(item) != null:
+		fill(item, points, color)
+		return
 	item.draw_colored_polygon(points, color)
 	if color.a < 0.99:
 		return
@@ -56,14 +107,16 @@ static func circle(item: CanvasItem, center: Vector2, radius: float, color: Colo
 static func stroke(item: CanvasItem, points: PackedVector2Array, color: Color, width: float) -> void:
 	if points.size() < 2:
 		return
-	if color.a < 0.99 or width < 0.6:
+	var batched := _batch_of(item) != null
+	if (color.a < 0.99 or width < 0.6) and not batched:
 		item.draw_polyline(points, color, width, true)
 		return
 	if points.size() > 3 and points[0].is_equal_approx(points[points.size() - 1]):
 		ring(item, points.slice(0, points.size() - 1), color, width)
 		return
 	var pieces := Geometry2D.offset_polyline(points, width * 0.5, Geometry2D.JOIN_ROUND, Geometry2D.END_BUTT)
-	if _has_hole(pieces):
+	if _has_hole(pieces) or pieces.is_empty():
+		flush(item)
 		item.draw_polyline(points, color, width, true)
 		return
 	for piece in pieces:
@@ -100,6 +153,7 @@ static func ring(item: CanvasItem, points: PackedVector2Array, color: Color, wid
 				parts = cut
 			pieces.append_array(parts)
 	if _has_hole(pieces):
+		flush(item)
 		var closed := points.duplicate()
 		closed.append(points[0])
 		item.draw_polyline(closed, color, width, true)
@@ -122,3 +176,54 @@ static func _has_hole(pieces: Array) -> bool:
 		if Geometry2D.is_polygon_clockwise(piece):
 			return true
 	return false
+
+
+## One item's collected triangles (see begin).
+class _Batch:
+	var edge := 1.0
+	var points := PackedVector2Array()
+	var colors := PackedColorArray()
+	var indices := PackedInt32Array()
+
+	func _init(edge_width: float) -> void:
+		edge = edge_width
+
+	## Adds a filled polygon (and its fading edge strip). False if it cannot be cut into
+	## triangles (then it is drawn on its own).
+	func add(shape: PackedVector2Array, color: Color, feather: bool) -> bool:
+		var cut := Geometry2D.triangulate_polygon(shape)
+		if cut.is_empty():
+			return false
+		var count := shape.size()
+		var first := points.size()
+		points.append_array(shape)
+		for i in count:
+			colors.append(color)
+		for index in cut:
+			indices.append(first + index)
+		if not feather:
+			return true
+		# The edge strip: each corner pushed out one pixel, faded to clear.
+		var outward := -1.0 if Geometry2D.is_polygon_clockwise(shape) else 1.0
+		var clear := Color(color, 0.0)
+		var rim := points.size()
+		for i in count:
+			var before := shape[(i - 1 + count) % count]
+			var here := shape[i]
+			var after := shape[(i + 1) % count]
+			var normal := ((here - before).orthogonal().normalized() + (after - here).orthogonal().normalized())
+			normal = normal.normalized() if normal.length_squared() > 0.0001 else (here - before).orthogonal().normalized()
+			points.append(here + normal * outward * edge)
+			colors.append(clear)
+		for i in count:
+			var j := (i + 1) % count
+			indices.append_array([first + i, first + j, rim + j, first + i, rim + j, rim + i])
+		return true
+
+	func send(item: CanvasItem) -> void:
+		if indices.is_empty():
+			return
+		RenderingServer.canvas_item_add_triangle_array(item.get_canvas_item(), indices, points, colors)
+		points = PackedVector2Array()
+		colors = PackedColorArray()
+		indices = PackedInt32Array()

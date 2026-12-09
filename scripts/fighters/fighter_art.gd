@@ -151,6 +151,13 @@ func _shade(shape: PackedVector2Array, left: float, right: float, light: Color, 
 func _draw() -> void:
 	if character == null:
 		return
+	# Everything below is one batched draw (see Smooth.begin), split only around the photo.
+	Smooth.begin(self)
+	_draw_fighter()
+	Smooth.end(self)
+
+
+func _draw_fighter() -> void:
 	var body := character.body_color
 	var trim := character.accent_color
 	var skin := character.head_color
@@ -215,6 +222,12 @@ func _draw() -> void:
 func _draw_arm(on: CanvasItem) -> void:
 	if character == null:
 		return
+	Smooth.begin(on)
+	_draw_arm_shapes(on)
+	Smooth.end(on)
+
+
+func _draw_arm_shapes(on: CanvasItem) -> void:
 	var body := character.body_color
 	var skin := character.head_color
 	var hat_expert := character.fighter_id == "hat_expert"
@@ -264,6 +277,8 @@ const WHITE_SOLE := Color(0.96, 0.96, 0.93)
 ##   Hat Expert      red high-tops with white soles, toe caps and laces
 func _draw_shoes(id: String, body: Color, trim: Color) -> void:
 	for foot in [[-13.0, foot_drop.x], [11.0, foot_drop.y]]:
+		# The batch is sent before each change of origin, so each shoe lands where it should.
+		Smooth.flush(self)
 		draw_set_transform(Vector2(foot[0], foot[1]), 0.0, Vector2.ONE)
 		match id:
 			"captain_barnaby": _boot(trim)
@@ -273,6 +288,7 @@ func _draw_shoes(id: String, body: Color, trim: Color) -> void:
 			"hat_expert": _high_top(trim)
 			"top_dog": _paw(body)
 			_: _sneaker(body.darkened(0.32), WHITE_SOLE)
+		Smooth.flush(self)
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 
@@ -313,8 +329,9 @@ func _boot(buckle: Color) -> void:
 	Smooth.arc(self, Vector2(10, -4.5), 2.6, PI * 1.15, PI * 1.5, Color(1, 1, 1, 0.4), 1.3)
 	Smooth.stroke(self, PackedVector2Array([Vector2(-5.5, -19), Vector2(-5.5, -12)]), Color(1, 1, 1, 0.3), 1.8)
 	Smooth.stroke(self, PackedVector2Array([Vector2(-8.5, -15), Vector2(3.5, -15)]), INK, 3.2)
-	draw_rect(Rect2(Vector2(-1.5, -17), Vector2(4, 4)), buckle, true)
-	draw_rect(Rect2(Vector2(-1.5, -17), Vector2(4, 4)), INK, false, 1.0)
+	var buckle_box := PackedVector2Array([Vector2(-1.5, -17), Vector2(2.5, -17), Vector2(2.5, -13), Vector2(-1.5, -13)])
+	Smooth.fill(self, buckle_box, buckle)
+	Smooth.ring(self, buckle_box, INK, 1.0)
 
 
 func _lab_sneaker(stripe: Color) -> void:
@@ -371,13 +388,14 @@ func _high_top(red: Color) -> void:
 	# A white toe cap, a round ankle patch and white laces.
 	Smooth.arc(self, Vector2(10, -3), 5.0, PI * 1.0, PI * 1.6, WHITE_SOLE, 2.2)
 	Smooth.circle(self, Vector2(-4.5, -12), 2.6, WHITE_SOLE)
-	draw_circle(Vector2(-4.5, -12), 2.6, INK, false, 1.0, true)
+	Smooth.arc(self, Vector2(-4.5, -12), 2.6, 0.0, TAU, INK, 1.0)
 	for k in 3:
 		Smooth.stroke(self, PackedVector2Array([Vector2(-0.5 + k * 2.2, -15.0 + k * 2.0), Vector2(2.5 + k * 2.2, -13.5 + k * 2.0)]), WHITE_SOLE, 1.5)
 
 
 func _draw_photo_head(face: Texture2D) -> void:
 	var half := PHOTO_HEAD_SIZE * 0.5
+	Smooth.flush(self)
 	draw_texture_rect(face, Rect2(PHOTO_HEAD_CENTER - half, PHOTO_HEAD_SIZE), false)
 	var ring := PackedVector2Array()
 	for i in PHOTO_OUTLINE_SEGMENTS + 1:
