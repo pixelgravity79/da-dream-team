@@ -764,5 +764,6 @@ The return now ends in a cartoon splat (`Fighter._play_return`, `splat_scale`, `
 - Result: an arena frame went from about 1,700-2,200 draw calls to about 110-180, with the same picture. Draw calls are the main cost on phone browsers.
 - Web debug: `?fpslog=1` logs the frame rate to the console every 2 s, and `?fpscap=60` / `?fpscap=30` picks the mode.
 
-## A real duck quack
-- The Rubber Duck's quack (Hat Trick and every hit) is now modelled on a mallard: a raspy, slightly uneven buzz around 200-280 Hz shaped by three nasal throat resonances (about 1, 1.6 and 2.8 kHz). The first resonance opens at the start for the "kw", and the end trails off breathily. See `ArenaSfx.quack_samples`.
+## A real duck quack (hen mallard)
+- The Rubber Duck now sounds like a hen (female) mallard. Every hit is her loud, harsh "QUACK!": a rattly buzz (pulses in uneven strong/weak pairs) around 250-340 Hz, shaped by three nasal throat resonances (about 1.1, 1.9 and 3 kHz). The first resonance opens at the start for the "kw", and it ends on a breathy "ck". See `ArenaSfx.quack_samples`.
+- The Hat Trick plays her falling call, "QUACK-quack-quack" (`Cue.QUACK_CALL`): each quack is shorter, softer and lower than the one before.

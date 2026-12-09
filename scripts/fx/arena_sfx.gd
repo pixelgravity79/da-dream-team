@@ -13,7 +13,7 @@ extends Node
 ##   Beanie Expert (flake)    frosty shimmer on the throw, an icy chime when armed, and a
 ##                            glassy ice-shatter on every impact and shockwave
 ##   Beanie Master (beanie)   a short falling whistle for the drop, a soft woolly thump
-##   Hat Expert (duck)        a quack for the Hat Trick and on every hit, a rubber squeak
+##   Hat Expert (duck)        a hen mallard's "quack-quack-quack" for the Hat Trick, a quack on every hit, a rubber squeak
 ##                            off the ground
 ##   Top Dog (bone)           a bark for Bone Rain, a hollow wooden clack on every hit
 ## Getting hit sounds like the weapon that hit you (hit_cue_for), over a softer thump.
@@ -31,13 +31,13 @@ extends Node
 enum Cue {
 	THROW, SPECIAL, HIT, HEAD, GROUND, WIN, FALL, QUACK,
 	ICE_CHIME, ICE_SHATTER, ZAP, DASH, BOING, DROP, SOFT_THUMP, SQUEAK,
-	TURN, SLOW, SPARKLE, BARK, CLACK,
+	TURN, SLOW, SPARKLE, BARK, CLACK, QUACK_CALL,
 }
 const RATE := 22050
 ## Seconds per cue, in Cue order.
-const DURATIONS := [0.2, 0.27, 0.2, 0.24, 0.22, 0.9, 0.8, 0.26, 0.55, 0.5, 0.28, 0.32, 0.36, 0.42, 0.2, 0.16, 0.32, 0.7, 0.6, 0.34, 0.16]
+const DURATIONS := [0.2, 0.27, 0.2, 0.24, 0.22, 0.9, 0.8, 0.26, 0.55, 0.5, 0.28, 0.32, 0.36, 0.42, 0.2, 0.16, 0.32, 0.7, 0.6, 0.34, 0.16, 0.68]
 ## Loudness per cue (dB), in Cue order.
-const VOLUMES := [-12.0, -10.0, -9.0, -8.0, -10.0, -8.0, -9.0, -6.0, -9.0, -7.0, -10.0, -9.0, -8.0, -11.0, -8.0, -9.0, -12.0, -9.0, -9.0, -6.0, -7.0]
+const VOLUMES := [-12.0, -10.0, -9.0, -8.0, -10.0, -8.0, -9.0, -6.0, -9.0, -7.0, -10.0, -9.0, -8.0, -11.0, -8.0, -9.0, -12.0, -9.0, -9.0, -6.0, -7.0, -5.0]
 ## The map's ambience loop: its length (s) and loudness (dB).
 const AMBIENCE_LOOP := 4.0
 const AMBIENCE_DB := -21.0
@@ -184,7 +184,7 @@ func _on_throw(_fighter: Fighter, shot: Projectile) -> void:
 func _on_special(_fighter: Fighter, _shot: Projectile, type: int) -> void:
 	match type:
 		WeaponData.SpecialType.HAT_TRICK:
-			_play(Cue.QUACK)
+			_play(Cue.QUACK_CALL)
 		WeaponData.SpecialType.SHOCKWAVE_BOUNCE:
 			_play(Cue.ICE_CHIME)
 		WeaponData.SpecialType.TRIPLE_SPLIT:
@@ -300,7 +300,11 @@ static func synthesize(cue: Cue) -> AudioStreamWAV:
 	var phase := 0.0
 	var phase_2 := 0.0
 	var hold := 0.0
-	var quack := quack_samples(count) if cue == Cue.QUACK else PackedFloat32Array()
+	var quack := PackedFloat32Array()
+	if cue == Cue.QUACK:
+		quack = quack_samples(count)
+	elif cue == Cue.QUACK_CALL:
+		quack = quack_call_samples(count)
 	for i in count:
 		var t := float(i) / float(count - 1)
 		var local := t * duration
@@ -349,7 +353,7 @@ static func synthesize(cue: Cue) -> AudioStreamWAV:
 				filtered = lerpf(filtered, white, 0.3)
 				var crash := 0.5 * (white - filtered) * exp(-local * 3.5)
 				sample_value = tanh(1.6 * (1.1 * sin(phase) * exp(-local * 3.2) + crash + 0.4 * white * exp(-local * 120.0)))
-			Cue.QUACK:
+			Cue.QUACK, Cue.QUACK_CALL:
 				sample_value = quack[i]
 			Cue.ICE_CHIME:
 				# Glassy bells: inharmonic partials, each ringing out at its own rate, with
@@ -458,22 +462,23 @@ static func synthesize(cue: Cue) -> AudioStreamWAV:
 	return stream
 
 
-## A mallard's quack, `count` samples long. A duck's voice is a raspy, uneven buzz (each
-## pulse a little early or late, a little louder or softer) shaped by a nasal throat: two
-## strong resonances near 1 and 1.6 kHz and a thinner one higher up. The first resonance
-## opens from low to high at the start (the "kw" of "quack"), the pitch lifts and then
-## sags, and the end trails off into a breathy "ck".
-static func quack_samples(count: int) -> PackedFloat32Array:
+## A hen (female) mallard's quack, `count` samples long: the classic loud, harsh
+## "QUACK!". Her voice is a rattly buzz: pulses come in uneven pairs (one strong, one
+## weak, which gives the rasp), each a little early or late, with breath in it. A nasal
+## throat shapes it: strong resonances near 1.1 and 1.9 kHz and a bright one near 3 kHz.
+## The first opens from low to high at the start (the "kw"), the pitch jumps up, holds
+## and sags, and the end snaps shut on a breathy "ck". `pitch` scales the voice.
+static func quack_samples(count: int, pitch: float = 1.0, seed_value: int = 1931) -> PackedFloat32Array:
 	var out := PackedFloat32Array()
 	out.resize(count)
 	var rng := RandomNumberGenerator.new()
-	rng.seed = 1931
+	rng.seed = seed_value
 	var duration := float(count) / RATE
 	# Formants: centre start / peak / end (Hz), bandwidth (Hz), loudness.
 	var formants := [
-		[520.0, 1050.0, 880.0, 160.0, 1.0],
-		[1250.0, 1650.0, 1500.0, 220.0, 1.3],
-		[2500.0, 2900.0, 2700.0, 320.0, 0.7],
+		[600.0, 1150.0, 950.0, 200.0, 1.0],
+		[1350.0, 1900.0, 1700.0, 260.0, 1.25],
+		[2700.0, 3100.0, 2900.0, 420.0, 0.75],
 	]
 	var state := []
 	for f in formants:
@@ -481,25 +486,27 @@ static func quack_samples(count: int) -> PackedFloat32Array:
 	var phase := 0.0
 	var period_jitter := 1.0
 	var pulse_gain := 1.0
+	var strong := true
 	var breath := 0.0
 	var peak := 0.0
 	for i in count:
 		var local := float(i) / RATE
 		var t := local / duration
-		# Pitch: lifts quickly, then sags (a little over 200 Hz, like a hen mallard).
-		var f0 := 210.0 + 70.0 * sin(PI * minf(t * 1.6, 1.0)) - 40.0 * t
+		# Pitch: jumps up fast, holds, then sags towards the end.
+		var f0 := pitch * (250.0 + 90.0 * smoothstep(0.0, 0.12, t) - 110.0 * smoothstep(0.35, 1.0, t))
 		phase += f0 * period_jitter / RATE
 		if phase >= 1.0:
-			# A new pulse: each one a little early or late and a little louder or softer.
+			# A new pulse: alternately strong and weak (the rattle), each a little uneven.
 			phase -= 1.0
-			period_jitter = 1.0 + rng.randf_range(-0.07, 0.07)
-			pulse_gain = 1.0 + rng.randf_range(-0.3, 0.3)
-		# A sharp, buzzy glottal pulse (rich in harmonics) plus a breathy hiss.
-		var pulse := pow(maxf(0.0, sin(TAU * phase)), 8.0) * pulse_gain - 0.2
-		breath = lerpf(breath, rng.randf_range(-1.0, 1.0), 0.6)
-		var source := pulse + breath * lerpf(0.12, 0.5, smoothstep(0.7, 1.0, t))
+			strong = not strong
+			period_jitter = 1.0 + rng.randf_range(-0.09, 0.09)
+			pulse_gain = (1.0 if strong else 0.55) * (1.0 + rng.randf_range(-0.25, 0.25))
+		# A sharp, buzzy pulse (rich in harmonics) plus breath, breathier at the end.
+		var pulse := pow(maxf(0.0, sin(TAU * phase)), 10.0) * pulse_gain - 0.18
+		breath = lerpf(breath, rng.randf_range(-1.0, 1.0), 0.7)
+		var source := pulse + breath * lerpf(0.18, 0.7, smoothstep(0.75, 1.0, t))
 		# The throat: three resonant band-pass filters, the first opening "kw" -> "a".
-		var opened := smoothstep(0.0, 0.18, t)
+		var opened := smoothstep(0.0, 0.15, t)
 		var value := 0.0
 		for k in formants.size():
 			var f: Array = formants[k]
@@ -517,14 +524,30 @@ static func quack_samples(count: int) -> PackedFloat32Array:
 			st[3] = st[2]
 			st[2] = y
 			value += y * f[4]
-		# Loudness: a quick start, a held middle, a clipped "ck" at the end.
-		var env := minf(1.0, local / 0.012) * (1.0 - smoothstep(0.62, 1.0, t))
-		value = tanh(3.0 * value * env)
+		# Loudness: a sudden start, a held middle, a quick "ck" cut-off.
+		var env := minf(1.0, local / 0.008) * (1.0 - smoothstep(0.7, 1.0, t))
+		value = tanh(4.0 * value * env)
 		out[i] = value
 		peak = maxf(peak, absf(value))
 	if peak > 0.0:
 		for i in count:
 			out[i] *= 0.85 / peak
+	return out
+
+
+## The hen's call for the Hat Trick: "QUACK-quack-quack", each quack shorter, softer and
+## a little lower than the last, `count` samples long in all.
+static func quack_call_samples(count: int) -> PackedFloat32Array:
+	var out := PackedFloat32Array()
+	out.resize(count)
+	# Start (s), length (s), loudness, pitch.
+	var quacks := [[0.0, 0.22, 1.0, 1.04], [0.28, 0.17, 0.72, 0.97], [0.5, 0.15, 0.5, 0.92]]
+	for q in quacks:
+		var from := roundi(float(q[0]) * RATE)
+		var one := quack_samples(roundi(float(q[1]) * RATE), q[3], 1931 + from)
+		for i in one.size():
+			if from + i < count:
+				out[from + i] += one[i] * float(q[2])
 	return out
 
 
