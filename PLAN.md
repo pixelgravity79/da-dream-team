@@ -767,3 +767,9 @@ The return now ends in a cartoon splat (`Fighter._play_return`, `splat_scale`, `
 ## A real duck quack (hen mallard)
 - The Rubber Duck now sounds like a hen (female) mallard. Every hit is her loud, harsh "QUACK!": a rattly buzz (pulses in uneven strong/weak pairs) around 250-340 Hz, shaped by three nasal throat resonances (about 1.1, 1.9 and 3 kHz). The first resonance opens at the start for the "kw", and it ends on a breathy "ck". See `ArenaSfx.quack_samples`.
 - The Hat Trick plays her falling call, "QUACK-quack-quack" (`Cue.QUACK_CALL`): each quack is shorter, softer and lower than the one before.
+
+## The Tech Visitor
+- Two-player matches only (two people on one device, or Two Devices; never against the CPU or in boss mode). After a shot, from turn 3 on, there is a 1-in-5 chance (`TechVisitor.CHANCE`, never twice in a row) that he floats down on a little cloud, phone "ding-ding" (`Cue.PHONE`), and throws his phone at whoever has the most health (a tie goes to whoever just threw). It deals 5 damage but never knocks anyone out (always leaves 1 HP). Then he floats away.
+- `TurnManager.interlude` and the new `State.INTERLUDE` (between RESOLVING and TURN_END): the turn waits for him (`end_interlude()`, with an 8 s safety timeout). Because it comes before TURN_END, the thrower's online health sync already includes his hit.
+- Online: the visit roll uses the shared-seed `TurnManager.rng` (exactly one roll whenever he could come), and the target comes from health alone, so both devices see the same visit (net_test checks it).
+- Art: `resources/faces/tech_guy.png` (the photo, cropped to the oval like the other faces) on a FighterArt in a navy sweatshirt. `TechPhone` is a cartoon deep-red phone with a three-lens camera bump.
