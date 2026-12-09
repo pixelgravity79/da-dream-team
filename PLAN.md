@@ -738,3 +738,13 @@ The return now ends in a cartoon splat (`Fighter._play_return`, `splat_scale`, `
   - New net checks cover the three outcomes (fine, hiccup, left).
   - With two real browsers on a local signalling server, the devices stayed connected for 60 s idle with no false leave.
   - Killing the host's tab abruptly showed the hiccup banner, then "left" after about 17 s. A real Leave (bye) is still instant.
+
+## FPS counter, and the title no longer steals clicks
+
+- **FPS counter:** an FPS switch in the select screen's top-right corner, left of the sound switch, turns the counter on and off. The choice is saved (`GameSettings.show_fps`, `[ui] fps`).
+  - The counter (`FpsMeter` autoload) is a small pill in the bottom-left corner on every screen, updated twice a second.
+  - It is green at 55+ fps, yellow at 30+ and red below.
+- **Title clicks** (`GameLogo._has_point`, `title_rect`): the title's control spans almost the whole width (x 28 to 1252, down to y 80), while the top buttons end at y 46.
+  - Since Brain Freeze made the title clickable, taps just below or between the top buttons landed on it.
+  - Now only the words and the beanies beside them take clicks; the rest of the strip lets them through.
+  - Tested by simulating taps near every top button, and on the title.

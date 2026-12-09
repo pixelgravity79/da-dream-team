@@ -47,6 +47,20 @@ func _ready() -> void:
 		_beanies.append(picture)
 
 
+## Only the title itself (the words and the beanies beside them) takes clicks; the rest of
+## this wide strip lets them through, so taps meant for the buttons along the top never
+## land on the title.
+func _has_point(point: Vector2) -> bool:
+	return title_rect().has_point(point)
+
+
+## Where the title is drawn, beanies included (local coordinates).
+func title_rect() -> Rect2:
+	var width := get_theme_default_font().get_string_size(_full_text(), HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x + font_size * 2.4
+	var height := font_size * 1.15
+	return Rect2((size.x - width) * 0.5, (size.y - height) * 0.5, width, height)
+
+
 func _gui_input(event: InputEvent) -> void:
 	var press := (event is InputEventMouseButton and (event as InputEventMouseButton).pressed and (event as InputEventMouseButton).button_index == MOUSE_BUTTON_LEFT) or (event is InputEventScreenTouch and (event as InputEventScreenTouch).pressed)
 	if clickable and press:

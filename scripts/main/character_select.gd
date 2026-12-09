@@ -61,6 +61,8 @@ var _boss_button: Button
 ## The roster's rows (see _layout_roster) and the one-row / two-row toggle.
 var _roster_box: VBoxContainer
 var _rows_button: Button
+## Shows / hides the frames-per-second counter (FpsMeter).
+var _fps_button: Button
 
 
 func _ready() -> void:
@@ -544,6 +546,18 @@ func _build_settings_corner() -> void:
 	CartoonStyle.style_button(_rows_button, Color(0.13, 0.15, 0.24), INK, Color.WHITE, 12, 12)
 	_rows_button.pressed.connect(toggle_roster_rows)
 	_rows_button.draw.connect(_draw_rows_icon)
+	# The FPS switch sits in the top-right corner, left of the sound switch.
+	_fps_button = Button.new()
+	_fps_button.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	_fps_button.offset_top = 6.0
+	_fps_button.offset_bottom = 46.0
+	add_child(_fps_button)
+	_fps_button.name = "FpsButton"
+	_fps_button.text = "FPS"
+	_fps_button.tooltip_text = "Show / hide the frames-per-second counter"
+	_fps_button.pressed.connect(toggle_fps)
+	_refresh_fps_button()
+	_place_sound_button()
 
 
 ## Lays the cards out in one row of tall cards, or two rows of wide name tags (face and
@@ -593,6 +607,20 @@ func _roster_row() -> HBoxContainer:
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_roster_box.add_child(row)
 	return row
+
+
+## Shows or hides the frames-per-second counter (saved on this device).
+func toggle_fps() -> void:
+	GameSettings.set_show_fps(not GameSettings.show_fps())
+	var meter := get_node_or_null("/root/FpsMeter")
+	if meter != null:
+		meter.call("refresh")
+	_refresh_fps_button()
+
+
+func _refresh_fps_button() -> void:
+	var on := GameSettings.show_fps()
+	CartoonStyle.style_button(_fps_button, Color(0.45, 0.95, 0.45) if on else Color(0.13, 0.15, 0.24), INK, INK if on else Color(0.8, 0.84, 0.92), 15, 12)
 
 
 ## Switches the roster between one row and two (saved on this device).
@@ -825,6 +853,9 @@ func _place_sound_button() -> void:
 	var right := -186.0 if _fullscreen_button != null and _fullscreen_button.visible else -10.0
 	_sound_button.offset_right = right
 	_sound_button.offset_left = right - 52.0
+	if _fps_button != null:
+		_fps_button.offset_right = right - 58.0
+		_fps_button.offset_left = right - 58.0 - 60.0
 
 
 func _build_device_corner() -> void:

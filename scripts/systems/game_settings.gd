@@ -13,6 +13,8 @@ static var _difficulty := 1
 static var _sound := 2
 ## The select screen's roster: 1 = one row of cards, 2 = two rows (less cluttered).
 static var _roster_rows := 1
+## Show the frames-per-second counter (FpsMeter).
+static var _show_fps := false
 static var _loaded := false
 
 
@@ -71,6 +73,17 @@ static func set_roster_rows(rows: int) -> void:
 	save()
 
 
+static func show_fps() -> bool:
+	_ensure_loaded()
+	return _show_fps
+
+
+static func set_show_fps(shown: bool) -> void:
+	_ensure_loaded()
+	_show_fps = shown
+	save()
+
+
 ## Re-reads the file (tests use this to check what was saved).
 static func reread() -> void:
 	_loaded = false
@@ -84,6 +97,7 @@ static func save() -> void:
 	config.set_value("match", "difficulty", _difficulty)
 	config.set_value("audio", "sound", _sound)
 	config.set_value("ui", "roster_rows", _roster_rows)
+	config.set_value("ui", "fps", _show_fps)
 	WebStorage.save_config(config, PATH)
 
 
@@ -98,3 +112,4 @@ static func _ensure_loaded() -> void:
 		_difficulty = clampi(int(config.get_value("match", "difficulty", 1)), 0, AIProfile.Difficulty.EXPERT)
 		_sound = clampi(int(config.get_value("audio", "sound", 2)), 0, 2)
 		_roster_rows = clampi(int(config.get_value("ui", "roster_rows", 1)), 1, 2)
+		_show_fps = bool(config.get_value("ui", "fps", false))

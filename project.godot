@@ -14,6 +14,7 @@ NetSession="*res://scripts/net/net_session.gd"
 Cloud="*res://scripts/systems/cloud/cloud_save.gd"
 GameAudio="*res://scripts/systems/game_audio.gd"
 SceneFader="*res://scripts/systems/scene_fader.gd"
+FpsMeter="*res://scripts/systems/fps_meter.gd"
 
 [display]
 window/size/viewport_width=1280
