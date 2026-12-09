@@ -16,10 +16,8 @@ const CHANCE := 0.2
 ## He never comes in the first turns, nor twice in a row.
 const FIRST_TURN := 3
 const PHONE_DAMAGE := 5.0
-## Where he hovers: this far down the screen (fraction of its height), and across it
-## (on the far side from his target, so the phone has room to fly).
+## Where he stops: in the middle of the screen, this far down it (fraction of its height).
 const HOVER_DOWN := 0.46
-const HOVER_ACROSS := 0.36
 const DESCEND_TIME := 0.9
 const WIND_UP_TIME := 0.45
 const PHONE_FLIGHT := 0.55
@@ -49,7 +47,6 @@ var _bob := 0.0
 ## 0 = above the top of the screen, 1 = hovering in place. He stays pinned to the
 ## screen while the camera settles.
 var drop := 0.0
-var _across := 0.5
 
 
 static func character() -> CharacterData:
@@ -90,7 +87,7 @@ func _process(delta: float) -> void:
 	if visible:
 		var view := _view_rect()
 		var above := view.position.y - 170.0
-		global_position = Vector2(view.position.x + view.size.x * _across, lerpf(above, view.position.y + view.size.y * HOVER_DOWN, drop))
+		global_position = Vector2(view.position.x + view.size.x * 0.5, lerpf(above, view.position.y + view.size.y * HOVER_DOWN, drop))
 		_bob += delta
 		art.position.y = -6.0 + sin(_bob * 3.2) * 2.0
 		if not _phone_flying:
@@ -143,7 +140,6 @@ func visit(aim: Fighter) -> void:
 	target = aim
 	var view := _view_rect()
 	var on_right := aim.global_position.x > view.get_center().x
-	_across = HOVER_ACROSS if on_right else 1.0 - HOVER_ACROSS
 	drop = 0.0
 	modulate.a = 1.0
 	visible = true
