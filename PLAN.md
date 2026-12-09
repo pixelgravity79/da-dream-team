@@ -748,3 +748,12 @@ The return now ends in a cartoon splat (`Fighter._play_return`, `splat_scale`, `
   - Since Brain Freeze made the title clickable, taps just below or between the top buttons landed on it.
   - Now only the words and the beanies beside them take clicks; the rest of the strip lets them through.
   - Tested by simulating taps near every top button, and on the title.
+
+## 30 / 60 FPS, and FPS switches in the pause menu
+
+- **Frame-rate cap** (`FrameRate`, `GameSettings.fps_60`, `[ui] fps_60`):
+  - By default the game runs at 30 FPS, which slower devices hold steadily (a steady 30 feels smoother than a stuttering 60, and phones stay cooler).
+  - Higher-end devices switch 60 FPS on. The switch is on the select screen (the "30" / "60" button top right) and in the pause menu (60 FPS: ON/OFF). It applies at once, even mid-match, and is saved.
+  - Gameplay and online play are unaffected: physics runs on its own fixed 60 ticks a second.
+- **Pause menu:** it also has an FPS COUNTER switch (`FpsMeter`).
+- **Test fix:** the "come back on their starting spot" check reads the spot at the moment they land back from the fall. At 30 FPS, the CPU's next throw always hit them before the old check ran.
