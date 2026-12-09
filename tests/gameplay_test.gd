@@ -250,7 +250,7 @@ func _test_hit_effects() -> void:
 	for type in WeaponData.SpecialType.values():
 		hit_voices[sfx.hit_cue_for(type)] = true
 	_check(not hit_voices.has(-1) and hit_voices.size() == WeaponData.SpecialType.size(), "every weapon sounds different when it hits someone")
-	_check(sounds_ok and cue_count == 21 and (sfx.VOLUMES as Array).size() == cue_count, "all 21 arena sounds synthesize and are audible (each weapon has its own)")
+	_check(sounds_ok and cue_count == 22 and (sfx.VOLUMES as Array).size() == cue_count, "all 22 arena sounds synthesize and are audible (each weapon has its own)")
 	var wind: AudioStreamWAV = sfx.synthesize_wind()
 	var seam := absi(wind.data.decode_s16(0) - wind.data.decode_s16(wind.data.size() - 2))
 	var ambience_ok := true
