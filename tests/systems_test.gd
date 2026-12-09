@@ -287,6 +287,19 @@ func _test_knockback() -> void:
 	var over := Knockback.simulate(ground, left, Vector2(420.0, -250.0), 0.0, left_limit.x, left_limit.y)
 	var over_path: PackedVector2Array = over["path"]
 	_check(over["falls"] and int(over["fall_index"]) > 0 and over_path[over_path.size() - 1].y > left.y + 600.0, "thrown toward the chasm, they fly off the edge and drop deep into it")
+	# Thrown across the chasm at the far cliff's wall: they stop against it and slide
+	# down its face; never through the rock, never popped up onto its top.
+	var walled := PackedVector2Array()
+	for wall_i in 121:
+		var wall_x := -600.0 + wall_i * 20.0
+		walled.append(Vector2(wall_x, 500.0 if wall_x <= 0.0 else (1250.0 if wall_x < 300.0 else 400.0)))
+	var wall_ok := true
+	for wall_speed in [300.0, 500.0, 700.0, 900.0]:
+		var wall_flight := Knockback.simulate(walled, Vector2(-30, 500), Vector2(wall_speed, -200), 0.0, -2000.0, 2000.0)
+		for wall_p in wall_flight["path"]:
+			wall_ok = wall_ok and wall_p.x < 300.0 - Knockback.BODY_HALF_WIDTH + 0.5
+		wall_ok = wall_ok and wall_flight["falls"]
+	_check(wall_ok, "thrown into a cliff wall they stop against it and fall down its face (no passing through, no popping onto the top)")
 	var gentle := Knockback.simulate(ground, left, Vector2(60.0, -200.0), 0.0, left_limit.x, left_limit.y)
 	_check(not gentle["falls"], "a small knock toward the edge leaves them on the cliff")
 	var slide := Knockback.simulate(ground, left, Vector2(700.0, 0.0), 0.0, left_limit.x, left_limit.y)

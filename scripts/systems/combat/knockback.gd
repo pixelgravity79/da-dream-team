@@ -39,8 +39,19 @@ const LANDING_KEEP := 0.6
 const EDGE_STEP := 12.0
 ## Below the starting height by this much, with no ground near, they have fallen (px).
 const FALL_DROP := 60.0
+## Ground this far below the starting height is the chasm (px). Cliff tops differ by at
+## most 280 px, so a lower cliff or ledge is never mistaken for the chasm: a body over
+## it lands on it instead of falling through it.
+const CHASM_DROP := 320.0
 ## How deep a fall is simulated for the picture (px below the start).
 const FALL_DEPTH := 900.0
+## Walls: the body is about this wide each side of its feet (px). Flying (or falling)
+## sideways into ground that rises more than WALL_STEP above the feet is a wall: the body
+## stops against it and slides down its face, bouncing off with WALL_BOUNCE of its speed,
+## instead of passing through it or popping up onto the top.
+const BODY_HALF_WIDTH := 16.0
+const WALL_STEP := 14.0
+const WALL_BOUNCE := 0.2
 ## A knockout launches harder: KO_SPEED_SCALE × the speed (at least KO_MIN_SPEED), and
 ## KO_POP_SCALE × the pop (up to KO_MAX_POP), but never lands more than KO_MAX_DISTANCE px
 ## away (the winner screen should still show them).
@@ -94,6 +105,16 @@ static func spin_for(zone: String, damage: float, direction: float) -> float:
 ##   x          where they come to rest (or the last point, for a fall)
 ##   falls      true if they went into the chasm; then fall_index is the first step of
 ##              the fall (-1 otherwise)
+## True if moving the body (feet at `from`) to x = `to_x`, heading `side`, would run its
+## front into ground rising more than WALL_STEP above the feet (a wall, not a slope it
+## could land on).
+static func _wall_ahead(surface: PackedVector2Array, from: Vector2, to_x: float, side: float) -> bool:
+	if surface.size() < 2:
+		return false
+	var front := TerrainGenerator.surface_y(surface, to_x + side * BODY_HALF_WIDTH)
+	return front < from.y - WALL_STEP
+
+
 static func simulate(surface: PackedVector2Array, start: Vector2, velocity: Vector2, wind_accel: float, min_x: float, max_x: float) -> Dictionary:
 	var path := PackedVector2Array()
 	var grounded := PackedByteArray()
@@ -108,13 +129,38 @@ static func simulate(surface: PackedVector2Array, start: Vector2, velocity: Vect
 			vel += Vector2(wind_accel, GRAVITY) * DT
 			var next := pos + vel * DT
 			var ground := TerrainGenerator.surface_y(surface, next.x)
-			var over_chasm := ground > start.y + FALL_DROP
+			var over_chasm := ground > start.y + CHASM_DROP
 			if not over_chasm and (next.x < min_x or next.x > max_x):
 				# The edge of the play area: bump off it.
 				next.x = clampf(next.x, min_x, max_x)
 				vel.x *= -0.25
 				ground = TerrainGenerator.surface_y(surface, next.x)
 				over_chasm = false
+			# A wall ahead (ground well above the feet where the body's front would be):
+			# stop against it and drop down its face.
+			# Falling bodies never land, so for them any ground at the new spot is a wall
+			# (a cliff or spire corner): they stay in the chasm column and drop past it.
+			var blocked := vel.x != 0.0 and _wall_ahead(surface, pos, next.x, signf(vel.x))
+			if falls and vel.x != 0.0:
+				var front_ground := TerrainGenerator.surface_y(surface, next.x + signf(vel.x) * BODY_HALF_WIDTH)
+				# Once falling, they stay over the open chasm: never into ground at their
+				# height, and never drifted (by the wind) over a ledge to drop onto it.
+				if next.y >= front_ground - 2.0 or front_ground <= start.y + CHASM_DROP:
+					blocked = true
+			if blocked:
+				var side := signf(vel.x)
+				next.x = pos.x
+				# Ease back out over open air, so the body drops clear of the rock.
+				for back in range(0, 21):
+					var x := pos.x - side * back * 2.0
+					var clear_ahead := TerrainGenerator.surface_y(surface, x + side * BODY_HALF_WIDTH)
+					var clear_below := TerrainGenerator.surface_y(surface, x)
+					if clear_ahead > next.y + 2.0 and clear_below > next.y + 2.0 and (not falls or minf(clear_ahead, clear_below) > start.y + CHASM_DROP):
+						next.x = x
+						break
+				vel.x *= -WALL_BOUNCE
+				ground = TerrainGenerator.surface_y(surface, next.x)
+				over_chasm = ground > start.y + CHASM_DROP
 			if not falls and over_chasm and next.y > start.y + FALL_DROP:
 				falls = true
 				fall_index = path.size()

@@ -493,7 +493,7 @@ func _play_flight(delta: float) -> void:
 	# cliff-top height (and, once they are falling, at the edge) so the camera stays up,
 	# and only the picture drops, fading into the mist.
 	var spot := point
-	if _surface.size() >= 2 and TerrainGenerator.surface_y(_surface, point.x) > _flight_start.y + Knockback.FALL_DROP:
+	if _surface.size() >= 2 and TerrainGenerator.surface_y(_surface, point.x) > _flight_start.y + Knockback.CHASM_DROP:
 		spot.y = minf(point.y, _flight_start.y)
 	if fall_step >= 0 and step >= fall_step:
 		spot = _fall_anchor
