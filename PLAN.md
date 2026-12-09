@@ -763,3 +763,6 @@ The return now ends in a cartoon splat (`Fighter._play_return`, `splat_scale`, `
 - Smooth shapes are batched: between `Smooth.begin(item)` and `Smooth.end(item)`, solid fills, circles and outlines (with their soft rims) collect into one triangle list sent by `RenderingServer.canvas_item_add_triangle_array`. Anything drawn natively in between (photos, transforms, thin lines) flushes first, so the layering stays the same. Fighters, arms, weapons and the scenery layers use it.
 - Result: an arena frame went from about 1,700-2,200 draw calls to about 110-180, with the same picture. Draw calls are the main cost on phone browsers.
 - Web debug: `?fpslog=1` logs the frame rate to the console every 2 s, and `?fpscap=60` / `?fpscap=30` picks the mode.
+
+## A real duck quack
+- The Rubber Duck's quack (Hat Trick and every hit) is now modelled on a mallard: a raspy, slightly uneven buzz around 200-280 Hz shaped by three nasal throat resonances (about 1, 1.6 and 2.8 kHz). The first resonance opens at the start for the "kw", and the end trails off breathily. See `ArenaSfx.quack_samples`.

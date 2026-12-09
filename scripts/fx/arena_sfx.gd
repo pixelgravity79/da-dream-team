@@ -300,6 +300,7 @@ static func synthesize(cue: Cue) -> AudioStreamWAV:
 	var phase := 0.0
 	var phase_2 := 0.0
 	var hold := 0.0
+	var quack := quack_samples(count) if cue == Cue.QUACK else PackedFloat32Array()
 	for i in count:
 		var t := float(i) / float(count - 1)
 		var local := t * duration
@@ -349,12 +350,7 @@ static func synthesize(cue: Cue) -> AudioStreamWAV:
 				var crash := 0.5 * (white - filtered) * exp(-local * 3.5)
 				sample_value = tanh(1.6 * (1.1 * sin(phase) * exp(-local * 3.2) + crash + 0.4 * white * exp(-local * 120.0)))
 			Cue.QUACK:
-				# A nasal "quack": a buzzy tone sliding down, with a quick wobble.
-				var pitch := lerpf(560.0, 320.0, t) * (1.0 + 0.06 * sin(TAU * 30.0 * local))
-				phase += TAU * pitch / RATE
-				var buzz := 2.0 * (phase / TAU - floorf(phase / TAU + 0.5))
-				filtered = lerpf(filtered, buzz, 0.35)
-				sample_value = 0.75 * filtered * minf(1.0, t * 25.0) * pow(1.0 - t, 1.4)
+				sample_value = quack[i]
 			Cue.ICE_CHIME:
 				# Glassy bells: inharmonic partials, each ringing out at its own rate, with
 				# a light frosty sparkle on top.
@@ -460,6 +456,76 @@ static func synthesize(cue: Cue) -> AudioStreamWAV:
 	stream.mix_rate = RATE
 	stream.data = pcm
 	return stream
+
+
+## A mallard's quack, `count` samples long. A duck's voice is a raspy, uneven buzz (each
+## pulse a little early or late, a little louder or softer) shaped by a nasal throat: two
+## strong resonances near 1 and 1.6 kHz and a thinner one higher up. The first resonance
+## opens from low to high at the start (the "kw" of "quack"), the pitch lifts and then
+## sags, and the end trails off into a breathy "ck".
+static func quack_samples(count: int) -> PackedFloat32Array:
+	var out := PackedFloat32Array()
+	out.resize(count)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 1931
+	var duration := float(count) / RATE
+	# Formants: centre start / peak / end (Hz), bandwidth (Hz), loudness.
+	var formants := [
+		[520.0, 1050.0, 880.0, 160.0, 1.0],
+		[1250.0, 1650.0, 1500.0, 220.0, 1.3],
+		[2500.0, 2900.0, 2700.0, 320.0, 0.7],
+	]
+	var state := []
+	for f in formants:
+		state.append([0.0, 0.0, 0.0, 0.0])
+	var phase := 0.0
+	var period_jitter := 1.0
+	var pulse_gain := 1.0
+	var breath := 0.0
+	var peak := 0.0
+	for i in count:
+		var local := float(i) / RATE
+		var t := local / duration
+		# Pitch: lifts quickly, then sags (a little over 200 Hz, like a hen mallard).
+		var f0 := 210.0 + 70.0 * sin(PI * minf(t * 1.6, 1.0)) - 40.0 * t
+		phase += f0 * period_jitter / RATE
+		if phase >= 1.0:
+			# A new pulse: each one a little early or late and a little louder or softer.
+			phase -= 1.0
+			period_jitter = 1.0 + rng.randf_range(-0.07, 0.07)
+			pulse_gain = 1.0 + rng.randf_range(-0.3, 0.3)
+		# A sharp, buzzy glottal pulse (rich in harmonics) plus a breathy hiss.
+		var pulse := pow(maxf(0.0, sin(TAU * phase)), 8.0) * pulse_gain - 0.2
+		breath = lerpf(breath, rng.randf_range(-1.0, 1.0), 0.6)
+		var source := pulse + breath * lerpf(0.12, 0.5, smoothstep(0.7, 1.0, t))
+		# The throat: three resonant band-pass filters, the first opening "kw" -> "a".
+		var opened := smoothstep(0.0, 0.18, t)
+		var value := 0.0
+		for k in formants.size():
+			var f: Array = formants[k]
+			var centre: float = lerpf(f[0], f[1], opened) if t < 0.5 else lerpf(f[1], f[2], (t - 0.5) * 2.0)
+			var w0 := TAU * centre / RATE
+			var alpha := sin(w0) * sinh(log(2.0) / 2.0 * (f[3] / centre) * w0 / sin(w0))
+			var a0 := 1.0 + alpha
+			var b0 := alpha / a0
+			var a1 := -2.0 * cos(w0) / a0
+			var a2 := (1.0 - alpha) / a0
+			var st: Array = state[k]
+			var y: float = b0 * source - b0 * st[1] - a1 * st[2] - a2 * st[3]
+			st[1] = st[0]
+			st[0] = source
+			st[3] = st[2]
+			st[2] = y
+			value += y * f[4]
+		# Loudness: a quick start, a held middle, a clipped "ck" at the end.
+		var env := minf(1.0, local / 0.012) * (1.0 - smoothstep(0.62, 1.0, t))
+		value = tanh(3.0 * value * env)
+		out[i] = value
+		peak = maxf(peak, absf(value))
+	if peak > 0.0:
+		for i in count:
+			out[i] *= 0.85 / peak
+	return out
 
 
 ## The wind: WIND_LOOP seconds of soft rushing noise that loops without a seam (the end is
