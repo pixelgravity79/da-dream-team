@@ -68,6 +68,6 @@ func _process(delta: float) -> void:
 		return
 	_wait = UPDATE_SECONDS
 	var fps := Engine.get_frames_per_second()
-	_label.text = "%d FPS / %d" % [roundi(fps), FrameRate.target()]
+	_label.text = "%d FPS" % roundi(fps)
 	var color := Color(0.45, 0.95, 0.45) if fps >= 55.0 else (Color(1.0, 0.85, 0.3) if fps >= 30.0 else Color(1.0, 0.45, 0.4))
 	_label.add_theme_color_override("font_color", color)
