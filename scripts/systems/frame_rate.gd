@@ -17,11 +17,6 @@ static func apply() -> void:
 	Engine.max_fps = 0 if GameSettings.fps_60() else DEFAULT_FPS
 
 
-## The frame rate the game is aiming for, for the FPS counter.
-static func target() -> int:
-	return HIGH_FPS if GameSettings.fps_60() else DEFAULT_FPS
-
-
 ## Switches between 30 and 60. Returns true if now at 60.
 static func toggle() -> bool:
 	GameSettings.set_fps_60(not GameSettings.fps_60())
