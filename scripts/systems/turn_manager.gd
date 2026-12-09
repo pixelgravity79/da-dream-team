@@ -36,7 +36,12 @@ signal turn_ended(fighter: Fighter)
 ## `winner` is null on a draw (everyone defeated by the same shot).
 signal match_over(winner: Fighter)
 
-enum State { IDLE, TURN_START, AIMING, IN_FLIGHT, RESOLVING, TURN_END, MATCH_OVER }
+## INTERLUDE: something happens between turns (the Tech Visitor's phone throw, see
+## `interlude`); it comes before TURN_END so a turn's results include it.
+enum State { IDLE, TURN_START, AIMING, IN_FLIGHT, RESOLVING, INTERLUDE, TURN_END, MATCH_OVER }
+
+## Longest an interlude may run before the turn moves on anyway.
+const INTERLUDE_TIMEOUT := 8.0
 
 const DEFAULT_PROJECTILE_SCENE := preload("res://scenes/projectiles/projectile.tscn")
 
@@ -82,6 +87,9 @@ var terrain_surface: PackedVector2Array = TerrainGenerator.flat()
 ## Optional: picks who throws next, given the index of who just threw (returns an index
 ## into `fighters`, or -1 for the usual order). Boss mode alternates sides with it.
 var turn_picker: Callable
+## Optional: called with the fighter who just threw once their shot is over and nobody
+## is out. Returning true starts an INTERLUDE, ended by end_interlude().
+var interlude: Callable
 var _current_index: int = -1
 var _state_time: float = 0.0
 var _active_projectiles: Array[Projectile] = []
@@ -347,6 +355,9 @@ func _physics_process(delta: float) -> void:
 			# Knocked-back fighters finish tumbling (or falling and coming back) first.
 			if _state_time >= resolve_delay and fighters_settled():
 				_finish_resolution()
+		State.INTERLUDE:
+			if _state_time >= INTERLUDE_TIMEOUT:
+				end_interlude()
 		State.TURN_END:
 			_advance_turn()
 
@@ -468,8 +479,25 @@ func fighters_settled() -> bool:
 
 
 func _finish_resolution() -> void:
-	# Minions (the boss's mini clones) do not keep a match going.
-	var alive: Array[Fighter] = get_alive_fighters().filter(func(f: Fighter) -> bool: return not f.is_minion)
+	if _alive_duelists().size() > 1 and interlude.is_valid() and interlude.call(current_fighter):
+		_change_state(State.INTERLUDE)
+		return
+	_end_turn_or_match()
+
+
+## Ends the INTERLUDE: the turn ends (or the match, if someone is out).
+func end_interlude() -> void:
+	if state == State.INTERLUDE:
+		_end_turn_or_match()
+
+
+## Minions (the boss's mini clones) do not keep a match going.
+func _alive_duelists() -> Array[Fighter]:
+	return get_alive_fighters().filter(func(f: Fighter) -> bool: return not f.is_minion)
+
+
+func _end_turn_or_match() -> void:
+	var alive: Array[Fighter] = _alive_duelists()
 	if alive.size() <= 1:
 		var winner: Fighter = alive[0] if alive.size() == 1 else null
 		_change_state(State.MATCH_OVER)

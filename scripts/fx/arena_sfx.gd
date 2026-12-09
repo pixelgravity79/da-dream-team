@@ -16,6 +16,7 @@ extends Node
 ##   Hat Expert (duck)        a hen mallard's "quack-quack-quack" for the Hat Trick, a quack on every hit, a rubber squeak
 ##                            off the ground
 ##   Top Dog (bone)           a bark for Bone Rain, a hollow wooden clack on every hit
+##   Tech Visitor             a "ding-ding" phone notification as he winds up (PHONE)
 ## Getting hit sounds like the weapon that hit you (hit_cue_for), over a softer thump.
 ##
 ## Wind: a looping gust that gets louder and higher as the wind gets stronger, silent in
@@ -31,13 +32,13 @@ extends Node
 enum Cue {
 	THROW, SPECIAL, HIT, HEAD, GROUND, WIN, FALL, QUACK,
 	ICE_CHIME, ICE_SHATTER, ZAP, DASH, BOING, DROP, SOFT_THUMP, SQUEAK,
-	TURN, SLOW, SPARKLE, BARK, CLACK, QUACK_CALL,
+	TURN, SLOW, SPARKLE, BARK, CLACK, QUACK_CALL, PHONE,
 }
 const RATE := 22050
 ## Seconds per cue, in Cue order.
-const DURATIONS := [0.2, 0.27, 0.2, 0.24, 0.22, 0.9, 0.8, 0.26, 0.55, 0.5, 0.28, 0.32, 0.36, 0.42, 0.2, 0.16, 0.32, 0.7, 0.6, 0.34, 0.16, 0.68]
+const DURATIONS := [0.2, 0.27, 0.2, 0.24, 0.22, 0.9, 0.8, 0.26, 0.55, 0.5, 0.28, 0.32, 0.36, 0.42, 0.2, 0.16, 0.32, 0.7, 0.6, 0.34, 0.16, 0.68, 0.42]
 ## Loudness per cue (dB), in Cue order.
-const VOLUMES := [-12.0, -10.0, -9.0, -8.0, -10.0, -8.0, -9.0, -6.0, -9.0, -7.0, -10.0, -9.0, -8.0, -11.0, -8.0, -9.0, -12.0, -9.0, -9.0, -6.0, -7.0, -5.0]
+const VOLUMES := [-12.0, -10.0, -9.0, -8.0, -10.0, -8.0, -9.0, -6.0, -9.0, -7.0, -10.0, -9.0, -8.0, -11.0, -8.0, -9.0, -12.0, -9.0, -9.0, -6.0, -7.0, -5.0, -9.0]
 ## The map's ambience loop: its length (s) and loudness (dB).
 const AMBIENCE_LOOP := 4.0
 const AMBIENCE_DB := -21.0
@@ -450,6 +451,13 @@ static func synthesize(cue: Cue) -> AudioStreamWAV:
 				phase_2 += TAU * 1340.0 / RATE
 				var knock := 0.7 * sin(phase) * exp(-local * 38.0) + 0.4 * sin(phase_2) * exp(-local * 55.0)
 				sample_value = knock + 0.5 * noise.randf_range(-1, 1) * exp(-local * 400.0)
+			Cue.PHONE:
+				# The Tech Visitor's phone: a bright two-note notification ("ding-ding").
+				var second := local >= 0.13
+				var since := local - (0.13 if second else 0.0)
+				var note := 1568.0 if second else 1175.0
+				var chime := sin(TAU * note * since) + 0.35 * sin(TAU * note * 2.0 * since) + 0.12 * sin(TAU * note * 3.0 * since)
+				sample_value = 0.5 * chime * minf(1.0, since * 300.0) * exp(-since * 9.0)
 			Cue.SQUEAK:
 				# A rubber squeak: a quick bright tone bending up.
 				phase += TAU * lerpf(900.0, 1500.0, sqrt(t)) / RATE

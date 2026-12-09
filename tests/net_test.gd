@@ -134,6 +134,10 @@ func _start() -> void:
 		turns.fighter_knocked_back.connect(func(target: Fighter, to_x: float, falls: bool) -> void: device["log"].append("knock %s %.3f %s" % [target.name, to_x, falls]))
 		turns.special_activated.connect(func(_f: Fighter, p: Projectile, type: int) -> void: device["log"].append("special %d at %.5f" % [type, p.flight_time]))
 		viewport.add_child(arena)
+		# The Tech Visitor comes often here, so his visits are checked for sync too.
+		var visitor: TechVisitor = arena.get("tech_visitor")
+		visitor.chance = 0.6
+		visitor.phone_hit.connect(func(target: Fighter, damage: float) -> void: device["log"].append("phone %s %.1f" % [target.name, damage]))
 		_devices.append(device)
 
 
@@ -208,6 +212,8 @@ func _report(done: bool) -> void:
 		var b: Fighter = guest["turns"].fighters[i]
 		hp_match = hp_match and is_equal_approx(a.current_hp, b.current_hp)
 	_check(hp_match, "both devices agree on hit points")
+	var phones := host_log.filter(func(e: String) -> bool: return e.begins_with("phone")).size()
+	_check(phones >= 1, "the Tech Visitor visited both devices alike (%d phone hits)" % phones)
 	var knocks := host_log.filter(func(e: String) -> bool: return e.begins_with("knock")).size()
 	var spots_match := true
 	var moved := false

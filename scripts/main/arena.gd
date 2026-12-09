@@ -81,6 +81,9 @@ var net_match: NetMatch
 var first_slot: int = 0
 ## The pause button and menu (PauseMenu).
 var pause_menu: PauseMenu
+## The Tech Visitor (two-player matches only): floats down now and then and throws his
+## phone at whoever has the most health.
+var tech_visitor: TechVisitor
 var _last_winner_slot: int = -1
 
 var _player_one_facing: bool = true
@@ -137,6 +140,11 @@ func _ready() -> void:
 	tracker.online = is_online()
 	tracker.boss_mode = boss_mode
 	add_child(tracker)
+	tech_visitor = TechVisitor.new()
+	tech_visitor.name = "TechVisitor"
+	tech_visitor.turn_manager = turn_manager
+	tech_visitor.allowed = tech_visitor_allowed
+	add_child(tech_visitor)
 	_player_one_facing = player_one.facing_right
 	_player_two_facing = player_two.facing_right
 	_prepare_fighter(player_one, player_one_roster_index, _player_one_facing, player_one_is_ai)
@@ -366,6 +374,12 @@ func _on_match_over(winner: Fighter) -> void:
 		for minion in minions:
 			if minion.visible:
 				create_tween().tween_property(minion, "modulate:a", 0.0, 0.6)
+
+
+## The Tech Visitor comes only when two people play each other (one device or two),
+## never against the CPU or in boss mode.
+func tech_visitor_allowed() -> bool:
+	return not boss_mode and not player_one.is_ai_controlled and not player_two.is_ai_controlled
 
 
 func is_online() -> bool:

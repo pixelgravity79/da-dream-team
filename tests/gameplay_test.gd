@@ -34,6 +34,11 @@ var _kb_peak: float = 0.0
 var _kb_drop: float = 0.0
 var _kb_spot_sank: float = 0.0
 var _kb_touchdowns: int = 0
+var _tv_arena: Node
+var _tv_time: float = 0.0
+var _tv_hp: float = 0.0
+var _tv_turn: int = 0
+var _tv_saw_interlude: bool = false
 
 
 func _initialize() -> void:
@@ -77,6 +82,10 @@ func _process(delta: float) -> bool:
 			_phase = 20
 		20:
 			if _knockback_step():
+				_start_visitor_arena()
+				_phase = 21
+		21:
+			if _visitor_step(delta):
 				_start_phone_layout()
 				_phase = 3
 		3:
@@ -250,7 +259,7 @@ func _test_hit_effects() -> void:
 	for type in WeaponData.SpecialType.values():
 		hit_voices[sfx.hit_cue_for(type)] = true
 	_check(not hit_voices.has(-1) and hit_voices.size() == WeaponData.SpecialType.size(), "every weapon sounds different when it hits someone")
-	_check(sounds_ok and cue_count == 22 and (sfx.VOLUMES as Array).size() == cue_count, "all 22 arena sounds synthesize and are audible (each weapon has its own)")
+	_check(sounds_ok and cue_count == 23 and (sfx.VOLUMES as Array).size() == cue_count, "all 23 arena sounds synthesize and are audible (each weapon has its own)")
 	var wind: AudioStreamWAV = sfx.synthesize_wind()
 	var seam := absi(wind.data.decode_s16(0) - wind.data.decode_s16(wind.data.size() - 2))
 	var ambience_ok := true
@@ -948,6 +957,82 @@ func _check(condition: bool, label: String) -> void:
 
 func _check_near(actual: float, expected: float, label: String, tolerance: float = 0.001) -> void:
 	_check(absf(actual - expected) <= tolerance, "%s (got %.4f, want %.4f)" % [label, actual, expected])
+
+
+## The Tech Visitor: who he aims at, how hard he hits, when he may come, and one visit.
+func _start_visitor_arena() -> void:
+	MatchSetup.apply_on_start = false
+	_tv_arena = (load(MatchSetup.ARENA_SCENE) as PackedScene).instantiate()
+	_tv_arena.set("player_one_roster_index", 3)
+	_tv_arena.set("player_two_roster_index", 0)
+	_tv_arena.set("player_one_is_ai", false)
+	_tv_arena.set("player_two_is_ai", false)
+	_tv_arena.set("terrain_seed", 9)
+	_tv_arena.set("fair_first_turn", false)
+	root.add_child(_tv_arena)
+	_tv_time = 0.0
+	var visitor: TechVisitor = _tv_arena.get("tech_visitor")
+	var turns := _tv_arena.get_node("TurnManager") as TurnManager
+	var one: Fighter = _tv_arena.get("player_one")
+	var two: Fighter = _tv_arena.get("player_two")
+	_check(visitor != null and turns.interlude.is_valid(), "two-player matches have the Tech Visitor waiting between turns")
+	_check(_tv_arena.call("tech_visitor_allowed"), "he may come when two people play each other")
+	two.is_ai_controlled = true
+	_check(not _tv_arena.call("tech_visitor_allowed"), "but never against the CPU")
+	two.is_ai_controlled = false
+	# Who he aims at.
+	one.current_hp = 90.0
+	two.current_hp = 120.0
+	var both: Array[Fighter] = [one, two]
+	_check(TechVisitor.pick_target(both, one) == two, "he throws at whoever has the most health")
+	two.current_hp = 90.0
+	_check(TechVisitor.pick_target(both, one) == one and TechVisitor.pick_target(both, two) == two, "a tie goes to whoever just threw")
+	_check(is_equal_approx(TechVisitor.damage_for(one), 5.0), "his phone deals 5 damage")
+	one.current_hp = 3.0
+	two.current_hp = 1.0
+	_check(is_equal_approx(TechVisitor.damage_for(one), 2.0) and TechVisitor.pick_target(both, two) == one, "it never knocks anyone out (always leaves 1 HP)")
+	one.current_hp = one.max_hp
+	two.current_hp = two.max_hp
+	# How often: CHANCE of the turns, never in the first turns.
+	var dice := RandomNumberGenerator.new()
+	dice.seed = 77
+	var visits := 0
+	for i in 4000:
+		if TechVisitor.rolls_visit(dice):
+			visits += 1
+	_check(absf(visits / 4000.0 - TechVisitor.CHANCE) < 0.03, "he comes on about 1 turn in 5 (%d of 4000)" % visits)
+	turns.turn_number = 1
+	_check(not visitor.maybe_visit(one), "never on the first turns")
+	turns.turn_start_delay = 0.0
+
+
+func _visitor_step(delta: float) -> bool:
+	_tv_time += delta
+	var turns := _tv_arena.get_node("TurnManager") as TurnManager
+	var visitor: TechVisitor = _tv_arena.get("tech_visitor")
+	var two: Fighter = _tv_arena.get("player_two")
+	if _tv_hp == 0.0:
+		if not turns.is_accepting_aim() and _tv_time < 3.0:
+			return false
+		# Force a visit at the end of this turn: the hook always says yes, aimed at P2.
+		_tv_hp = two.current_hp
+		_tv_turn = turns.turn_number
+		var hook := turns.interlude
+		turns.interlude = func(_just_threw: Fighter) -> bool:
+			turns.interlude = hook
+			visitor.visit(two)
+			return true
+		turns._finish_resolution()
+		_tv_saw_interlude = turns.state == TurnManager.State.INTERLUDE and visitor.visible
+		_tv_time = 0.0
+		return false
+	if _tv_time < 3.6:
+		return false
+	_check(_tv_saw_interlude, "he floats down between turns (the turn waits for him)")
+	_check(is_equal_approx(two.current_hp, _tv_hp - 5.0), "his phone hits for 5 (%.0f -> %.0f)" % [_tv_hp, two.current_hp])
+	_check(not visitor.visible and turns.turn_number == _tv_turn + 1, "then he floats away and the next turn starts")
+	_tv_arena.queue_free()
+	return true
 
 
 func _finish() -> void:
