@@ -188,6 +188,13 @@ func _test_hit_effects() -> void:
 	feedback._on_projectile_resolved(shot)
 	var stuck_in_fighter := target.visuals.get_children().filter(func(n: Node) -> bool: return n is StuckWeapon)
 	_check(feedback.stuck_weapon_count() == before + 1 and stuck_in_fighter.size() == 1, "a weapon that hits a fighter stays stuck in them")
+	if true:
+		var stuck := StuckWeapon.new()
+		root.add_child(stuck)
+		stuck._process(4.0)
+		var shown_at_4 := stuck.modulate.a >= 0.99 and not stuck.is_queued_for_deletion()
+		stuck._process(1.01)
+		_check(shown_at_4 and stuck.is_queued_for_deletion(), "stuck weapons disappear 5 seconds after landing")
 	shot.queue_free()
 
 	var ground_shot := scene.instantiate() as Projectile

@@ -1,10 +1,11 @@
 class_name StuckWeapon
 extends Node2D
 ## A thrown weapon left embedded where it came down: in a fighter (it moves with them,
-## knockouts included) or in the ground. It stays LIFETIME seconds, then fades out.
+## knockouts included) or in the ground. It is gone 5 seconds after landing: it stays
+## LIFETIME seconds, then fades out over FADE.
 
 const WeaponArt = preload("res://scripts/fx/weapon_art.gd")
-const LIFETIME := 10.0
+const LIFETIME := 4.2
 const FADE := 0.8
 ## How far past the contact point the weapon sinks in (px).
 const EMBED := 7.0
