@@ -376,10 +376,21 @@ func _on_match_over(winner: Fighter) -> void:
 				create_tween().tween_property(minion, "modulate:a", 0.0, 0.6)
 
 
-## The Tech Visitor comes only when two people play each other (one device or two),
-## never against the CPU or in boss mode.
+## The Tech Visitor comes when two people play each other (one device or two), and
+## against the CPU when the pause menu's "?" switch is on. Never in boss mode or against
+## Expert's mini boss.
 func tech_visitor_allowed() -> bool:
-	return not boss_mode and not player_one.is_ai_controlled and not player_two.is_ai_controlled
+	if boss_mode:
+		return false
+	if not player_one.is_ai_controlled and not player_two.is_ai_controlled:
+		return true
+	return visitor_switch_shown() and GameSettings.visitor_vs_cpu()
+
+
+## The pause menu offers the "?" switch: a match against the CPU (offline), not boss
+## mode, not Expert's mini boss.
+func visitor_switch_shown() -> bool:
+	return not boss_mode and not is_online() and (player_one.is_ai_controlled or player_two.is_ai_controlled) and not _expert_against_human()
 
 
 func is_online() -> bool:
