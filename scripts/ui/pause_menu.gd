@@ -34,6 +34,8 @@ var _card_column: VBoxContainer
 var _title: Label
 var _status: Label
 var _buttons: HBoxContainer
+## The "?" switch for the Tech Visitor against the CPU.
+var visitor_button: Button
 
 
 func _ready() -> void:
@@ -91,6 +93,7 @@ func _turn_manager() -> TurnManager:
 func open() -> void:
 	if is_open():
 		return
+	_refresh_visitor_button()
 	_show_overlay()
 	if is_online():
 		_show_online()
@@ -356,6 +359,26 @@ func _build_overlay() -> void:
 			meter.call("refresh"))
 	_toggle_button(speed_row, "Fps60Toggle", func() -> String: return "60 FPS: %s" % ("ON" if GameSettings.fps_60() else "OFF"), func() -> void:
 		FrameRate.toggle())
+	# "?": lets the Tech Visitor drop in on matches against the CPU (not boss or Expert).
+	visitor_button = Button.new()
+	visitor_button.name = "VisitorToggle"
+	visitor_button.text = "?"
+	visitor_button.tooltip_text = "Surprise visitor"
+	visitor_button.custom_minimum_size = Vector2(52, 44)
+	visitor_button.pressed.connect(func() -> void:
+		GameSettings.set_visitor_vs_cpu(not GameSettings.visitor_vs_cpu())
+		_refresh_visitor_button())
+	speed_row.add_child(visitor_button)
+	_refresh_visitor_button()
+
+
+## The "?" switch: shown only against the CPU (not boss or Expert), lit while it is on.
+func _refresh_visitor_button() -> void:
+	if visitor_button == null:
+		return
+	visitor_button.visible = arena != null and arena.has_method("visitor_switch_shown") and arena.call("visitor_switch_shown")
+	var on := GameSettings.visitor_vs_cpu()
+	CartoonStyle.style_button(visitor_button, GOLD if on else Color(0.18, 0.2, 0.3), Color(0.08, 0.1, 0.16), Color(0.08, 0.1, 0.16) if on else Color(0.85, 0.88, 0.95), 22, 12)
 
 
 ## A small on/off button: `text_for` gives its label, `flip` changes the setting.
