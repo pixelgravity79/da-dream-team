@@ -12,7 +12,7 @@ extends Node2D
 signal visited(target: Fighter)
 signal phone_hit(target: Fighter, damage: float)
 
-const CHANCE := 0.2
+const CHANCE := 1.0 / 3.0
 ## He never comes in the first turns, nor twice in a row.
 const FIRST_TURN := 3
 const PHONE_DAMAGE := 5.0

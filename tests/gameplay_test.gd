@@ -1007,7 +1007,7 @@ func _start_visitor_arena() -> void:
 	for i in 4000:
 		if TechVisitor.rolls_visit(dice):
 			visits += 1
-	_check(absf(visits / 4000.0 - TechVisitor.CHANCE) < 0.03, "he comes on about 1 turn in 5 (%d of 4000)" % visits)
+	_check(absf(visits / 4000.0 - TechVisitor.CHANCE) < 0.03, "he comes on about 1 turn in 3 (%d of 4000)" % visits)
 	turns.turn_number = 1
 	_check(not visitor.maybe_visit(one), "never on the first turns")
 	turns.turn_start_delay = 0.0
