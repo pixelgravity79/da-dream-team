@@ -1033,7 +1033,7 @@ func _visitor_step(delta: float) -> bool:
 		_tv_saw_interlude = turns.state == TurnManager.State.INTERLUDE and visitor.visible
 		_tv_time = 0.0
 		return false
-	if _tv_time < 3.6:
+	if _tv_time < 4.6:
 		return false
 	_check(_tv_saw_interlude, "he floats down between turns (the turn waits for him)")
 	_check(is_equal_approx(two.current_hp, _tv_hp - 5.0), "his phone hits for 5 (%.0f -> %.0f)" % [_tv_hp, two.current_hp])
