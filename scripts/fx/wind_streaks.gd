@@ -36,7 +36,7 @@ func _draw() -> void:
 	if wind_system == null or wind_system.level == 0:
 		return
 	var size := get_viewport_rect().size
-	var count := int(ceil(MAX_STREAKS * absf(float(wind_system.level)) / float(wind_system.levels)))
+	var count := PotatoMode.pieces(int(ceil(MAX_STREAKS * absf(float(wind_system.level)) / float(wind_system.levels))))
 	var direction := signf(wind_system.strength)
 	for i in mini(count, _streaks.size()):
 		var s := _streaks[i]

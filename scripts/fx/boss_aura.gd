@@ -12,6 +12,10 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
+	# Potato Mode: no glow.
+	visible = not PotatoMode.enabled()
+	if not visible:
+		return
 	_time += delta
 	queue_redraw()
 

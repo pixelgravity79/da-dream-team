@@ -42,6 +42,7 @@ func _ready() -> void:
 			GameSettings.set_fps_60(int(cap) >= 60)
 	# The saved frame-rate cap (30, or 60 on higher-end devices) applies from the start.
 	FrameRate.apply()
+	PotatoMode.apply(get_tree())
 	_label = Label.new()
 	_label.add_theme_font_size_override("font_size", 13)
 	_label.add_theme_color_override("font_color", TEXT)

@@ -14,7 +14,8 @@ const HIGH_FPS := 60
 ## screen refresh: a cap that equals the refresh rate makes the web build skip frames
 ## whenever the browser's frame timing jitters by a hair, which held phones near 45.
 static func apply() -> void:
-	Engine.max_fps = 0 if GameSettings.fps_60() else DEFAULT_FPS
+	# Potato Mode holds a steady 30 whatever the 60 FPS switch says.
+	Engine.max_fps = 0 if GameSettings.fps_60() and not GameSettings.potato() else DEFAULT_FPS
 
 
 ## Switches between 30 and 60. Returns true if now at 60.

@@ -53,6 +53,12 @@ func _wants_drawing() -> bool:
 func _process(delta: float) -> void:
 	if not visible:
 		return
+	# Potato Mode: no snow, embers or bird flocks.
+	if PotatoMode.enabled() and (foreground or style == "birds"):
+		if not birds.is_empty() or foreground:
+			birds.clear()
+			queue_redraw()
+		return
 	_time += delta
 	if style == "birds" and not foreground:
 		_update_birds(delta)
@@ -115,6 +121,8 @@ func _draw_bird(bird: Dictionary, view: Vector2) -> void:
 
 
 func _draw() -> void:
+	if PotatoMode.enabled() and foreground:
+		return
 	var view := size
 	match style:
 		"sun":
