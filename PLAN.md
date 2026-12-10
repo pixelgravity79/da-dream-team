@@ -211,7 +211,7 @@ Before this pass, a fighter who went first could knock the other out in two thro
   - The aim panel shows "+N% DMG" while the aim earns a bonus.
   - The Scientist's base damage went from 24 to 26 to keep her even (later 28: see Knockback).
   - Balance report: first thrower 51%, fighters 46–52%, about 10 turns per match, no knockout by turn 3.
-- **Weapons stick in.** `HitFeedback` remembers each projectile's last contact. When the flight ends at that contact, it leaves a `StuckWeapon`: a frozen copy of the art, embedded 7 px along the travel direction. If the contact was a fighter, the copy is parented to that fighter's `Visuals`, so it rides along with knockouts. Bounces, splits and out-of-bounds throws leave nothing. Up to 10 are kept; each fades after 10 s, and all are cleared at the start of each match.
+- **Weapons stick in.** `HitFeedback` remembers each projectile's last contact. When the flight ends at that contact, it leaves a `StuckWeapon`: a frozen copy of the art, embedded 7 px along the travel direction. If the contact was a fighter, the copy is parented to that fighter's `Visuals`, so it rides along with knockouts. Bounces, splits and out-of-bounds throws leave nothing. Up to 10 are kept; each is gone 5 s after landing (it fades over its last 0.8 s), and all are cleared at the start of each match.
 - **Effects and sounds.** `DustPuff` where throws land on the ground. `ArenaSfx` now synthesizes six cues: throw whoosh, special zap, body thump, headshot "bonk", ground thud, and a four-note fanfare at match end.
 - **Blood.** `BloodSplatter` droplets on fighter hits: 10 normally, 18 on headshots, 6 for splash damage.
   - Players can turn it off with the BLOOD: ON/OFF button at the top left of the select screen.
