@@ -774,3 +774,6 @@ The return now ends in a cartoon splat (`Fighter._play_return`, `splat_scale`, `
 - Online: the visit roll uses the shared-seed `TurnManager.rng` (exactly one roll whenever he could come), and the target comes from health alone, so both devices see the same visit (net_test checks it).
 - Art: `resources/faces/tech_guy.png` (the photo, cropped to the oval like the other faces) on a FighterArt in a navy sweatshirt. `TechPhone` is a cartoon deep-red phone with a three-lens camera bump.
 - Against the CPU: the pause menu's "?" switch (`VisitorToggle`, saved as `GameSettings.visitor_vs_cpu`) lets him drop in on CPU matches too, with the same rules. The switch only shows in ordinary offline CPU matches (`Arena.visitor_switch_shown`): never in boss mode or against Expert's mini boss, and he never comes there.
+
+## FPS counter blends in
+- The counter is no longer a dark pill with green/yellow/red numbers: it is small, see-through white text with a faint shadow, readable on sky, ground and menus without standing out. It warms slightly only below 25 FPS.

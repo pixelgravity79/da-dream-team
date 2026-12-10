@@ -1,9 +1,15 @@
 extends CanvasLayer
-## The frames-per-second counter (autoload "FpsMeter"): a small pill in the bottom-left
-## corner, on every screen, while GameSettings.show_fps() is on (the FPS button on the
-## select screen). Updated twice a second; green at 55+, yellow at 30+, red below.
+## The frames-per-second counter (autoload "FpsMeter"): small, see-through text in the
+## bottom-left corner, on every screen, while GameSettings.show_fps() is on (the FPS
+## button on the select screen). It blends in: soft white with a faint shadow so it reads
+## on sky and ground alike, and only warms a little when the game is struggling.
+## Updated twice a second.
 
 const UPDATE_SECONDS := 0.5
+const TEXT := Color(1, 1, 1, 0.55)
+## Below this many frames a second the text warms slightly.
+const SLOW_FPS := 25.0
+const SLOW_TEXT := Color(1.0, 0.78, 0.62, 0.7)
 
 var _label: Label
 var _panel: PanelContainer
@@ -24,13 +30,9 @@ func _ready() -> void:
 	_panel.offset_bottom = -8
 	_panel.offset_top = -38
 	_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	var box := StyleBoxFlat.new()
-	box.bg_color = Color(0.06, 0.07, 0.12, 0.8)
-	box.set_corner_radius_all(10)
-	box.content_margin_left = 10
-	box.content_margin_right = 10
-	box.content_margin_top = 3
-	box.content_margin_bottom = 3
+	var box := StyleBoxEmpty.new()
+	box.content_margin_left = 4
+	box.content_margin_right = 4
 	_panel.add_theme_stylebox_override("panel", box)
 	add_child(_panel)
 	if OS.has_feature("web"):
@@ -41,7 +43,13 @@ func _ready() -> void:
 	# The saved frame-rate cap (30, or 60 on higher-end devices) applies from the start.
 	FrameRate.apply()
 	_label = Label.new()
-	_label.add_theme_font_size_override("font_size", 16)
+	_label.add_theme_font_size_override("font_size", 13)
+	_label.add_theme_color_override("font_color", TEXT)
+	_label.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.28))
+	_label.add_theme_constant_override("shadow_offset_x", 1)
+	_label.add_theme_constant_override("shadow_offset_y", 1)
+	_label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.18))
+	_label.add_theme_constant_override("outline_size", 3)
 	_label.text = "-- FPS"
 	_panel.add_child(_label)
 	refresh()
@@ -69,5 +77,4 @@ func _process(delta: float) -> void:
 	_wait = UPDATE_SECONDS
 	var fps := Engine.get_frames_per_second()
 	_label.text = "%d FPS" % roundi(fps)
-	var color := Color(0.45, 0.95, 0.45) if fps >= 55.0 else (Color(1.0, 0.85, 0.3) if fps >= 30.0 else Color(1.0, 0.45, 0.4))
-	_label.add_theme_color_override("font_color", color)
+	_label.add_theme_color_override("font_color", TEXT if fps >= SLOW_FPS else SLOW_TEXT)
