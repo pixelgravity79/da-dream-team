@@ -18,14 +18,25 @@ const FIRST_TURN := 3
 const PHONE_DAMAGE := 5.0
 ## Where he stops: in the middle of the screen, this far down it (fraction of its height).
 const HOVER_DOWN := 0.46
-const DESCEND_TIME := 0.9
-const WIND_UP_TIME := 0.45
+const DESCEND_TIME := 1.0
+const SETTLE_TIME := 0.25
+const WIND_UP_TIME := 0.5
+const RELEASE_TIME := 0.14
 const PHONE_FLIGHT := 0.55
-const LINGER_TIME := 0.45
-const ASCEND_TIME := 0.7
+const LINGER_TIME := 0.4
+const ASCEND_TIME := 0.85
 const ART_SCALE := 1.0
-const CLOUD_WHITE := Color(0.98, 0.99, 1.0)
-const CLOUD_SHADE := Color(0.8, 0.86, 0.94)
+const CLOUD_WHITE := Color(0.99, 0.995, 1.0)
+const CLOUD_SHADE := Color(0.78, 0.85, 0.94)
+const CLOUD_INK := Color(0.1, 0.12, 0.2)
+## The cloud's lobes: centre, radius. Merged into one silhouette (see cloud_shape).
+const CLOUD_PUFFS := [
+	[Vector2(-38, 5), 14.0], [Vector2(-22, -5), 18.0], [Vector2(0, -11), 21.0],
+	[Vector2(22, -5), 18.0], [Vector2(39, 5), 13.0], [Vector2(-12, 8), 17.0], [Vector2(14, 8), 17.0],
+]
+## Little puffs the cloud leaves behind as it moves.
+const WISP_GAP := 0.06
+const WISP_LIFE := 0.6
 ## The arm (FighterArt art space): shoulder pivot and where the hand is along the arm.
 const SHOULDER := Vector2(6, -78)
 const HAND := Vector2(26, 2)
@@ -44,6 +55,15 @@ var target: Fighter
 var _last_visit_turn := -100
 var _tween: Tween
 var _bob := 0.0
+## Fades in on the way down and out on the way up.
+var fade := 0.0
+## The cloud's squash when he settles (stretches wide, then springs back).
+var squash := 0.0
+var _last_drop := 0.0
+var _wisp_wait := 0.0
+## [global position, age, radius] for each trailing puff.
+var _wisps: Array[Array] = []
+static var _cloud_shape := PackedVector2Array()
 ## 0 = above the top of the screen, 1 = hovering in place. He stays pinned to the
 ## screen while the camera settles.
 var drop := 0.0
@@ -84,15 +104,39 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
-	if visible:
-		var view := _view_rect()
-		var above := view.position.y - 170.0
-		global_position = Vector2(view.position.x + view.size.x * 0.5, lerpf(above, view.position.y + view.size.y * HOVER_DOWN, drop))
-		_bob += delta
-		art.position.y = -6.0 + sin(_bob * 3.2) * 2.0
-		if not _phone_flying:
-			phone.position = _hand()
-			phone.rotation = art.arm_angle * signf(art.scale.x)
+	if not visible:
+		return
+	var view := _view_rect()
+	var above := view.position.y - 190.0
+	# A gentle float while he hovers: he and the cloud bob and sway together.
+	_bob += delta
+	var hover := smoothstep(0.6, 1.0, drop)
+	var float_y := sin(_bob * 2.4) * 3.0 * hover
+	global_position = Vector2(view.position.x + view.size.x * 0.5, lerpf(above, view.position.y + view.size.y * HOVER_DOWN, drop) + float_y)
+	rotation = sin(_bob * 1.6) * 0.025 * hover
+	modulate.a = fade
+	cloud.scale = Vector2(1.0 + squash, 1.0 - squash * 0.7)
+	art.position.y = -6.0 + squash * 10.0
+	if not _phone_flying:
+		phone.position = _hand()
+		phone.rotation = art.arm_angle * signf(art.scale.x)
+	_update_wisps(delta)
+
+
+## Puffs trail behind the cloud while it moves, drifting apart and fading.
+func _update_wisps(delta: float) -> void:
+	var moving := absf(drop - _last_drop) > 0.0005
+	var going_down := drop > _last_drop
+	_last_drop = drop
+	_wisp_wait -= delta
+	if moving and _wisp_wait <= 0.0:
+		_wisp_wait = WISP_GAP
+		var side := randf_range(-30.0, 30.0)
+		_wisps.append([cloud.global_position + Vector2(side, -14.0 if going_down else 18.0), 0.0, randf_range(5.0, 9.0)])
+	for wisp in _wisps:
+		wisp[1] = float(wisp[1]) + delta
+	_wisps = _wisps.filter(func(w: Array) -> bool: return float(w[1]) < WISP_LIFE)
+	cloud.queue_redraw()
 
 
 ## TurnManager.interlude: returns true (and starts the visit) when he comes this turn.
@@ -141,7 +185,11 @@ func visit(aim: Fighter) -> void:
 	var view := _view_rect()
 	var on_right := aim.global_position.x > view.get_center().x
 	drop = 0.0
-	modulate.a = 1.0
+	_last_drop = 0.0
+	fade = 0.0
+	squash = 0.0
+	_wisps.clear()
+	modulate.a = 0.0
 	visible = true
 	_process(0.0)
 	# Face the target.
@@ -153,16 +201,25 @@ func visit(aim: Fighter) -> void:
 	_sound("FALL", -4.0)
 	visited.emit(aim)
 	_tween = create_tween()
-	_tween.tween_property(self, "drop", 1.0, DESCEND_TIME).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	# Wind up: the arm swings back, then the phone goes.
-	_tween.tween_callback(func() -> void: _sound("PHONE"))
-	_tween.tween_property(art, "arm_angle", -2.3, WIND_UP_TIME).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	# Drifts down, fading in, and eases to a stop; the cloud gives a little as he settles.
+	_tween.tween_property(self, "drop", 1.0, DESCEND_TIME).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	_tween.parallel().tween_property(self, "fade", 1.0, 0.35)
+	_tween.parallel().tween_property(self, "squash", 0.14, 0.18).set_delay(DESCEND_TIME - 0.22).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	_tween.tween_property(self, "squash", 0.0, SETTLE_TIME).set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
+	# Wind up: an underarm swing (back and low, clear of his face), then the arm whips
+	# forward and up and the phone goes.
+	_tween.parallel().tween_callback(func() -> void: _sound("PHONE"))
+	_tween.tween_property(art, "arm_angle", 2.5, WIND_UP_TIME).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	_tween.tween_property(art, "arm_angle", -0.5, RELEASE_TIME).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
 	_tween.tween_callback(_throw)
-	_tween.tween_property(art, "arm_angle", 0.4, 0.18).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	_tween.tween_interval(PHONE_FLIGHT - 0.18)
+	# Follow through, then the arm eases back to rest while the phone flies.
+	_tween.tween_property(art, "arm_angle", 0.4, PHONE_FLIGHT).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
 	_tween.tween_callback(_hit)
 	_tween.tween_interval(LINGER_TIME)
-	_tween.tween_property(self, "drop", 0.0, ASCEND_TIME).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
+	# A small dip before he rises away, fading out near the top.
+	_tween.tween_property(self, "drop", 1.04, 0.15).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	_tween.tween_property(self, "drop", 0.0, ASCEND_TIME).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
+	_tween.parallel().tween_property(self, "fade", 0.0, 0.3).set_delay(ASCEND_TIME - 0.3)
 	_tween.tween_callback(_finish)
 
 
@@ -174,6 +231,9 @@ func cancel() -> void:
 	visible = false
 	phone.visible = false
 	_phone_flying = false
+	phone.modulate.a = 1.0
+	phone.scale = Vector2.ONE
+	_wisps.clear()
 	target = null
 
 
@@ -185,14 +245,27 @@ func _throw() -> void:
 	var from := phone.global_position
 	var to := target.global_position + Vector2(0, -70)
 	var peak := Vector2((from.x + to.x) * 0.5, minf(from.y, to.y) - 90.0)
+	var spin := signf(to.x - from.x)
+	var start_angle := phone.rotation
 	var flight := create_tween()
 	flight.tween_method(func(t: float) -> void:
 		phone.global_position = from.lerp(peak, t).lerp(peak.lerp(to, t), t)
-		phone.rotation = t * TAU * 2.0 * signf(to.x - from.x), 0.0, 1.0, PHONE_FLIGHT)
+		phone.rotation = start_angle + t * TAU * 2.0 * spin, 0.0, 1.0, PHONE_FLIGHT)
 
 
 func _hit() -> void:
-	phone.visible = false
+	# The phone bounces off and fades rather than vanishing.
+	var bounce := create_tween()
+	var back := -signf(phone.global_position.x - global_position.x)
+	var from := phone.global_position
+	var angle := phone.rotation
+	bounce.tween_method(func(t: float) -> void:
+		phone.global_position = from + Vector2(back * 50.0 * t, -60.0 * t + 90.0 * t * t)
+		phone.rotation = angle + back * 5.0 * t
+		phone.modulate.a = 1.0 - t * t, 0.0, 1.0, 0.4)
+	bounce.tween_callback(func() -> void:
+		phone.visible = false
+		phone.modulate.a = 1.0)
 	if turn_manager == null or turn_manager.state != TurnManager.State.INTERLUDE or not is_instance_valid(target):
 		return
 	var damage := damage_for(target)
@@ -229,15 +302,51 @@ func _sound(cue_name: String, volume: float = 0.0) -> void:
 		sfx.call("_play", ArenaSfxScript.Cue[cue_name], volume)
 
 
-## His little cloud, under his feet.
+## The cloud's outline: its lobes merged into one rounded silhouette (built once).
+static func cloud_shape() -> PackedVector2Array:
+	if not _cloud_shape.is_empty():
+		return _cloud_shape
+	var shape := PackedVector2Array()
+	for puff: Array in CLOUD_PUFFS:
+		var lobe := PackedVector2Array()
+		for i in 36:
+			var t := TAU * i / 36.0
+			lobe.append(puff[0] + Vector2(cos(t), sin(t)) * float(puff[1]))
+		if shape.is_empty():
+			shape = lobe
+			continue
+		for piece in Geometry2D.merge_polygons(shape, lobe):
+			if not Geometry2D.is_polygon_clockwise(piece):
+				shape = piece
+				break
+	_cloud_shape = shape
+	return shape
+
+
+## His cloud: an ink outline, a shaded underside, a bright top with highlights, a few
+## lobe creases underneath, and the puffs it leaves behind.
 func _draw_cloud() -> void:
 	var item := cloud
 	Smooth.begin(item)
-	var puffs := [[Vector2(-34, 2), 16.0], [Vector2(-14, -6), 20.0], [Vector2(10, -4), 21.0], [Vector2(32, 3), 15.0], [Vector2(0, 8), 22.0]]
-	for puff: Array in puffs:
-		Smooth.circle(item, puff[0] + Vector2(0, 4), puff[1] + 2.5, Color(0.08, 0.1, 0.16, 0.85))
-	for puff: Array in puffs:
-		Smooth.circle(item, puff[0] + Vector2(0, 3), puff[1], CLOUD_SHADE)
-	for puff: Array in puffs:
-		Smooth.circle(item, puff[0] + Vector2(-2, -1), puff[1] - 3.0, CLOUD_WHITE)
+	for wisp in _wisps:
+		var life := float(wisp[1]) / WISP_LIFE
+		var at := item.to_local(wisp[0])
+		Smooth.circle(item, at, float(wisp[2]) * (1.0 + life * 0.6), Color(CLOUD_WHITE, 0.55 * (1.0 - life)))
+	var shape := cloud_shape()
+	for ring in Geometry2D.offset_polygon(shape, 2.6, Geometry2D.JOIN_ROUND):
+		if not Geometry2D.is_polygon_clockwise(ring):
+			Smooth.fill(item, ring, CLOUD_INK)
+	Smooth.fill(item, shape, CLOUD_SHADE)
+	# The lit top: the silhouette nudged up and in, kept inside the cloud.
+	var lifted := PackedVector2Array()
+	for point in shape:
+		lifted.append(point * Vector2(0.94, 0.86) + Vector2(-1.5, -4.5))
+	for piece in Geometry2D.intersect_polygons(lifted, shape):
+		Smooth.fill(item, piece, CLOUD_WHITE)
+	# Creases where the lower lobes meet.
+	for crease: Vector2 in [Vector2(-25, 10), Vector2(1, 13), Vector2(26, 10)]:
+		Smooth.arc(item, crease + Vector2(0, -8), 8.0, PI * 0.25, PI * 0.75, Color(CLOUD_SHADE.darkened(0.12), 0.9), 1.6)
+	# Highlights on the top lobes.
+	for spark: Array in [[Vector2(-6, -21), 5.5], [Vector2(-27, -13), 3.8], [Vector2(17, -14), 3.2]]:
+		Smooth.circle(item, spark[0], spark[1], Color(1, 1, 1, 0.95))
 	Smooth.end(item)
