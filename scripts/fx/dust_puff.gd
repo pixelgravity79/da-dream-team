@@ -16,7 +16,7 @@ func launch(normal: Vector2, intensity: float = 1.0) -> void:
 	if normal.is_zero_approx():
 		normal = Vector2.UP
 	var along := normal.orthogonal()
-	for i in 7:
+	for i in PotatoMode.pieces(7, 3):
 		var side := _rng.randf_range(-1.0, 1.0)
 		_puffs.append({
 			"offset": along * side * 10.0,

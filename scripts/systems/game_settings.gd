@@ -19,6 +19,8 @@ static var _show_fps := false
 static var _fps_60 := false
 ## The Tech Visitor in matches against the CPU (the pause menu's "?" switch).
 static var _visitor_vs_cpu := false
+## Potato Mode: lighter graphics for lower-powered devices (see PotatoMode).
+static var _potato := false
 static var _loaded := false
 
 
@@ -110,6 +112,17 @@ static func set_visitor_vs_cpu(on: bool) -> void:
 	save()
 
 
+static func potato() -> bool:
+	_ensure_loaded()
+	return _potato
+
+
+static func set_potato(on: bool) -> void:
+	_ensure_loaded()
+	_potato = on
+	save()
+
+
 ## Re-reads the file (tests use this to check what was saved).
 static func reread() -> void:
 	_loaded = false
@@ -126,6 +139,7 @@ static func save() -> void:
 	config.set_value("ui", "fps", _show_fps)
 	config.set_value("ui", "fps_60", _fps_60)
 	config.set_value("match", "visitor_vs_cpu", _visitor_vs_cpu)
+	config.set_value("ui", "potato", _potato)
 	WebStorage.save_config(config, PATH)
 
 
@@ -143,3 +157,4 @@ static func _ensure_loaded() -> void:
 		_show_fps = bool(config.get_value("ui", "fps", false))
 		_fps_60 = bool(config.get_value("ui", "fps_60", false))
 		_visitor_vs_cpu = bool(config.get_value("match", "visitor_vs_cpu", false))
+		_potato = bool(config.get_value("ui", "potato", false))

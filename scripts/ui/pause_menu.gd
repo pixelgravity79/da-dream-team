@@ -36,6 +36,8 @@ var _status: Label
 var _buttons: HBoxContainer
 ## The "?" switch for the Tech Visitor against the CPU.
 var visitor_button: Button
+## Potato Mode's switch.
+var potato_button: Button
 
 
 func _ready() -> void:
@@ -370,6 +372,26 @@ func _build_overlay() -> void:
 		_refresh_visitor_button())
 	speed_row.add_child(visitor_button)
 	_refresh_visitor_button()
+	# Potato Mode: lighter graphics for lower-powered devices.
+	potato_button = Button.new()
+	potato_button.name = "PotatoToggle"
+	potato_button.tooltip_text = "Potato Mode: lighter graphics for lower-powered devices"
+	potato_button.custom_minimum_size = Vector2(60, 44)
+	potato_button.draw.connect(func() -> void:
+		Smooth.begin(potato_button)
+		PotatoMode.draw_icon(potato_button, potato_button.size * 0.5, 0.95, GameSettings.potato())
+		Smooth.end(potato_button))
+	potato_button.pressed.connect(func() -> void:
+		PotatoMode.toggle(get_tree())
+		_refresh_potato_button())
+	speed_row.add_child(potato_button)
+	_refresh_potato_button()
+
+
+func _refresh_potato_button() -> void:
+	var on := GameSettings.potato()
+	CartoonStyle.style_button(potato_button, Color(0.45, 0.95, 0.45) if on else Color(0.18, 0.2, 0.3), Color(0.08, 0.1, 0.16), Color(0.08, 0.1, 0.16), 15, 12)
+	potato_button.queue_redraw()
 
 
 ## The "?" switch: shown only against the CPU (not boss or Expert), lit while it is on.

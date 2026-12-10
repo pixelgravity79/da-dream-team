@@ -22,7 +22,7 @@ func launch(burst_color: Color, normal: Vector2, intensity: float) -> void:
 	if normal.is_zero_approx():
 		normal = Vector2.UP
 	var base := normal.angle()
-	var count := clampi(int(round(11.0 * _intensity)), 8, 22)
+	var count := PotatoMode.pieces(clampi(int(round(11.0 * _intensity)), 8, 22), 3)
 	for i in count:
 		var angle := base + randf_range(-2.4, 2.4)
 		var speed := randf_range(80.0, 280.0) * _intensity

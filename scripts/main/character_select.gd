@@ -65,6 +65,7 @@ var _rows_button: Button
 var _fps_button: Button
 ## 60 FPS for higher-end devices (the default is 30, see FrameRate).
 var _lite_button: Button
+var _potato_button: Button
 
 
 func _ready() -> void:
@@ -569,6 +570,20 @@ func _build_settings_corner() -> void:
 	_lite_button.pressed.connect(toggle_lite)
 	add_child(_lite_button)
 	_refresh_lite_button()
+	# Potato Mode (lighter graphics for lower-powered devices), left of the 30/60 switch.
+	_potato_button = Button.new()
+	_potato_button.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	_potato_button.offset_top = 6.0
+	_potato_button.offset_bottom = 46.0
+	_potato_button.name = "PotatoButton"
+	_potato_button.tooltip_text = "Potato Mode: lighter graphics for lower-powered devices"
+	_potato_button.pressed.connect(toggle_potato)
+	_potato_button.draw.connect(func() -> void:
+		Smooth.begin(_potato_button)
+		PotatoMode.draw_icon(_potato_button, _potato_button.size * 0.5, 0.95, GameSettings.potato())
+		Smooth.end(_potato_button))
+	add_child(_potato_button)
+	_refresh_potato_button()
 	_place_sound_button()
 
 
@@ -633,6 +648,19 @@ func toggle_fps() -> void:
 func _refresh_fps_button() -> void:
 	var on := GameSettings.show_fps()
 	CartoonStyle.style_button(_fps_button, Color(0.45, 0.95, 0.45) if on else Color(0.13, 0.15, 0.24), INK, INK if on else Color(0.8, 0.84, 0.92), 15, 12)
+
+
+## Potato Mode on or off (saved on this device; applies at once).
+func toggle_potato() -> void:
+	PotatoMode.toggle(get_tree())
+	_refresh_potato_button()
+	_refresh_lite_button()
+
+
+func _refresh_potato_button() -> void:
+	var on := GameSettings.potato()
+	CartoonStyle.style_button(_potato_button, Color(0.45, 0.95, 0.45) if on else Color(0.13, 0.15, 0.24), INK, INK, 15, 12)
+	_potato_button.queue_redraw()
 
 
 ## 60 FPS on or off (saved on this device; applies at once).
@@ -883,6 +911,9 @@ func _place_sound_button() -> void:
 	if _lite_button != null:
 		_lite_button.offset_right = right - 124.0
 		_lite_button.offset_left = right - 124.0 - 52.0
+	if _potato_button != null:
+		_potato_button.offset_right = right - 182.0
+		_potato_button.offset_left = right - 182.0 - 56.0
 
 
 func _build_device_corner() -> void:

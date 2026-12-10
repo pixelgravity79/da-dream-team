@@ -777,3 +777,8 @@ The return now ends in a cartoon splat (`Fighter._play_return`, `splat_scale`, `
 
 ## FPS counter blends in
 - The counter is no longer a dark pill with green/yellow/red numbers: it is small, see-through white text with a faint shadow, readable on sky, ground and menus without standing out. It warms slightly only below 25 FPS.
+
+## Potato Mode
+- A potato button on the select screen (top right, `PotatoButton`) and in the pause menu (`PotatoToggle`), saved as `GameSettings.potato`. For lower-powered devices; see `PotatoMode`.
+- On: the game draws at its base size (`content_scale_mode` VIEWPORT, scaled up to the screen) instead of every pixel of a sharp screen, and holds a steady 30 FPS (it overrides the 60 FPS switch). No snow, embers or bird flocks, no boss glow, and fewer wind streaks, blood drops, impact pieces and dust puffs (`PotatoMode.pieces`).
+- Gameplay is unchanged, so online matches stay in sync with any mix of settings. The effects it trims only use cosmetic randomness.

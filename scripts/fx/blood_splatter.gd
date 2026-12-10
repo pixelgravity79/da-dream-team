@@ -28,6 +28,7 @@ func launch(direction: Vector2, amount: int) -> void:
 	_rng.randomize()
 	var base := direction.angle() if direction.length() > 0.01 else -PI * 0.5
 	_puff = 1.0 if amount > 0 else 0.0
+	amount = PotatoMode.pieces(amount, 0) if amount > 0 else 0
 	for i in amount:
 		var angle := base + _rng.randf_range(-0.9, 0.9)
 		_drops.append({
