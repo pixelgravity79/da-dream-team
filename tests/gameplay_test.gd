@@ -76,6 +76,7 @@ func _process(delta: float) -> bool:
 			_test_planted_feet()
 			_test_clone_throw()
 			_test_hit_effects()
+			_test_smooth_projectile()
 			_check_select_screen()
 			_check_setup_reaches_arena()
 			_start_knockback_arena()
@@ -278,6 +279,25 @@ func _test_hit_effects() -> void:
 		ambience_ok = ambience_ok and bed.loop_mode == AudioStreamWAV.LOOP_FORWARD and loudest > 1500
 	_check(ambience_ok, "every map has its own looping ambience")
 	_check(wind.loop_mode == AudioStreamWAV.LOOP_FORWARD and wind.loop_end * 2 == wind.data.size() and seam < 4000, "the wind loops without a click at the seam")
+
+
+## At high frame rates thrown weapons are drawn between physics ticks (the flight itself
+## stays on its fixed 60 ticks a second).
+func _test_smooth_projectile() -> void:
+	var shot := (load("res://scenes/projectiles/projectile.tscn") as PackedScene).instantiate() as Projectile
+	root.add_child(shot)
+	var weapon := (load("res://resources/roster/captain_barnaby.tres") as CharacterData).weapon
+	shot.launch(weapon, null, Vector2(100, -2000), Vector2(600, 0), 0.0)
+	_check(shot.render_position() == shot.global_position, "a new throw is drawn where it is")
+	shot._physics_process(1.0 / 60.0)
+	var from: Vector2 = shot.get("_tick_from")
+	var to := shot.global_position
+	var drawn := shot.render_position()
+	var on_path := from.distance_to(to) > 1.0 and absf(from.distance_to(drawn) + drawn.distance_to(to) - from.distance_to(to)) < 0.01
+	shot._process(1.0 / 120.0)
+	var visual := shot.get_node("Visual") as Node2D
+	_check(on_path and visual.global_position.distance_to(drawn) < 0.01, "in flight it is drawn between its last two physics ticks, so it glides at 120 FPS")
+	shot.queue_free()
 
 
 func _test_device_profiles() -> void:
@@ -1317,7 +1337,16 @@ func _check_brain_freeze() -> void:
 	_check(GameSettings.show_fps() and select.find_child("FpsButton", true, false) != null, "the FPS button turns the counter on, and it is saved")
 	select.toggle_fps()
 	_check(not GameSettings.show_fps(), "and off again")
-	_check(select.find_child("Fps60Button", true, false) != null, "the select screen has the 30 / 60 FPS switch")
+	var rate_button := select.find_child("Fps60Button", true, false) as Button
+	var rate_was := GameSettings.fps_target()
+	GameSettings.set_fps_target(30)
+	var rate_texts: Array[String] = []
+	for i in 3:
+		select.toggle_lite()
+		rate_texts.append(rate_button.text)
+	_check(rate_texts == ["60", "120", "30"], "the select screen's frame-rate button steps 30 -> 60 -> 120 -> 30 (%s)" % [rate_texts])
+	GameSettings.set_fps_target(rate_was)
+	FrameRate.apply()
 	_check(select.find_child("PotatoButton", true, false) != null, "the select screen has the potato button (Potato Mode)")
 	GameSettings.set_show_fps(fps_was)
 	if meter != null:
@@ -1444,18 +1473,23 @@ func _check_pause_menu() -> void:
 	menu.open()
 	_check(paused and menu.is_open(), "against the CPU, pausing freezes the game")
 	var fps_toggle := menu.find_child("FpsToggle", true, false) as Button
-	var fps60_toggle := menu.find_child("Fps60Toggle", true, false) as Button
-	_check(fps_toggle != null and fps60_toggle != null and fps_toggle.text.begins_with("FPS COUNTER") and fps60_toggle.text.begins_with("60 FPS"), "the pause menu has FPS COUNTER and 60 FPS switches")
-	var fps60_was := GameSettings.fps_60()
-	GameSettings.set_fps_60(false)
+	var fps_mode := menu.find_child("FpsModeToggle", true, false) as Button
+	_check(fps_toggle != null and fps_mode != null and fps_toggle.text.begins_with("FPS COUNTER") and fps_mode.text.ends_with("FPS"), "the pause menu has the FPS COUNTER and frame-rate switches")
+	var fps_was := GameSettings.fps_target()
+	GameSettings.set_fps_target(30)
 	FrameRate.apply()
-	_check(Engine.max_fps == 30, "by default the game runs at a steady 30 FPS (easy on slower devices)")
-	fps60_toggle.pressed.emit()
+	menu._refresh_fps_mode_button()
+	_check(Engine.max_fps == 30 and fps_mode.text == "30 FPS", "by default the game runs at a steady 30 FPS (easy on slower devices)")
+	fps_mode.pressed.emit()
 	GameSettings.reread()
-	_check(GameSettings.fps_60() and Engine.max_fps == 0 and fps60_toggle.text.ends_with("ON"), "60 FPS on: uncapped (one frame per screen refresh) for higher-end devices, saved, at once mid-match")
-	fps60_toggle.pressed.emit()
-	_check(not GameSettings.fps_60() and Engine.max_fps == 30, "and off again: back to 30")
-	GameSettings.set_fps_60(fps60_was)
+	_check(GameSettings.fps_target() == 60 and Engine.max_fps == FrameRate.CAP_60 and fps_mode.text == "60 FPS", "60 FPS: a steady 60 (on 120 Hz screens too), saved, at once mid-match")
+	fps_mode.pressed.emit()
+	GameSettings.reread()
+	_check(GameSettings.fps_target() == 120 and Engine.max_fps == 0 and fps_mode.text == "120 FPS", "120 FPS: no cap, one frame per screen refresh (120 on a 120 Hz screen)")
+	fps_mode.pressed.emit()
+	_check(GameSettings.fps_target() == 30 and Engine.max_fps == 30, "and round again to 30")
+	_check(FrameRate.closest_mode(144) == 120 and FrameRate.closest_mode(59) == 60 and FrameRate.closest_mode(0) == 30, "odd values snap to 30 / 60 / 120")
+	GameSettings.set_fps_target(fps_was)
 	FrameRate.apply()
 	# The "?" switch: the Tech Visitor against the CPU (not boss or Expert).
 	var visitor_toggle := menu.find_child("VisitorToggle", true, false) as Button
@@ -1481,16 +1515,16 @@ func _check_pause_menu() -> void:
 	# Potato Mode: lighter graphics for lower-powered devices.
 	var potato_toggle := menu.find_child("PotatoToggle", true, false) as Button
 	var potato_was := GameSettings.potato()
-	var fps60_before := GameSettings.fps_60()
+	var fps_before := GameSettings.fps_target()
 	GameSettings.set_potato(false)
-	GameSettings.set_fps_60(true)
+	GameSettings.set_fps_target(120)
 	PotatoMode.apply(self)
 	var full := PotatoMode.pieces(20)
 	_check(potato_toggle != null and potato_toggle.visible, "the pause menu has the potato button")
 	potato_toggle.pressed.emit()
 	GameSettings.reread()
 	_check(GameSettings.potato() and root.content_scale_mode == Window.CONTENT_SCALE_MODE_VIEWPORT, "Potato Mode on: saved, and the game draws at its base size (scaled up to the screen)")
-	_check(Engine.max_fps == 30, "Potato Mode holds a steady 30 FPS, even with 60 FPS on")
+	_check(Engine.max_fps == 30, "Potato Mode holds a steady 30 FPS, even with 120 FPS picked")
 	_check(full == 20 and PotatoMode.pieces(20) < 10 and PotatoMode.pieces(7, 3) == 3, "and spawns fewer effect pieces (blood, bursts, dust, wind streaks)")
 	var snow := SkyDecor.new()
 	root.add_child(snow)
@@ -1505,8 +1539,8 @@ func _check_pause_menu() -> void:
 	snow.queue_free()
 	birds.queue_free()
 	potato_toggle.pressed.emit()
-	_check(not GameSettings.potato() and root.content_scale_mode == Window.CONTENT_SCALE_MODE_CANVAS_ITEMS and Engine.max_fps == 0, "off again: full detail and the 60 FPS choice come back")
-	GameSettings.set_fps_60(fps60_before)
+	_check(not GameSettings.potato() and root.content_scale_mode == Window.CONTENT_SCALE_MODE_CANVAS_ITEMS and Engine.max_fps == 0, "off again: full detail and the 120 FPS choice come back")
+	GameSettings.set_fps_target(fps_before)
 	GameSettings.set_potato(potato_was)
 	PotatoMode.apply(self)
 	menu.close()

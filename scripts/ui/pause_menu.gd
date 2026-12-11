@@ -38,6 +38,8 @@ var _buttons: HBoxContainer
 var visitor_button: Button
 ## Potato Mode's switch.
 var potato_button: Button
+## The frame-rate switch (30 / 60 / 120).
+var fps_mode_button: Button
 
 
 func _ready() -> void:
@@ -359,8 +361,15 @@ func _build_overlay() -> void:
 		var meter := get_node_or_null("/root/FpsMeter")
 		if meter != null:
 			meter.call("refresh"))
-	_toggle_button(speed_row, "Fps60Toggle", func() -> String: return "60 FPS: %s" % ("ON" if GameSettings.fps_60() else "OFF"), func() -> void:
-		FrameRate.toggle())
+	# The frame rate: 30 -> 60 -> 120 (120 for fast devices and 120 Hz screens).
+	fps_mode_button = Button.new()
+	fps_mode_button.name = "FpsModeToggle"
+	fps_mode_button.custom_minimum_size = Vector2(150, 44)
+	fps_mode_button.pressed.connect(func() -> void:
+		FrameRate.cycle()
+		_refresh_fps_mode_button())
+	speed_row.add_child(fps_mode_button)
+	_refresh_fps_mode_button()
 	# "?": lets the Tech Visitor drop in on matches against the CPU (not boss or Expert).
 	visitor_button = Button.new()
 	visitor_button.name = "VisitorToggle"
@@ -386,6 +395,13 @@ func _build_overlay() -> void:
 		_refresh_potato_button())
 	speed_row.add_child(potato_button)
 	_refresh_potato_button()
+
+
+func _refresh_fps_mode_button() -> void:
+	var target := GameSettings.fps_target()
+	fps_mode_button.text = "%d FPS" % target
+	var lit := target > 30
+	CartoonStyle.style_button(fps_mode_button, CharacterSelect.frame_rate_color(target) if lit else Color(0.18, 0.2, 0.3), Color(0.08, 0.1, 0.16), Color(0.08, 0.1, 0.16) if lit else Color(0.85, 0.88, 0.95), 15, 12)
 
 
 func _refresh_potato_button() -> void:
