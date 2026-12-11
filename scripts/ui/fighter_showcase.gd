@@ -347,6 +347,15 @@ func _panel_points(grow: float) -> PackedVector2Array:
 func _draw() -> void:
 	if size.x < 10.0:
 		return
+	Smooth.begin(self)
+	_draw_panel()
+	Smooth.end(self)
+
+
+## The panel: shadow, outline, gradient, speed stripes, and the glow while it is picking.
+## Redrawn every frame while active, so it is one batched draw and the stripes are cut
+## out once per size (see _stripe_pieces).
+func _draw_panel() -> void:
 	var base := accent()
 	# Shadow, ink outline, then the colour with a lighter top.
 	var shadow := _panel_points(0.0)
@@ -357,29 +366,46 @@ func _draw() -> void:
 	var points := _panel_points(0.0)
 	var top := base.lightened(0.12)
 	var bottom := base.darkened(0.3)
-	draw_polygon(points, PackedColorArray([top, top, bottom, bottom]))
+	Smooth.fill_colors(self, points, PackedColorArray([top, top, bottom, bottom]))
 	# Speed stripes across the panel.
 	var stripe := Color(1, 1, 1, 0.07)
+	for piece in _stripe_pieces(points):
+		Smooth.fill(self, piece, stripe)
+	if _active:
+		var glow := 0.5 + 0.5 * sin(_time * 4.0)
+		Smooth.ring(self, _panel_points(9.0), Color(1, 0.95, 0.6, 0.25 + 0.35 * glow), 4.0)
+
+
+var _stripes_for := Vector2.ZERO
+var _stripes: Array[PackedVector2Array] = []
+
+
+## The speed stripes clipped to the panel, worked out again only when its size changes.
+func _stripe_pieces(points: PackedVector2Array) -> Array[PackedVector2Array]:
+	if _stripes_for == size and not _stripes.is_empty():
+		return _stripes
+	_stripes_for = size
+	_stripes.clear()
 	var x := -size.y
 	while x < size.x:
 		var poly := PackedVector2Array([
 			Vector2(x, size.y), Vector2(x + 18.0, size.y), Vector2(x + 18.0 + size.y * 0.5, 0), Vector2(x + size.y * 0.5, 0),
 		])
-		var clipped := Geometry2D.intersect_polygons(poly, points)
-		for piece in clipped:
-			Smooth.fill(self, piece, stripe)
+		_stripes.append_array(Geometry2D.intersect_polygons(poly, points))
 		x += 46.0
-	if _active:
-		var glow := 0.5 + 0.5 * sin(_time * 4.0)
-		var ring := _panel_points(9.0)
-		ring.append(ring[0])
-		draw_polyline(ring, Color(1, 0.95, 0.6, 0.25 + 0.35 * glow), 4.0, true)
+	return _stripes
 
 
 ## Behind the fighter: turning light rays and a pedestal in the fighter's colour.
 func _draw_stage() -> void:
 	if character == null:
 		return
+	Smooth.begin(_stage)
+	_draw_stage_shapes()
+	Smooth.end(_stage)
+
+
+func _draw_stage_shapes() -> void:
 	var s := _stage.size
 	var center := Vector2(s.x * 0.5, s.y - 18.0)
 	var ray_center := Vector2(s.x * 0.5, s.y * 0.48)
@@ -393,7 +419,7 @@ func _draw_stage() -> void:
 			ray_center + Vector2.from_angle(a - spread) * reach,
 			ray_center + Vector2.from_angle(a + spread) * reach,
 		]), Color(1, 1, 1, 0.09))
-	_stage.draw_circle(ray_center, s.x * 0.36, Color(_glow.lightened(0.4), 0.22))
+	Smooth.circle(_stage, ray_center, s.x * 0.36, Color(_glow.lightened(0.4), 0.22))
 	# Pedestal: a flat ellipse with a rim.
 	var width := minf(s.x * 0.42, 90.0)
 	_draw_ellipse(center + Vector2(0, 7), Vector2(width, 14.0), Color(0, 0, 0, 0.3))
@@ -449,10 +475,14 @@ class StatBars:
 		var bar_w := minf(size.x - label_w, 230.0)
 		var pip_w := (bar_w - pip_gap * 4.0) / 5.0
 		var pip_h := minf(row_h - 6.0, 13.0)
+		# The names first, then every pip as one batched draw.
 		for i in 3:
 			var y := row_h * i + row_h * 0.5
 			draw_string_outline(font, Vector2(0, y + font_size * 0.36), FighterStats.NAMES[i], HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, 4, INK)
 			draw_string(font, Vector2(0, y + font_size * 0.36), FighterStats.NAMES[i], HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, Color.WHITE)
+		Smooth.begin(self)
+		for i in 3:
+			var y := row_h * i + row_h * 0.5
 			for p in 5:
 				var rect := Rect2(label_w + p * (pip_w + pip_gap), y - pip_h * 0.5, pip_w, pip_h)
 				var skew := pip_h * 0.35
@@ -473,3 +503,4 @@ class StatBars:
 						rect.position + Vector2(skew, 0), rect.position + Vector2(skew + wide, 0),
 						Vector2(rect.position.x + wide, rect.end.y), Vector2(rect.position.x, rect.end.y),
 					]), FighterStats.COLORS[i])
+		Smooth.end(self)

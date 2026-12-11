@@ -223,6 +223,8 @@ func _draw() -> void:
 	back.bg_color = base.darkened(0.35)
 	back.set_corner_radius_all(RADIUS)
 	draw_style_box(back, rect)
+	# The stripes and the glow go out as one batched draw.
+	Smooth.begin(self)
 	# Diagonal stripes.
 	var stripe := Color(base.lightened(0.2), 0.28)
 	var step := 26.0
@@ -240,7 +242,8 @@ func _draw() -> void:
 		glow_center = Vector2(_face_center_x(), rect.get_center().y)
 		glow_radius = rect.size.y * 0.62
 	for ring in 4:
-		draw_circle(glow_center, glow_radius * (1.0 - ring * 0.17), Color(base.lightened(0.5), 0.12))
+		Smooth.circle(self, glow_center, glow_radius * (1.0 - ring * 0.17), Color(base.lightened(0.5), 0.12))
+	Smooth.end(self)
 
 
 ## Over the fighter: the name ribbon, the border and the badges.

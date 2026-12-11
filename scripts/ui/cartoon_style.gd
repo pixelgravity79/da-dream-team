@@ -93,25 +93,30 @@ static func draw_versus_backdrop(item: CanvasItem, view: Vector2, time: float) -
 	var p1_bottom := VERSUS_P1.darkened(0.35)
 	var p2_top := VERSUS_P2.lightened(0.18)
 	var p2_bottom := VERSUS_P2.darkened(0.4)
-	item.draw_polygon(PackedVector2Array([
+	# All of it goes out as one batched draw (it is redrawn every frame for the speed lines).
+	var own_batch := Smooth._batch_of(item) == null
+	if own_batch:
+		Smooth.begin(item)
+	Smooth.fill_colors(item, PackedVector2Array([
 		Vector2(0, 0), Vector2(mid + lean, 0), Vector2(mid - lean, view.y), Vector2(0, view.y),
 	]), PackedColorArray([p1_top, p1_top, p1_bottom, p1_bottom]))
-	item.draw_polygon(PackedVector2Array([
+	Smooth.fill_colors(item, PackedVector2Array([
 		Vector2(mid + lean, 0), Vector2(view.x, 0), Vector2(view.x, view.y), Vector2(mid - lean, view.y),
 	]), PackedColorArray([p2_top, p2_top, p2_bottom, p2_bottom]))
 	# Big soft rings behind each side.
 	for ring in 5:
 		var radius := view.y * (0.25 + 0.17 * ring)
-		item.draw_arc(Vector2(view.x * 0.22, view.y * 0.48), radius, 0, TAU, 64, Color(1, 1, 1, 0.05), 18.0)
-		item.draw_arc(Vector2(view.x * 0.78, view.y * 0.48), radius, 0, TAU, 64, Color(1, 1, 1, 0.05), 18.0)
+		Smooth.band(item, Vector2(view.x * 0.22, view.y * 0.48), radius - 9.0, radius + 9.0, Color(1, 1, 1, 0.05))
+		Smooth.band(item, Vector2(view.x * 0.78, view.y * 0.48), radius - 9.0, radius + 9.0, Color(1, 1, 1, 0.05))
 	# Speed lines rushing in from each edge.
 	for i in 16:
 		var y := view.y * (0.04 + 0.06 * i)
 		var length := 80.0 + 60.0 * float((i * 7) % 5)
 		var run := fmod(time * (160.0 + 23.0 * (i % 4)) + i * 211.0, mid + length)
 		var color := Color(1, 1, 1, 0.1)
-		item.draw_line(Vector2(run - length, y), Vector2(run, y), color, 3.0)
-		item.draw_line(Vector2(view.x - run + length, y + 14.0), Vector2(view.x - run, y + 14.0), color, 3.0)
+		Smooth.fill_flat(item, PackedVector2Array([Vector2(run - length, y - 1.5), Vector2(run, y - 1.5), Vector2(run, y + 1.5), Vector2(run - length, y + 1.5)]), color)
+		var x2 := view.x - run
+		Smooth.fill_flat(item, PackedVector2Array([Vector2(x2, y + 12.5), Vector2(x2 + length, y + 12.5), Vector2(x2 + length, y + 15.5), Vector2(x2, y + 15.5)]), color)
 	# The slash down the middle, starting under the title.
 	var top := view.y * 0.14
 	var at_top := lerpf(mid + lean, mid - lean, top / view.y)
@@ -121,3 +126,5 @@ static func draw_versus_backdrop(item: CanvasItem, view: Vector2, time: float) -
 	Smooth.fill(item, PackedVector2Array([
 		Vector2(at_top - 4, top), Vector2(at_top + 4, top), Vector2(mid - lean + 4, view.y), Vector2(mid - lean - 4, view.y),
 	]), Color(1, 1, 1, 0.9))
+	if own_batch:
+		Smooth.end(item)
