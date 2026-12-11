@@ -54,6 +54,41 @@ static func fill_flat(item: CanvasItem, shape: Variant, color: Color) -> void:
 	item.draw_colored_polygon(points, color)
 
 
+## Fills `points` with a colour per corner (a gradient), no smooth edge.
+static func fill_colors(item: CanvasItem, shape: Variant, corner_colors: PackedColorArray) -> void:
+	var points := PackedVector2Array(shape)
+	if points.size() < 3 or corner_colors.size() != points.size():
+		return
+	var batch := _batch_of(item)
+	if batch != null and batch.add_colored(points, corner_colors):
+		return
+	if batch != null:
+		batch.send(item)
+	item.draw_polygon(points, corner_colors)
+
+
+## A flat ring (annulus) from `inner` to `outer` radius, as one strip of triangles: cheap
+## to build every frame, unlike a wide stroked arc.
+static func band(item: CanvasItem, center: Vector2, inner: float, outer: float, color: Color, segments: int = 64) -> void:
+	var points := PackedVector2Array()
+	var corner_colors := PackedColorArray()
+	var indices := PackedInt32Array()
+	for i in segments:
+		var direction := Vector2.from_angle(TAU * i / segments)
+		points.append(center + direction * inner)
+		points.append(center + direction * outer)
+		corner_colors.append(color)
+		corner_colors.append(color)
+		var a := i * 2
+		var b := ((i + 1) % segments) * 2
+		indices.append_array([a, a + 1, b + 1, a, b + 1, b])
+	var batch := _batch_of(item)
+	if batch != null:
+		batch.add_triangles(points, corner_colors, indices)
+		return
+	RenderingServer.canvas_item_add_triangle_array(item.get_canvas_item(), indices, points, corner_colors)
+
+
 ## Fills `points` with `color` on `item`, with a smooth edge. See-through fills (shadows,
 ## glows, gloss) are left as they are: an outline would show as a darker ring on them.
 static func fill(item: CanvasItem, shape: Variant, color: Color) -> void:
@@ -219,6 +254,22 @@ class _Batch:
 			var j := (i + 1) % count
 			indices.append_array([first + i, first + j, rim + j, first + i, rim + j, rim + i])
 		return true
+
+	## Adds a polygon with a colour per corner (no edge strip).
+	func add_colored(shape: PackedVector2Array, corner_colors: PackedColorArray) -> bool:
+		var cut := Geometry2D.triangulate_polygon(shape)
+		if cut.is_empty():
+			return false
+		add_triangles(shape, corner_colors, cut)
+		return true
+
+	## Adds ready-made triangles (indices into `shape`).
+	func add_triangles(shape: PackedVector2Array, corner_colors: PackedColorArray, cut: PackedInt32Array) -> void:
+		var first := points.size()
+		points.append_array(shape)
+		colors.append_array(corner_colors)
+		for index in cut:
+			indices.append(first + index)
 
 	func send(item: CanvasItem) -> void:
 		if indices.is_empty():

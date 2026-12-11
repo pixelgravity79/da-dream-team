@@ -790,3 +790,9 @@ The return now ends in a cartoon splat (`Fighter._play_return`, `splat_scale`, `
 - Caps (`FrameRate.cap_for`): 30 -> 30; 60 -> 62, which gives a steady 60 on 60 Hz and 120 Hz screens (the web limiter skips a refresh that comes a hair early, so an exact 60 would stutter on 60 Hz); 120 -> none, one frame per screen refresh (120 on 120 Hz, 144 on 144 Hz). Potato Mode still holds 30.
 - Physics stays at 60 ticks a second (online lockstep needs it). So thrown weapons don't step at 120 FPS, `Projectile.render_position()` draws them between their last two ticks (`Engine.get_physics_interpolation_fraction`). The camera follows that drawn position. This is drawing only: flights, hits and online sync are unchanged.
 - The browser has the final say: iPhone Safari limits pages to 60 unless its 120 Hz page setting is on, and some Android phones run the browser at 60 to save battery.
+
+## Faster lobby
+- The lobby was making about 680 draw calls a frame (the arena makes about 150). It now makes about 230, with the same picture:
+  - The versus backdrop (redrawn every frame for its speed lines) is one batched draw. The gradients use `Smooth.fill_colors`, the rings `Smooth.band` (a cheap triangle strip instead of wide stroked arcs), and the speed lines are flat quads.
+  - Each fighter panel and its stage (rays, glow, pedestal) is batched, and the panel's speed stripes are clipped once per size instead of every frame.
+  - The HEALTH / POWER / RANGE pips (15 per panel, each several shapes) and each card's stripes and glow are batched.
