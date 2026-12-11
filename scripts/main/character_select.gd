@@ -663,16 +663,24 @@ func _refresh_potato_button() -> void:
 	_potato_button.queue_redraw()
 
 
-## 60 FPS on or off (saved on this device; applies at once).
+## Steps the frame rate 30 -> 60 -> 120 (saved on this device; applies at once).
 func toggle_lite() -> void:
-	FrameRate.toggle()
+	FrameRate.cycle()
 	_refresh_lite_button()
 
 
 func _refresh_lite_button() -> void:
-	var on := GameSettings.fps_60()
-	_lite_button.text = "60" if on else "30"
-	CartoonStyle.style_button(_lite_button, Color(0.45, 0.95, 0.45) if on else Color(0.13, 0.15, 0.24), INK, INK if on else Color(0.8, 0.84, 0.92), 15, 12)
+	var target := GameSettings.fps_target()
+	_lite_button.text = str(target)
+	_lite_button.tooltip_text = "Frame rate: 30 / 60 / 120 FPS (120 for fast devices and 120 Hz screens)"
+	CartoonStyle.style_button(_lite_button, frame_rate_color(target), INK, INK if target > 30 else Color(0.8, 0.84, 0.92), 15 if target < 100 else 13, 12)
+
+
+## The frame-rate button's colour: dark at 30, green at 60, gold at 120.
+static func frame_rate_color(target: int) -> Color:
+	if target >= 120:
+		return Color(1.0, 0.82, 0.2)
+	return Color(0.45, 0.95, 0.45) if target >= 60 else Color(0.13, 0.15, 0.24)
 
 
 ## Switches the roster between one row and two (saved on this device).

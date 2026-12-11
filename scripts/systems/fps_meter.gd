@@ -39,7 +39,7 @@ func _ready() -> void:
 		_log = str(JavaScriptBridge.eval("new URLSearchParams(location.search).get('fpslog') || ''", true)) == "1"
 		var cap := str(JavaScriptBridge.eval("new URLSearchParams(location.search).get('fpscap') || ''", true))
 		if cap.is_valid_int():
-			GameSettings.set_fps_60(int(cap) >= 60)
+			GameSettings.set_fps_target(int(cap))
 	# The saved frame-rate cap (30, or 60 on higher-end devices) applies from the start.
 	FrameRate.apply()
 	PotatoMode.apply(get_tree())

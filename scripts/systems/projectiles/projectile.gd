@@ -69,6 +69,12 @@ const MIN_HUE_STEP: float = 0.18
 static var _last_hue: float = randf()
 var _visual: WeaponArt
 var _colors_weapon: WeaponData
+## Where the projectile was at the start of the current physics tick. The flight moves
+## 60 times a second; on faster screens the art is drawn between the last two ticks
+## (render_position), so it glides at 120 FPS too. Drawing only: the flight itself, hits
+## and online play never see it.
+var _tick_from := Vector2.ZERO
+var _has_tick_from := false
 
 
 func _ready() -> void:
@@ -92,6 +98,7 @@ func launch(p_weapon: WeaponData, p_shooter: Fighter, origin: Vector2, initial_v
 		gravity_scale = p_weapon.gravity_scale
 	_origin = origin
 	global_position = origin
+	_has_tick_from = false
 	flight_time = 0.0
 	if not is_fragment:
 		special = SpecialFactory.create(p_weapon)
@@ -212,9 +219,20 @@ func _process(delta: float) -> void:
 		return
 	var spin_direction: float = -1.0 if velocity.x < 0.0 else 1.0
 	_visual.rotation += weapon.spin_speed * spin_scale * spin_direction * delta
+	_visual.position = to_local(render_position())
+
+
+## Where to draw the projectile this frame: between where it was at the start of this
+## physics tick and where it is now, by how far the frame is into the next tick.
+func render_position() -> Vector2:
+	if not _has_tick_from or _resolved:
+		return global_position
+	return _tick_from.lerp(global_position, Engine.get_physics_interpolation_fraction())
 
 
 func _physics_process(delta: float) -> void:
+	_tick_from = global_position
+	_has_tick_from = true
 	if _resolved or weapon == null:
 		return
 	var remaining: float = minf(delta, time_limit - flight_time)

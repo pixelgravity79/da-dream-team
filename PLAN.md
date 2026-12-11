@@ -784,3 +784,9 @@ The return now ends in a cartoon splat (`Fighter._play_return`, `splat_scale`, `
 - Gameplay is unchanged, so online matches stay in sync with any mix of settings. The effects it trims only use cosmetic randomness.
 - Smoother visit (v2): he fades in while drifting down (cubic ease-out), and the cloud squashes and springs back (elastic) as he settles. He and the cloud bob and sway together while hovering. The throw is an underarm swing that keeps his face clear, with a follow-through; the phone bounces off the target and fades. Before leaving he dips, then rises and fades out.
 - The cloud is one merged silhouette (`TechVisitor.cloud_shape`) with an ink outline, shaded underside, lit top, creases and highlights. It leaves fading puffs behind as it moves.
+
+## 120 FPS
+- The frame-rate switch now steps 30 -> 60 -> 120 (select screen "30"/"60"/"120" button, pause menu "N FPS" button), saved as `GameSettings.fps_target`. Older saves with `fps_60` on become 60.
+- Caps (`FrameRate.cap_for`): 30 -> 30; 60 -> 62, which gives a steady 60 on 60 Hz and 120 Hz screens (the web limiter skips a refresh that comes a hair early, so an exact 60 would stutter on 60 Hz); 120 -> none, one frame per screen refresh (120 on 120 Hz, 144 on 144 Hz). Potato Mode still holds 30.
+- Physics stays at 60 ticks a second (online lockstep needs it). So thrown weapons don't step at 120 FPS, `Projectile.render_position()` draws them between their last two ticks (`Engine.get_physics_interpolation_fraction`). The camera follows that drawn position. This is drawing only: flights, hits and online sync are unchanged.
+- The browser has the final say: iPhone Safari limits pages to 60 unless its 120 Hz page setting is on, and some Android phones run the browser at 60 to save battery.

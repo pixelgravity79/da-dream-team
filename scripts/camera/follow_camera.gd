@@ -80,7 +80,8 @@ func _process(delta: float) -> void:
 		var lead := focus.velocity * look_ahead_time
 		if lead.length() > max_look_ahead:
 			lead = lead.normalized() * max_look_ahead
-		target = focus.global_position + lead + follow_bias
+		# Follow where the shot is drawn (smooth between physics ticks at high frame rates).
+		target = focus.render_position() + lead + follow_bias
 		smooth = follow_smooth
 		desired_zoom = follow_zoom
 	elif get_spotlight() != null:
