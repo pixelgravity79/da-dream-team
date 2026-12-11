@@ -122,6 +122,22 @@ func _patch(points: PackedVector2Array, fill: Color, smooth: int = 3) -> PackedV
 	return inner
 
 
+## Like _patch, with a thinner outline (`line` wide): for small pieces sewn onto the
+## clothes (pockets, cuffs, tabs), where the full outline would swallow them.
+func _panel(points: PackedVector2Array, fill: Color, smooth: int = 2, line: float = 1.2) -> PackedVector2Array:
+	var shape := rounded(points, smooth)
+	for outer in Geometry2D.offset_polygon(shape, line * 0.5, Geometry2D.JOIN_ROUND):
+		if not Geometry2D.is_polygon_clockwise(outer):
+			Smooth.fill(self, outer, INK)
+	var inner := shape
+	for piece in Geometry2D.offset_polygon(shape, -line * 0.5, Geometry2D.JOIN_ROUND):
+		if not Geometry2D.is_polygon_clockwise(piece):
+			inner = piece
+			break
+	Smooth.fill(self, inner, fill)
+	return inner
+
+
 ## Chaikin corner cutting on a closed outline: each round replaces every corner with two
 ## points a quarter of the way along its edges, so the shape comes out soft and round.
 static func rounded(points: PackedVector2Array, rounds: int) -> PackedVector2Array:
@@ -177,43 +193,201 @@ func _draw_fighter() -> void:
 			Color("#9659cb"),
 			2
 		)
-	var hat_expert := id == "hat_expert"
-	if hat_expert:
+	if id == "hat_expert":
 		_draw_hood(body)
-	# Hat Expert wears jeans; everyone else dark trousers.
-	var pants := Color(0.25, 0.37, 0.58) if hat_expert else INK.lightened(0.15)
-	if id == "top_dog":
-		# Top Dog's legs are his fur.
-		pants = body.lightened(0.05)
-	# Two legs, each a rounded column (the tops hide under the body).
+	elif id == "rico_skater":
+		_draw_hood(body)
+	var pants := _trouser_color(id, body)
 	if grounded:
 		# Soft contact shadows where the shoes meet the ground.
 		for foot in [[-13.0, foot_drop.x], [11.0, foot_drop.y]]:
 			_ellipse(Vector2(foot[0] + 2.0, 1.5 + foot[1]), Vector2(15.0, 3.6), Color(0.05, 0.08, 0.06, 0.28))
 			_ellipse(Vector2(foot[0] + 2.0, 1.5 + foot[1]), Vector2(10.0, 2.2), Color(0.05, 0.08, 0.06, 0.25))
-	for leg in [[-18.0, -1.0, foot_drop.x], [1.0, 17.0, foot_drop.y]]:
-		var shape := _patch(
-			[Vector2(leg[0] + 1.0, -46), Vector2(leg[1], -46), Vector2(leg[1] + 0.5, -6 + leg[2]), Vector2(leg[0], -6 + leg[2])],
-			pants,
-			2
-		)
-		_shade(shape, leg[0] + 4.0, leg[1] - 4.0, pants.lightened(0.1), pants.darkened(0.2))
-		if hat_expert:
-			# A pale stitched seam down each jean leg.
-			var seam_x: float = (leg[0] + leg[1]) * 0.5 + 2.0
-			Smooth.stroke(self, PackedVector2Array([Vector2(seam_x, -32), Vector2(seam_x, -9)]), Color(0.55, 0.68, 0.88, 0.6), 1.2)
+	_draw_legs(id, pants, trim)
 	_draw_shoes(id, body, trim)
+	_draw_hems(id, pants)
 	# The body: a rounded bean, wider at the shoulders, shaded so it reads as round.
 	var torso := _patch(PackedVector2Array(TORSO_POINTS), body)
 	_shade(torso, -15.0, 11.0, body.lightened(0.12), body.darkened(0.14))
+	# Long coats carry on below the body, over the tops of the trousers.
+	if id == "chef_bruno":
+		_coat_tails(body, -23.0)
+	elif id == "captain_barnaby":
+		_coat_tails(body, -28.0)
 	if face == null:
 		_draw_vector_head(id, skin, body, trim)
-		_draw_costume_body(id, body, trim)
+		_draw_costume_body(id, body, trim, torso)
 	else:
-		_draw_costume_body(id, body, trim)
+		_draw_costume_body(id, body, trim, torso)
 		_draw_photo_head(face)
-	# The shoulder pivot is local to the mirrored costume.
-	# A rounded sleeve from a round shoulder to a round hand.
+
+
+# --- Clothing helpers -------------------------------------------------------------------
+
+## Fills the part of `region` inside `inside` (a panel or band kept within the body).
+func _fill_within(region: PackedVector2Array, inside: PackedVector2Array, color: Color) -> Array[PackedVector2Array]:
+	var pieces: Array[PackedVector2Array] = []
+	for piece in Geometry2D.intersect_polygons(region, inside):
+		if not Geometry2D.is_polygon_clockwise(piece):
+			Smooth.fill(self, piece, color)
+			pieces.append(piece)
+	return pieces
+
+
+## How far `shape` reaches left and right at height `y` (x = left, y = right).
+static func _span_at(shape: PackedVector2Array, y: float) -> Vector2:
+	var lo := INF
+	var hi := -INF
+	var strip := PackedVector2Array([Vector2(-200, y - 0.3), Vector2(200, y - 0.3), Vector2(200, y + 0.3), Vector2(-200, y + 0.3)])
+	for piece in Geometry2D.intersect_polygons(shape, strip):
+		for p in piece:
+			lo = minf(lo, p.x)
+			hi = maxf(hi, p.x)
+	return Vector2(lo, hi) if lo < hi else Vector2.ZERO
+
+
+## A soft crease in the cloth.
+func _fold(points: PackedVector2Array, strength: float = 0.2) -> void:
+	Smooth.stroke(self, points, Color(0, 0, 0, strength), 1.1)
+
+
+## A dashed line along `points`: stitching.
+func _stitch(points: PackedVector2Array, color: Color, width: float = 0.75, dash: float = 1.5, gap: float = 1.2) -> void:
+	for i in points.size() - 1:
+		var a := points[i]
+		var b := points[i + 1]
+		var length := a.distance_to(b)
+		var along := (b - a) / maxf(length, 0.001)
+		var t := 0.0
+		while t < length:
+			Smooth.stroke(self, PackedVector2Array([a + along * t, a + along * minf(t + dash, length)]), color, width)
+			t += dash + gap
+
+
+## A button: an ink rim, the button and a glint.
+func _button(at: Vector2, color: Color, radius: float = 1.9) -> void:
+	Smooth.circle(self, at, radius + 0.9, INK)
+	Smooth.circle(self, at, radius, color)
+	Smooth.circle(self, at + Vector2(-0.5, -0.5), radius * 0.35, Color(1, 1, 1, 0.75))
+
+
+## A band across the bottom of the body (a hem or waistband), with its seam and, if
+## `ribbed`, knit ribs.
+func _hem_band(torso: PackedVector2Array, top: float, color: Color, ribbed: bool) -> void:
+	_fill_within(PackedVector2Array([Vector2(-60, top), Vector2(60, top), Vector2(60, 0), Vector2(-60, 0)]), torso, color)
+	var span := _span_at(torso, top)
+	Smooth.stroke(self, PackedVector2Array([Vector2(span.x, top), Vector2(span.y, top)]), INK, 1.3)
+	if ribbed:
+		var inner := _span_at(torso, top + 3.0)
+		var x := inner.x + 2.0
+		while x < inner.y - 1.5:
+			Smooth.stroke(self, PackedVector2Array([Vector2(x, top + 1.4), Vector2(x, top + 5.0)]), Color(0, 0, 0, 0.22), 0.9)
+			x += 3.0
+
+
+## A long coat carrying on below the body over the trousers, open at the front: drawn
+## over the body's bottom edge with no line across, so it reads as one coat.
+func _coat_tails(cloth: Color, bottom: float) -> void:
+	# x at the top, x at the bottom (flaring out), for each side's sides.
+	for panel: Array in [[-20.4, -23.0, -2.6, -3.4, 1.0], [0.6, 1.2, 18.6, 21.0, 0.0]]:
+		var top := -41.0
+		var low := bottom + float(panel[4])
+		var shape := PackedVector2Array([
+			Vector2(panel[0], top), Vector2(panel[2], top), Vector2(panel[3], low - 0.8), Vector2(float(panel[3]) - 1.2, low),
+			Vector2(float(panel[1]) + 1.2, low), Vector2(panel[1], low - 0.8),
+		])
+		Smooth.fill(self, shape, cloth)
+		_shade(shape, float(panel[1]) + 4.0, float(panel[3]) - 4.0, cloth.lightened(0.1), cloth.darkened(0.16))
+		Smooth.stroke(self, PackedVector2Array([shape[0] + Vector2(0, 3), shape[5], shape[4], shape[3], shape[2], shape[1] + Vector2(0, 3)]), INK, OUTLINE)
+		_fold(PackedVector2Array([Vector2(float(panel[1]) + 6.0, -31.0), Vector2(float(panel[1]) + 6.6, low - 2.0)]), 0.14)
+
+
+# --- Trousers ---------------------------------------------------------------------------
+
+## The two trouser legs: x from, x to (the back leg, then the front leg).
+const LEG_SPANS := [[-18.0, -1.0], [1.0, 17.0]]
+
+
+## Each fighter's trousers.
+static func _trouser_color(id: String, body: Color) -> Color:
+	match id:
+		"captain_barnaby": return body.darkened(0.32)
+		"chef_bruno": return Color(0.33, 0.35, 0.41)
+		"nova_spark": return Color(0.12, 0.13, 0.19)
+		"rico_skater": return Color(0.68, 0.57, 0.4)
+		"hat_expert": return Color(0.25, 0.37, 0.58)
+		"top_dog": return body.lightened(0.05)
+	return Color(0.2, 0.24, 0.34)
+
+
+func _leg_drop(index: int) -> float:
+	return foot_drop.x if index == 0 else foot_drop.y
+
+
+## Two trouser legs (the tops hide under the body), each with the details of its cut:
+##   Beanie Master   uniform trousers with a gold stripe down the side, tucked into boots
+##   Scientist       pressed grey slacks with a crease
+##   Electric Master black track pants with two cyan stripes
+##   Beanie Expert   khaki chinos with a pocket on the thigh
+##   Hat Expert      jeans: double gold stitching and a faded knee
+func _draw_legs(id: String, pants: Color, trim: Color) -> void:
+	for index in 2:
+		var x0: float = LEG_SPANS[index][0]
+		var x1: float = LEG_SPANS[index][1]
+		var drop := _leg_drop(index)
+		var shape := _patch([Vector2(x0 + 1.0, -46), Vector2(x1, -46), Vector2(x1 + 0.5, -6 + drop), Vector2(x0, -6 + drop)], pants, 2)
+		_shade(shape, x0 + 4.0, x1 - 4.0, pants.lightened(0.1), pants.darkened(0.2))
+		if id == "top_dog":
+			continue
+		var mid := (x0 + x1) * 0.5
+		match id:
+			"hat_expert":
+				_fill_within(rounded(PackedVector2Array([Vector2(mid - 4, -28), Vector2(mid + 4, -28), Vector2(mid + 4, -19), Vector2(mid - 4, -19)]), 2), shape, pants.lightened(0.1))
+				for dx in [3.2, 4.6]:
+					_stitch(PackedVector2Array([Vector2(mid + dx, -33), Vector2(mid + dx + 0.5, -18 + drop)]), Color(0.88, 0.68, 0.32, 0.9), 0.6)
+			"nova_spark":
+				for dx in [-1.2, 1.0]:
+					Smooth.stroke(self, PackedVector2Array([Vector2(mid + dx, -34), Vector2(mid + dx + 0.3, -16 + drop)]), trim, 1.1)
+			"captain_barnaby":
+				Smooth.stroke(self, PackedVector2Array([Vector2(mid + 0.5, -34), Vector2(mid + 0.8, -18 + drop)]), trim, 1.6)
+			"rico_skater":
+				# Chinos: a side seam, stitched.
+				Smooth.stroke(self, PackedVector2Array([Vector2(mid - 1.0, -33), Vector2(mid - 0.6, -17 + drop)]), pants.darkened(0.22), 0.8)
+				_stitch(PackedVector2Array([Vector2(mid + 0.4, -33), Vector2(mid + 0.8, -17 + drop)]), pants.lightened(0.22), 0.5, 1.0, 0.9)
+			_:
+				# A pressed crease down the front of the leg.
+				Smooth.stroke(self, PackedVector2Array([Vector2(mid + 2.0, -33), Vector2(mid + 2.4, -14 + drop)]), pants.lightened(0.16), 0.9)
+		# A soft fold at the back of the knee.
+		_fold(PackedVector2Array([Vector2(x0 + 1.8, -27.5 + drop * 0.4), Vector2(x0 + 3.6, -26.0 + drop * 0.4), Vector2(x0 + 5.0, -26.4 + drop * 0.4)]), 0.16)
+
+
+## Trouser hems, drawn over the shoes: slacks and chinos break over the top of the shoe,
+## track pants gather in a ribbed cuff, jeans roll up into a cuff above the high-tops.
+## Boots have the trousers tucked in, and Top Dog has fur.
+func _draw_hems(id: String, pants: Color) -> void:
+	if id == "captain_barnaby" or id == "top_dog":
+		return
+	for index in 2:
+		var x0: float = LEG_SPANS[index][0]
+		var x1: float = LEG_SPANS[index][1]
+		var drop := _leg_drop(index)
+		match id:
+			"hat_expert":
+				_panel([Vector2(x0 - 0.6, -23.5 + drop), Vector2(x1 + 1.1, -23.5 + drop), Vector2(x1 + 1.3, -18.5 + drop), Vector2(x0 - 0.8, -18.5 + drop)], pants.lightened(0.16), 1, 1.8)
+				_stitch(PackedVector2Array([Vector2(x0 + 1.0, -20.0 + drop), Vector2(x1 - 0.5, -20.0 + drop)]), Color(0.88, 0.68, 0.32, 0.9), 0.55)
+			"nova_spark":
+				_panel([Vector2(x0 + 0.6, -18.5 + drop), Vector2(x1 - 0.2, -18.5 + drop), Vector2(x1 - 0.8, -13.5 + drop), Vector2(x0 + 1.2, -13.5 + drop)], pants.darkened(0.12), 1, 1.8)
+				var x := x0 + 3.0
+				while x < x1 - 1.5:
+					Smooth.stroke(self, PackedVector2Array([Vector2(x, -17.6 + drop), Vector2(x, -14.4 + drop)]), Color(1, 1, 1, 0.12), 0.8)
+					x += 2.6
+			_:
+				# The hem sits on the shoe and dips a little at the front.
+				var hem := PackedVector2Array([Vector2(x0 - 0.2, -22 + drop), Vector2(x1 + 0.8, -22 + drop), Vector2(x1 + 1.2, -15.0 + drop), Vector2(x0 + 4.0, -15.9 + drop), Vector2(x0 - 0.4, -16.4 + drop)])
+				Smooth.fill(self, hem, pants)
+				_shade(hem, x0 + 4.0, x1 - 4.0, pants.lightened(0.1), pants.darkened(0.2))
+				Smooth.stroke(self, PackedVector2Array([hem[0], hem[4], hem[3], hem[2], hem[1]]), INK, 2.4)
+				_fold(PackedVector2Array([Vector2(x1 - 6.0, -18.2 + drop), Vector2(x1 - 2.2, -16.8 + drop)]), 0.24)
 
 
 ## The throwing arm, on its own layer (ShoulderLayer) at the shoulder: turning it is a
@@ -228,23 +402,79 @@ func _draw_arm(on: CanvasItem) -> void:
 
 
 func _draw_arm_shapes(on: CanvasItem) -> void:
+	var id := character.fighter_id
 	var body := character.body_color
+	var trim := character.accent_color
 	var skin := character.head_color
-	var hat_expert := character.fighter_id == "hat_expert"
-	var sleeve := body.lightened(0.06) if hat_expert else body.darkened(0.12)
+	var sleeve := body.darkened(0.12)
+	match id:
+		"hat_expert": sleeve = body.lightened(0.06)
+		"chef_bruno": sleeve = body.darkened(0.05)
 	Smooth.circle(on, Vector2.ZERO, 7.2, INK)
 	Smooth.stroke(on, PackedVector2Array([Vector2.ZERO, Vector2(19, 2)]), INK, 13.5)
 	Smooth.circle(on, Vector2(19, 2), 6.7, INK)
 	Smooth.circle(on, Vector2.ZERO, 5.0, sleeve)
 	Smooth.stroke(on, PackedVector2Array([Vector2.ZERO, Vector2(19, 2)]), sleeve, 9.5)
 	Smooth.circle(on, Vector2(19, 2), 4.7, sleeve)
+	# Light along the top, shadow underneath, and a crease at the elbow.
 	Smooth.stroke(on, PackedVector2Array([Vector2(1, -2.5), Vector2(17, -1.5)]), Color(1, 1, 1, 0.18), 2.5)
-	if hat_expert:
-		# A ribbed cuff at the wrist.
-		Smooth.stroke(on, PackedVector2Array([Vector2(15.5, 2), Vector2(19.5, 2)]), INK, 11.0)
-		Smooth.stroke(on, PackedVector2Array([Vector2(16, 2), Vector2(19, 2)]), body.lightened(0.22), 8.0)
+	Smooth.stroke(on, PackedVector2Array([Vector2(2, 3.0), Vector2(17, 4.4)]), Color(0, 0, 0, 0.16), 2.2)
+	if id != "top_dog":
+		Smooth.stroke(on, PackedVector2Array([Vector2(9.5, -2.8), Vector2(10.8, -0.4)]), Color(0, 0, 0, 0.26), 1.0)
+		Smooth.stroke(on, PackedVector2Array([Vector2(11.5, 3.6), Vector2(12.6, 1.6)]), Color(0, 0, 0, 0.2), 0.9)
+	match id:
+		"captain_barnaby":
+			# Two gold rings round the cuff, and the white shirt cuff at the wrist.
+			_cuff_band(on, 17.2, 20.4, Color(0.96, 0.96, 0.94))
+			for x in [12.6, 15.0]:
+				_cuff_line(on, x, trim, 1.4)
+		"chef_bruno":
+			# The coat's turned-back cuff, and the blue shirt cuff peeking out.
+			_cuff_band(on, 18.2, 20.6, Color(0.62, 0.78, 0.95))
+			_cuff_band(on, 13.8, 18.2, body.darkened(0.1))
+		"nova_spark":
+			# A cyan stripe down the sleeve and a ribbed cuff.
+			Smooth.stroke(on, PackedVector2Array([Vector2(1.5, -3.4), Vector2(15.0, -2.0)]), trim, 1.2)
+			_cuff_band(on, 15.4, 19.6, body.darkened(0.3), true)
+		"top_dog":
+			pass
+		"hat_expert":
+			_cuff_band(on, 15.5, 19.6, body.lightened(0.22), true)
+		_:
+			_cuff_band(on, 15.5, 19.6, sleeve.darkened(0.15), true)
+	# The hand, with its thumb up over the weapon.
 	Smooth.circle(on, Vector2(23, 2), 6.8, INK)
+	if id != "top_dog":
+		Smooth.circle(on, Vector2(21.8, -2.4), 3.0, INK)
 	Smooth.circle(on, Vector2(23, 2), 4.9, skin)
+	if id != "top_dog":
+		Smooth.circle(on, Vector2(21.8, -2.4), 1.7, skin)
+		Smooth.stroke(on, PackedVector2Array([Vector2(20.4, -0.4), Vector2(23.0, -0.6)]), skin.darkened(0.25), 0.8)
+	Smooth.circle(on, Vector2(24.3, 0.6), 1.2, Color(1, 1, 1, 0.3))
+
+
+## A band round the sleeve from `from` to `to` along it (a cuff), with ink edges and,
+## if `ribbed`, knit ribs.
+func _cuff_band(on: CanvasItem, from: float, to: float, color: Color, ribbed: bool = false) -> void:
+	var along := Vector2(19, 2).normalized()
+	var across := along.orthogonal() * 4.75
+	var a := along * from
+	var b := along * to
+	Smooth.fill(on, PackedVector2Array([a - across, b - across, b + across, a + across]), color)
+	for at: Vector2 in [a, b]:
+		Smooth.stroke(on, PackedVector2Array([at - across, at + across]), INK, 1.0)
+	if ribbed:
+		var x := from + 1.3
+		while x < to - 0.6:
+			Smooth.stroke(on, PackedVector2Array([along * x - across * 0.85, along * x + across * 0.85]), Color(0, 0, 0, 0.22), 0.7)
+			x += 1.4
+
+
+## A thin ring round the sleeve at `at` along it.
+func _cuff_line(on: CanvasItem, at: float, color: Color, width: float) -> void:
+	var along := Vector2(19, 2).normalized()
+	var across := along.orthogonal() * 4.7
+	Smooth.stroke(on, PackedVector2Array([along * at - across, along * at + across]), color, width)
 
 
 ## Hat Expert's hood, bunched up behind his head (drawn first, so the head covers most
@@ -267,14 +497,19 @@ func _ellipse(center: Vector2, radius: Vector2, color: Color) -> void:
 
 
 const WHITE_SOLE := Color(0.96, 0.96, 0.93)
+const RUBBER := Color(0.24, 0.24, 0.28)
 
 
 ## Each fighter's own shoes, on both feet (each lowered to the ground under it):
-##   Beanie Master   glossy black captain's boots, a stacked heel and a gold buckle
-##   Scientist       clean white lab sneakers with green side stripes
-##   Electric Master dark tech runners with a glowing cyan sole and a lightning bolt
-##   Beanie Expert   light-blue skate shoes on a thick gum sole, with a white side stripe
-##   Hat Expert      red high-tops with white soles, toe caps and laces
+##   Beanie Master   polished lace-up captain's boots: a stacked heel, a stitched welt, gold
+##                   lace hooks and a buckled ankle strap
+##   Scientist       clean white leather sneakers with green side stripes and heel tab
+##   Electric Master dark mesh runners on a chunky sole with a glowing cyan line and a bolt
+##   Beanie Expert   light-blue suede skate shoes on a thick gum sole, with a white side stripe
+##   Hat Expert      red canvas high-tops with a white rubber toe cap, an ankle patch and
+##                   laces all the way up
+##   Top Dog         paws
+##   anyone else     navy sneakers on a white sole
 func _draw_shoes(id: String, body: Color, trim: Color) -> void:
 	for foot in [[-13.0, foot_drop.x], [11.0, foot_drop.y]]:
 		# The batch is sent before each change of origin, so each shoe lands where it should.
@@ -287,86 +522,155 @@ func _draw_shoes(id: String, body: Color, trim: Color) -> void:
 			"rico_skater": _skate_shoe(trim)
 			"hat_expert": _high_top(trim)
 			"top_dog": _paw(body)
-			_: _sneaker(body.darkened(0.32), WHITE_SOLE)
+			_: _sneaker(Color(0.17, 0.21, 0.36), WHITE_SOLE, Color(0.55, 0.56, 0.6))
 		Smooth.flush(self)
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 
-## The common shoe: an upper with a rounded toe, on a sole. Returns the upper's shape.
-func _sneaker(upper: Color, sole: Color, top: float = -13.0, sole_depth: float = 4.5) -> PackedVector2Array:
+## A sneaker seen from the side (toe to the right), built like a real one: the tongue
+## peeking out of the throat, the upper with a padded collar, a heel counter and a toe
+## box, a midsole with a groove, a rubber outsole with tread, and laces through eyelets.
+## `top`: the collar height (higher for high-tops); `sole_top`: where the sole starts.
+## Returns the upper's colour shape, for each shoe's own details.
+func _sneaker(upper: Color, midsole: Color, outsole: Color, top: float = -13.0, lace: Color = WHITE_SOLE, sole_top: float = -4.8) -> PackedVector2Array:
+	_patch([Vector2(-1.0, top + 1.8), Vector2(0.2, top - 2.8), Vector2(4.2, top - 2.4), Vector2(6.6, top + 3.2)], upper.lightened(0.1), 2)
+	var vamp := minf(top + 4.8, -8.2)
 	var shape := _patch(
-		[Vector2(-8, top), Vector2(2, top), Vector2(5, -9), Vector2(12, -6.5), Vector2(14.5, -3), Vector2(-9.5, -3)],
+		[
+			Vector2(-10.2, sole_top + 0.6), Vector2(-10.7, top + 4.0), Vector2(-9.3, top), Vector2(-5.6, top - 0.4),
+			Vector2(-1.6, top + 1.4), Vector2(3.0, top + 2.6), Vector2(8.0, vamp), Vector2(12.6, -7.2),
+			Vector2(15.4, -4.8), Vector2(15.5, sole_top + 0.6),
+		],
 		upper,
 		2
 	)
-	_shade(shape, -4.0, 8.0, upper.lightened(0.12), upper.darkened(0.12))
-	_patch(
-		[Vector2(-10.5, -sole_depth + 1.0), Vector2(15, -sole_depth + 1.0), Vector2(14.5, 1.5), Vector2(-10.5, 1.5)],
-		sole,
+	_shade(shape, -5.0, 9.0, upper.lightened(0.12), upper.darkened(0.12))
+	# Heel counter: a stiffer panel round the heel, stitched on.
+	_fill_within(PackedVector2Array([Vector2(-14, sole_top + 2), Vector2(-14, top - 3), Vector2(-6.0, top - 3), Vector2(-3.6, sole_top + 2)]), shape, upper.darkened(0.1))
+	Smooth.stroke(self, PackedVector2Array([Vector2(-6.0, top + 0.4), Vector2(-3.8, sole_top + 0.4)]), Color(0, 0, 0, 0.35), 0.8)
+	# Toe box: a stitched toe cap over the front.
+	Smooth.arc(self, Vector2(15.6, sole_top + 0.4), 6.4, PI * 1.02, PI * 1.48, Color(0, 0, 0, 0.3), 0.8)
+	# The padded collar round the ankle.
+	Smooth.stroke(self, PackedVector2Array([Vector2(-9.2, top + 1.6), Vector2(-5.6, top + 1.2), Vector2(-2.2, top + 2.4)]), upper.lightened(0.28), 1.3)
+	# The sole: midsole and rubber outsole as one piece (one bold outline round the
+	# bottom of the shoe, lifting a little at the toe), split by a thin line, with a
+	# groove along the midsole and tread on the outsole.
+	var sole := _patch(
+		[
+			Vector2(-11.0, sole_top), Vector2(15.6, sole_top), Vector2(16.6, sole_top + 1.6), Vector2(16.2, -0.6),
+			Vector2(14.6, 0.9), Vector2(12.4, 1.6), Vector2(-10.6, 1.6),
+		],
+		midsole,
 		1
 	)
+	_fill_within(PackedVector2Array([Vector2(-20, -1.4), Vector2(30, -1.4), Vector2(30, 6), Vector2(-20, 6)]), sole, outsole)
+	var split := _span_at(sole, -1.4)
+	Smooth.stroke(self, PackedVector2Array([Vector2(split.x, -1.4), Vector2(split.y, -1.4)]), INK, 0.8)
+	var groove := (sole_top + 1.3 - 1.4) * 0.5
+	var along := _span_at(sole, groove)
+	Smooth.stroke(self, PackedVector2Array([Vector2(along.x + 1.0, groove), Vector2(along.y - 1.0, groove)]), midsole.darkened(0.18), 0.6)
+	for k in 9:
+		var x := -9.0 + k * 2.7
+		Smooth.stroke(self, PackedVector2Array([Vector2(x, -0.8), Vector2(x + 0.7, 0.3)]), outsole.darkened(0.35), 0.7)
+	# Laces criss-crossing the tongue between the eyelets.
+	var count := 3 + int(round((-13.0 - top) / 2.5))
+	for k in count:
+		var t := float(k) / float(maxi(count - 1, 1))
+		var at := Vector2(lerpf(0.4, 6.6, t), lerpf(top + 2.6, vamp - 0.6, t))
+		Smooth.circle(self, at + Vector2(-1.1, 1.3), 0.6, INK)
+		Smooth.stroke(self, PackedVector2Array([at + Vector2(-1.7, -1.0), at + Vector2(1.6, 0.9)]), INK, 2.2)
+		Smooth.stroke(self, PackedVector2Array([at + Vector2(-1.5, -0.9), at + Vector2(1.4, 0.8)]), lace, 1.2)
 	return shape
 
 
-func _laces(color: Color) -> void:
-	# Short crossings over the tongue.
-	for k in 3:
-		var at := Vector2(1.0 + k * 2.4, -10.5 + k * 1.1)
-		Smooth.stroke(self, PackedVector2Array([at + Vector2(-1.2, -0.8), at + Vector2(1.2, 0.8)]), color, 1.3)
-
-
 func _boot(buckle: Color) -> void:
-	var leather := Color(0.1, 0.1, 0.13)
-	_patch(
-		[Vector2(-8.5, -22), Vector2(3, -22), Vector2(4, -10), Vector2(12, -7), Vector2(14.5, -3), Vector2(-9.5, -3)],
+	var leather := Color(0.11, 0.1, 0.13)
+	var sole := Color(0.34, 0.21, 0.12)
+	var top := -23.0
+	var shape := _patch(
+		[
+			Vector2(-9.6, -4.4), Vector2(-9.8, top + 3.0), Vector2(-8.8, top), Vector2(1.2, top), Vector2(2.6, top + 3.0),
+			Vector2(3.8, -11.6), Vector2(10.6, -8.6), Vector2(14.7, -5.8), Vector2(15.1, -4.4),
+		],
 		leather,
 		2
 	)
-	# A stacked heel and a thin leather sole.
-	_patch([Vector2(-10, -4), Vector2(-2, -4), Vector2(-2.5, 1.5), Vector2(-9.5, 1.5)], Color(0.28, 0.17, 0.1), 1)
-	_patch([Vector2(-2, -3.5), Vector2(15, -3.5), Vector2(14.5, -0.5), Vector2(-2, -0.5)], Color(0.28, 0.17, 0.1), 1)
-	# Polish shine on the toe and the shaft, and a gold buckle strap.
-	Smooth.arc(self, Vector2(10, -4.5), 2.6, PI * 1.15, PI * 1.5, Color(1, 1, 1, 0.4), 1.3)
-	Smooth.stroke(self, PackedVector2Array([Vector2(-5.5, -19), Vector2(-5.5, -12)]), Color(1, 1, 1, 0.3), 1.8)
-	Smooth.stroke(self, PackedVector2Array([Vector2(-8.5, -15), Vector2(3.5, -15)]), INK, 3.2)
-	var buckle_box := PackedVector2Array([Vector2(-1.5, -17), Vector2(2.5, -17), Vector2(2.5, -13), Vector2(-1.5, -13)])
-	Smooth.fill(self, buckle_box, buckle)
-	Smooth.ring(self, buckle_box, INK, 1.0)
+	_shade(shape, -5.0, 8.0, leather.lightened(0.16), leather.darkened(0.05))
+	# The shaft's back seam and a pull loop at the top.
+	Smooth.stroke(self, PackedVector2Array([Vector2(-6.4, top + 1.5), Vector2(-6.0, -8.0)]), Color(1, 1, 1, 0.08), 0.8)
+	Smooth.arc(self, Vector2(-8.4, top), 1.8, PI, TAU, INK, 1.2)
+	# Laces crossing between gold hooks up the front.
+	for k in 4:
+		var y := top + 3.4 + k * 3.0
+		var x := lerpf(1.6, 3.3, float(k) / 3.0)
+		Smooth.stroke(self, PackedVector2Array([Vector2(x - 2.8, y - 0.8), Vector2(x + 0.4, y + 0.8)]), Color(0.62, 0.46, 0.3), 1.1)
+		Smooth.circle(self, Vector2(x + 0.7, y + 0.1), 0.8, buckle)
+	# A cap-toe seam with a row of punched dots.
+	Smooth.arc(self, Vector2(16.0, -4.4), 6.2, PI * 1.0, PI * 1.45, Color(0.32, 0.32, 0.38), 0.9)
+	for k in 4:
+		var a := lerpf(PI * 1.05, PI * 1.4, float(k) / 3.0)
+		Smooth.circle(self, Vector2(16.0, -4.4) + Vector2.from_angle(a) * 4.8, 0.35, Color(0.4, 0.4, 0.46))
+	# Polish: a shine on the toe and down the shaft.
+	Smooth.arc(self, Vector2(10.5, -4.8), 2.8, PI * 1.15, PI * 1.5, Color(1, 1, 1, 0.45), 1.2)
+	Smooth.stroke(self, PackedVector2Array([Vector2(-7.6, top + 3.0), Vector2(-7.6, top + 10.0)]), Color(1, 1, 1, 0.28), 1.6)
+	# A buckled strap round the ankle.
+	Smooth.stroke(self, PackedVector2Array([Vector2(-9.4, -13.6), Vector2(3.6, -12.4)]), INK, 3.4)
+	Smooth.stroke(self, PackedVector2Array([Vector2(-9.0, -13.6), Vector2(3.2, -12.4)]), leather.lightened(0.22), 1.8)
+	var box := PackedVector2Array([Vector2(-3.0, -15.2), Vector2(0.8, -14.9), Vector2(0.8, -11.2), Vector2(-3.0, -11.5)])
+	Smooth.fill(self, box, buckle)
+	Smooth.ring(self, box, INK, 0.9)
+	# The sole: a stitched welt under the foot and a stacked leather heel.
+	_patch([Vector2(-2.6, -4.7), Vector2(15.7, -4.7), Vector2(16.2, -2.6), Vector2(15.4, 0.6), Vector2(13.0, 1.3), Vector2(-2.6, 1.4)], sole, 1)
+	_stitch(PackedVector2Array([Vector2(-1.4, -3.5), Vector2(14.8, -3.5)]), Color(0.86, 0.72, 0.5), 0.6, 1.1, 0.9)
+	_patch([Vector2(-10.6, -4.9), Vector2(-2.5, -4.9), Vector2(-3.1, 1.6), Vector2(-10.0, 1.6)], sole.darkened(0.12), 1)
+	for y in [-2.6, -0.4]:
+		Smooth.stroke(self, PackedVector2Array([Vector2(-9.9, y), Vector2(-3.3, y)]), sole.lightened(0.18), 0.7)
 
 
 func _lab_sneaker(stripe: Color) -> void:
-	_sneaker(Color(0.95, 0.96, 0.97), Color(0.78, 0.8, 0.84))
-	# A toe cap seam, two green side stripes and grey laces.
-	Smooth.arc(self, Vector2(10, -3), 5.0, PI * 1.05, PI * 1.55, Color(0.62, 0.66, 0.72), 1.3)
+	var white := Color(0.96, 0.97, 0.98)
+	_sneaker(white, WHITE_SOLE, Color(0.62, 0.66, 0.72), -13.0, Color(0.6, 0.65, 0.72))
+	# Two green stripes slanting across the side, and a green heel tab.
 	for k in 2:
-		Smooth.stroke(self, PackedVector2Array([Vector2(-6.0 + k * 3.5, -4.5), Vector2(-2.0 + k * 3.5, -11.0)]), stripe, 1.8)
-	_laces(Color(0.55, 0.6, 0.68))
+		Smooth.stroke(self, PackedVector2Array([Vector2(-5.5 + k * 3.2, -5.6), Vector2(-1.6 + k * 3.2, -11.0)]), stripe, 1.7)
+	_panel([Vector2(-11.4, -14.4), Vector2(-8.4, -14.6), Vector2(-8.2, -9.6), Vector2(-10.9, -9.6)], stripe, 1, 0.9)
 
 
 func _tech_runner(glow: Color) -> void:
 	var upper := Color(0.13, 0.16, 0.3)
-	_sneaker(upper, Color(0.12, 0.13, 0.2), -12.0)
-	# A glowing line along the sole and a lightning bolt on the side.
-	Smooth.stroke(self, PackedVector2Array([Vector2(-9.5, -1.2), Vector2(14, -1.2)]), Color(glow, 0.35), 4.0)
-	Smooth.stroke(self, PackedVector2Array([Vector2(-9.5, -1.2), Vector2(14, -1.2)]), glow, 1.6)
-	Smooth.stroke(self, PackedVector2Array([Vector2(-5, -10), Vector2(-1, -7.5), Vector2(-3, -6.5), Vector2(2, -4.5)]), glow, 1.5)
-	_laces(Color(0.6, 0.85, 1.0, 0.8))
+	var shape := _sneaker(upper, Color(0.1, 0.11, 0.18), Color(0.07, 0.08, 0.12), -12.0, Color(0.6, 0.85, 1.0), -5.6)
+	# Mesh: a fine grid of dots over the upper.
+	var y := -11.0
+	while y < -5.6:
+		var x := -8.4 + fmod(y * 0.7, 1.4)
+		while x < 14.0:
+			if Geometry2D.is_point_in_polygon(Vector2(x, y), shape):
+				Smooth.circle(self, Vector2(x, y), 0.42, Color(upper.lightened(0.35), 0.8))
+			x += 2.2
+		y += 1.9
+	# The glowing line round the chunky sole, a lightning bolt on the side, a pull loop.
+	Smooth.stroke(self, PackedVector2Array([Vector2(-10.4, -3.5), Vector2(15.4, -3.5)]), Color(glow, 0.35), 3.6)
+	Smooth.stroke(self, PackedVector2Array([Vector2(-10.4, -3.5), Vector2(15.4, -3.5)]), glow, 1.3)
+	Smooth.stroke(self, PackedVector2Array([Vector2(-5.2, -10.0), Vector2(-1.2, -7.6), Vector2(-3.0, -6.8), Vector2(1.8, -5.0)]), glow, 1.4)
+	Smooth.arc(self, Vector2(-10.6, -12.4), 1.9, PI * 0.5, PI * 1.5, glow, 1.1)
 
 
 func _skate_shoe(upper: Color) -> void:
-	# Flat and chunky: a low upper on a thick gum sole.
-	var shape := _patch(
-		[Vector2(-8, -12), Vector2(3, -12), Vector2(7, -8.5), Vector2(13.5, -7.5), Vector2(14.5, -4), Vector2(-9.5, -4)],
-		upper,
-		2
-	)
-	_shade(shape, -4.0, 8.0, upper.lightened(0.12), upper.darkened(0.12))
-	_patch([Vector2(-10.5, -5), Vector2(15.5, -5), Vector2(15, 1.5), Vector2(-10.5, 1.5)], Color(0.8, 0.56, 0.32), 1)
-	Smooth.stroke(self, PackedVector2Array([Vector2(-10, -2), Vector2(15, -2)]), Color(0.62, 0.4, 0.2, 0.7), 1.0)
-	# A white side stripe swooping back, and a toe cap.
-	Smooth.stroke(self, PackedVector2Array([Vector2(-8, -6.5), Vector2(-3, -7), Vector2(1, -9.5)]), WHITE_SOLE, 2.4)
-	Smooth.arc(self, Vector2(11, -4.5), 4.0, PI * 1.05, PI * 1.6, upper.darkened(0.3), 1.3)
-	_laces(WHITE_SOLE)
+	# Flat and chunky: a low suede upper on a thick gum sole.
+	var gum := Color(0.84, 0.6, 0.35)
+	var shape := _sneaker(upper, gum, gum.darkened(0.25), -12.0, WHITE_SOLE, -6.0)
+	# A suede toe cap with stitching round it.
+	_fill_within(PackedVector2Array([Vector2(9.0, -14), Vector2(20, -14), Vector2(20, -5), Vector2(8.0, -5)]), shape, upper.darkened(0.12))
+	_stitch(PackedVector2Array([Vector2(9.4, -5.8), Vector2(9.0, -7.2), Vector2(10.4, -8.4)]), Color(1, 1, 1, 0.5), 0.5, 0.9, 0.8)
+	# The side stripe swooping back to the heel.
+	var stripe := PackedVector2Array([Vector2(-8.2, -7.6), Vector2(-4.0, -7.8), Vector2(-0.2, -9.0), Vector2(3.0, -10.6)])
+	Smooth.stroke(self, stripe, INK, 3.6)
+	Smooth.stroke(self, stripe, WHITE_SOLE, 2.0)
+	# A thick padded collar, and the sidewall texture on the gum sole.
+	Smooth.stroke(self, PackedVector2Array([Vector2(-9.4, -10.6), Vector2(-5.6, -11.0), Vector2(-2.2, -9.8)]), upper.darkened(0.2), 1.6)
+	for k in 12:
+		var x := -9.6 + k * 2.1
+		Smooth.stroke(self, PackedVector2Array([Vector2(x, -5.4), Vector2(x, -4.2)]), gum.darkened(0.2), 0.6)
 
 
 ## Top Dog's paws: a round furry foot with three toe lines and a pale pad edge.
@@ -384,13 +688,20 @@ func _paw(fur: Color) -> void:
 
 
 func _high_top(red: Color) -> void:
-	_sneaker(red, WHITE_SOLE, -17.0)
-	# A white toe cap, a round ankle patch and white laces.
-	Smooth.arc(self, Vector2(10, -3), 5.0, PI * 1.0, PI * 1.6, WHITE_SOLE, 2.2)
-	Smooth.circle(self, Vector2(-4.5, -12), 2.6, WHITE_SOLE)
-	Smooth.arc(self, Vector2(-4.5, -12), 2.6, 0.0, TAU, INK, 1.0)
+	var shape := _sneaker(red, WHITE_SOLE, WHITE_SOLE.darkened(0.14), -18.0, WHITE_SOLE, -6.0)
+	# The white rubber toe cap, with ridges across its bumper.
+	_fill_within(PackedVector2Array([Vector2(10.6, -12), Vector2(20, -12), Vector2(20, -5), Vector2(9.6, -5)]), shape, WHITE_SOLE)
+	Smooth.arc(self, Vector2(15.8, -5.6), 5.9, PI * 1.0, PI * 1.45, INK, 1.0)
 	for k in 3:
-		Smooth.stroke(self, PackedVector2Array([Vector2(-0.5 + k * 2.2, -15.0 + k * 2.0), Vector2(2.5 + k * 2.2, -13.5 + k * 2.0)]), WHITE_SOLE, 1.5)
+		var x := 12.4 + k * 1.3
+		Smooth.stroke(self, PackedVector2Array([Vector2(x, -5.6), Vector2(x, -4.4)]), Color(0.6, 0.6, 0.62), 0.6)
+	# A thin coloured stripe round the rubber sole.
+	Smooth.stroke(self, PackedVector2Array([Vector2(-10.6, -4.0), Vector2(15.8, -4.0)]), red, 0.9)
+	Smooth.stroke(self, PackedVector2Array([Vector2(-10.6, -3.0), Vector2(15.8, -3.0)]), INK, 0.5)
+	# The round ankle patch.
+	Smooth.circle(self, Vector2(-5.0, -13.0), 3.0, INK)
+	Smooth.circle(self, Vector2(-5.0, -13.0), 2.3, WHITE_SOLE)
+	Smooth.circle(self, Vector2(-5.0, -13.0), 1.0, red)
 
 
 func _draw_photo_head(face: Texture2D) -> void:
@@ -503,8 +814,18 @@ func _draw_vector_head(id: String, skin: Color, body: Color, trim: Color) -> voi
 			)
 
 
-## Outfit details below the neck: lab coat, bolt, hoodie, buttons.
-func _draw_costume_body(id: String, body: Color, trim: Color) -> void:
+## The outfit on the body (under the head): collars, lapels, buttons, zips, pockets,
+## seams, hems and folds.
+##   Beanie Master   a double-breasted captain's coat: wide lapels, two rows of brass
+##                   buttons, a gold epaulette
+##   Scientist       a white lab coat: notched lapels over a blue shirt and green tie, a
+##                   breast pocket with pens, lower pockets
+##   Electric Master a zip-up track jacket: a stand collar, cyan piping and a bolt badge
+##   Beanie Expert   a pullover hoodie: drawstrings, a kangaroo pocket, a ribbed waistband
+##   Hat Expert      a zip hoodie: zip, drawstrings, pocket, ribbed waistband
+##   Top Dog         fur, a white chest patch, a collar and tag
+##   anyone else     a crew-neck sweatshirt with a small chest logo
+func _draw_costume_body(id: String, body: Color, trim: Color, torso: PackedVector2Array) -> void:
 	match id:
 		"top_dog":
 			# Top Dog: soft fur strokes, the white chest patch, his blue collar and tag.
@@ -526,62 +847,168 @@ func _draw_costume_body(id: String, body: Color, trim: Color) -> void:
 			Smooth.circle(self, Vector2(2, -80), 3.6, INK)
 			Smooth.circle(self, Vector2(2, -80), 2.6, Color(0.82, 0.85, 0.9))
 			Smooth.circle(self, Vector2(1.2, -80.8), 0.8, Color.WHITE)
-		"chef_bruno":
-			# Scientist's lab coat: shirt in the V-neck, lapels, seam, buttons, pens in a pocket.
-			_patch([Vector2(-8, -88), Vector2(8, -88), Vector2(0, -68)], trim, 1)
-			Smooth.stroke(self, PackedVector2Array([Vector2(-11, -88), Vector2(0, -66), Vector2(11, -88)]), INK, 2.4)
-			Smooth.stroke(self, PackedVector2Array([Vector2(0, -66), Vector2(0, -36)]), INK, 2.0)
-			for button_y in [-58, -47]:
-				Smooth.circle(self, Vector2(4, button_y), 1.8, INK)
-			Smooth.stroke(self, PackedVector2Array([Vector2(-14, -64), Vector2(-14, -57)]), Color("#3f7ee8"), 2.6)
-			Smooth.stroke(self, PackedVector2Array([Vector2(-10, -63), Vector2(-10, -57)]), Color("#e2483d"), 2.6)
-			_patch([Vector2(-17, -59), Vector2(-6, -59), Vector2(-6, -50), Vector2(-16, -50)], body.darkened(0.06), 2)
-		"nova_spark":
-			_patch(
-				[
-					Vector2(0, -83),
-					Vector2(-9, -66),
-					Vector2(-1, -66),
-					Vector2(-4, -55),
-					Vector2(10, -72),
-					Vector2(2, -72)
-				],
-				trim,
-				0
-			)
-		"rico_skater":
-			_patch(
-				[Vector2(-21, -90), Vector2(-7, -88), Vector2(11, -90), Vector2(5, -76), Vector2(-9, -74)],
-				body.darkened(0.32)
-			)
-			Smooth.stroke(self, PackedVector2Array([Vector2(-5, -77), Vector2(-7, -64)]), CREAM, 2)
-			Smooth.stroke(self, PackedVector2Array([Vector2(1, -78), Vector2(3, -68)]), CREAM, 2)
-			_patch(
-				[Vector2(-9, -53), Vector2(7, -53), Vector2(13, -43), Vector2(-14, -43)], body.darkened(0.18), 1
-			)
-		"hat_expert":
-			# A black zip hoodie: a ribbed waistband, a zip with a pull tab, drawstrings
-			# with metal tips, and a rounded front pocket.
-			var band := Geometry2D.intersect_polygons(
-				rounded(PackedVector2Array(TORSO_POINTS), 3),
-				PackedVector2Array([Vector2(-40, -42), Vector2(40, -42), Vector2(40, 0), Vector2(-40, 0)])
-			)
-			for piece in band:
-				Smooth.fill(self, piece, body.lightened(0.16))
-			Smooth.stroke(self, PackedVector2Array([Vector2(-22, -42), Vector2(20, -42)]), INK, 1.6)
-			for x in range(-16, 18, 5):
-				Smooth.stroke(self, PackedVector2Array([Vector2(x, -40), Vector2(x, -35)]), body.darkened(0.2), 1.0)
-			Smooth.stroke(self, PackedVector2Array([Vector2(-1, -86), Vector2(-1, -42)]), Color(0.72, 0.75, 0.82), 1.8)
-			_patch([Vector2(-3.5, -78), Vector2(1.5, -78), Vector2(1, -70), Vector2(-3, -70)], Color(0.78, 0.8, 0.86), 1)
-			for string in [[-6.0, -84.0, -7.5, -64.0], [4.0, -84.0, 5.5, -66.0]]:
-				Smooth.stroke(self, PackedVector2Array([Vector2(string[0], string[1]), Vector2(string[2], string[3])]), CREAM, 1.8)
-				Smooth.circle(self, Vector2(string[2], string[3] + 1.5), 1.8, Color(0.78, 0.8, 0.86))
-			_patch(
-				[Vector2(-14, -60), Vector2(12, -60), Vector2(16, -45), Vector2(-17, -45)], body.lightened(0.1), 2
-			)
-			Smooth.stroke(self, PackedVector2Array([Vector2(-11, -59), Vector2(-16, -46)]), INK, 1.4)
-			Smooth.stroke(self, PackedVector2Array([Vector2(9, -59), Vector2(15, -46)]), INK, 1.4)
-			Smooth.stroke(self, PackedVector2Array([Vector2(-1, -60), Vector2(-1, -45)]), Color(0.72, 0.75, 0.82), 1.8)
 		"captain_barnaby":
-			for y in [-70, -59, -48]:
-				Smooth.circle(self, Vector2(-6, y), 2.6, trim)
+			_captain_coat(body, trim, torso)
+		"chef_bruno":
+			_lab_coat(body, trim, torso)
+		"nova_spark":
+			_track_jacket(body, trim, torso)
+		"rico_skater":
+			_pullover_hoodie(body, trim, torso)
+		"hat_expert":
+			_zip_hoodie(body, torso)
+		_:
+			_crew_sweatshirt(body, trim, torso)
+
+
+func _captain_coat(body: Color, trim: Color, torso: PackedVector2Array) -> void:
+	var dark := body.darkened(0.22)
+	# Wide lapels folded back from the collar, darker, with a gold edge.
+	for lapel: Array in [
+		[Vector2(-17, -88), Vector2(-6, -86), Vector2(-1.5, -64), Vector2(-8.5, -69), Vector2(-20, -79)],
+		[Vector2(5, -86), Vector2(15, -89), Vector2(18.5, -80), Vector2(8, -69), Vector2(2.5, -64)],
+	]:
+		for piece in _fill_within(PackedVector2Array(lapel), torso, dark):
+			Smooth.ring(self, piece, Color(trim, 0.85), 0.8)
+	# The front edge where the coat wraps over, from the lapels to the hem.
+	Smooth.stroke(self, PackedVector2Array([Vector2(1.5, -64), Vector2(2.2, -50), Vector2(2.6, -40)]), INK, 1.4)
+	Smooth.stroke(self, PackedVector2Array([Vector2(3.4, -63), Vector2(4.0, -40)]), Color(1, 1, 1, 0.1), 1.0)
+	# Two rows of brass buttons.
+	for y in [-60.0, -51.0, -42.0]:
+		for x in [-7.5, 8.0]:
+			_button(Vector2(x, y), trim, 1.8)
+	# A gold epaulette on the far shoulder, with its fringe.
+	var board := _patch([Vector2(-26, -84.5), Vector2(-13.5, -89), Vector2(-11.5, -85), Vector2(-23.5, -80.5)], trim, 2)
+	_shade(board, -22.0, -14.0, trim.lightened(0.2), trim.darkened(0.12))
+	for k in 5:
+		var at := Vector2(-24.4 + k * 2.6, -80.6 - k * 1.0)
+		Smooth.stroke(self, PackedVector2Array([at, at + Vector2(-0.6, 3.6)]), trim.darkened(0.15), 1.1)
+	# Soft creases at the waist, and a darker hem.
+	_fold(PackedVector2Array([Vector2(-21, -49), Vector2(-17, -46.5)]))
+	_fold(PackedVector2Array([Vector2(17.5, -50), Vector2(14.5, -46.5)]))
+
+
+func _lab_coat(body: Color, trim: Color, _torso: PackedVector2Array) -> void:
+	var shirt := Color(0.62, 0.78, 0.95)
+	# The shirt and a green tie in the V of the coat.
+	_patch([Vector2(-9, -89), Vector2(9, -89), Vector2(0, -63)], shirt, 1)
+	Smooth.stroke(self, PackedVector2Array([Vector2(-3.0, -84), Vector2(0, -80), Vector2(3.0, -84)]), shirt.darkened(0.2), 0.8)
+	_patch([Vector2(-1.8, -84.5), Vector2(1.8, -84.5), Vector2(1.3, -81.0), Vector2(-1.3, -81.0)], trim.darkened(0.1), 1)
+	_patch([Vector2(-1.4, -81.5), Vector2(1.4, -81.5), Vector2(2.6, -70.5), Vector2(0, -67), Vector2(-2.6, -70.5)], trim, 1)
+	# Notched lapels, folded back from the collar to the first button.
+	for lapel: Array in [
+		[Vector2(-13, -90), Vector2(-6.5, -88.5), Vector2(-0.6, -63.5), Vector2(-5, -67.5), Vector2(-10.5, -79), Vector2(-14.5, -81)],
+		[Vector2(6.5, -88.5), Vector2(13, -90), Vector2(15.5, -82), Vector2(11, -79), Vector2(5, -67.5), Vector2(0.6, -63.5)],
+	]:
+		var shape := _patch(PackedVector2Array(lapel), body.darkened(0.03), 1)
+		_shade(shape, -6.0, 8.0, body, body.darkened(0.1))
+	# The front edge down to the hem, with buttons.
+	Smooth.stroke(self, PackedVector2Array([Vector2(0.6, -63.5), Vector2(1.0, -40.0)]), INK, 1.4)
+	for y in [-56.0, -46.0]:
+		_button(Vector2(4.6, y), Color(0.86, 0.88, 0.92), 1.5)
+	# A breast pocket with two pens, and a lower pocket on each side.
+	Smooth.stroke(self, PackedVector2Array([Vector2(-15, -69), Vector2(-15, -61)]), Color("#3f7ee8"), 2.4)
+	Smooth.stroke(self, PackedVector2Array([Vector2(-11, -68), Vector2(-11, -61)]), Color("#e2483d"), 2.4)
+	Smooth.circle(self, Vector2(-15, -69.5), 1.1, Color(0.85, 0.87, 0.9))
+	for pocket: Rect2 in [Rect2(-18.5, -63, 11, 8), Rect2(-20, -48, 11.5, 9.5), Rect2(6.5, -48, 11, 9.5)]:
+		_panel(TechPhone.rounded_rect(pocket, 1.4), body.darkened(0.03), 0, 0.9)
+		_stitch(PackedVector2Array([pocket.position + Vector2(1.2, 1.8), Vector2(pocket.end.x - 1.2, pocket.position.y + 1.8)]), Color(0, 0, 0, 0.25), 0.5, 1.0, 0.8)
+	# Folds at the sides.
+	_fold(PackedVector2Array([Vector2(-21, -66), Vector2(-18.5, -60)]), 0.14)
+	_fold(PackedVector2Array([Vector2(17.5, -64), Vector2(16, -58)]), 0.14)
+
+
+func _track_jacket(body: Color, trim: Color, torso: PackedVector2Array) -> void:
+	# A darker shoulder yoke with cyan piping along its seam.
+	_fill_within(PackedVector2Array([Vector2(-60, -200), Vector2(60, -200), Vector2(60, -81), Vector2(-60, -76)]), torso, body.darkened(0.2))
+	var left := _span_at(torso, -76.5)
+	var right := _span_at(torso, -80.5)
+	Smooth.stroke(self, PackedVector2Array([Vector2(left.x + 0.5, -76.4), Vector2(right.y - 0.5, -80.6)]), trim, 1.2)
+	# A stand-up collar round the neck.
+	_patch([Vector2(-16, -91), Vector2(15, -91), Vector2(14, -84.5), Vector2(-15, -84.5)], body.darkened(0.25), 2)
+	# Piping down the far side seam.
+	Smooth.stroke(self, PackedVector2Array([Vector2(-20.4, -74), Vector2(-18.6, -41)]), trim, 1.2)
+	# The zip: metal teeth down the middle, with its pull at the top.
+	Smooth.stroke(self, PackedVector2Array([Vector2(1.2, -81), Vector2(1.6, -40)]), Color(0.62, 0.66, 0.74), 1.6)
+	var y := -79.0
+	while y < -41.0:
+		Smooth.stroke(self, PackedVector2Array([Vector2(0.4, y), Vector2(2.4, y)]), Color(0.42, 0.45, 0.52), 0.6)
+		y += 1.8
+	_panel([Vector2(-0.4, -79), Vector2(3.0, -79), Vector2(2.6, -73), Vector2(0.0, -73)], Color(0.78, 0.8, 0.86), 1, 0.9)
+	# The bolt badge on the chest.
+	_patch([Vector2(9, -76), Vector2(4.5, -67), Vector2(8.5, -67), Vector2(6.5, -59), Vector2(14.5, -70), Vector2(10.5, -70)], trim, 0)
+	Smooth.stroke(self, PackedVector2Array([Vector2(8.5, -74), Vector2(6.2, -69.4)]), Color(1, 1, 1, 0.55), 0.9)
+	# A ribbed hem with a cyan stripe, and creases at the waist.
+	_hem_band(torso, -41.0, body.darkened(0.22), true)
+	var hem := _span_at(torso, -39.0)
+	Smooth.stroke(self, PackedVector2Array([Vector2(hem.x + 0.6, -39.0), Vector2(hem.y - 0.6, -39.0)]), Color(trim, 0.8), 0.9)
+	_fold(PackedVector2Array([Vector2(-20, -52), Vector2(-16.5, -48.5)]))
+	_fold(PackedVector2Array([Vector2(17, -53), Vector2(14.5, -49)]))
+
+
+func _pullover_hoodie(body: Color, trim: Color, torso: PackedVector2Array) -> void:
+	# Drawstrings from the hood, with metal tips.
+	for string in [[-6.0, -85.0, -7.0, -66.0], [4.0, -85.0, 5.0, -68.0]]:
+		Smooth.stroke(self, PackedVector2Array([Vector2(string[0], string[1]), Vector2(string[2], string[3])]), CREAM, 1.8)
+		Smooth.circle(self, Vector2(string[2], string[3] + 1.6), 1.7, Color(0.78, 0.8, 0.86))
+	# A small print on the chest.
+	Smooth.circle(self, Vector2(-1.0, -73.0), 3.6, INK)
+	Smooth.circle(self, Vector2(-1.0, -73.0), 2.8, trim)
+	Smooth.stroke(self, PackedVector2Array([Vector2(-2.6, -73), Vector2(0.6, -73)]), Color.WHITE, 1.0)
+	# The kangaroo pocket across the belly, open at both sides, stitched along the top.
+	var pocket := _panel([Vector2(-15.5, -60), Vector2(12.5, -60), Vector2(17.5, -43.5), Vector2(-19.5, -43.5)], body.darkened(0.05), 1, 1.3)
+	_shade(pocket, -12.0, 10.0, body.lightened(0.06), body.darkened(0.14))
+	Smooth.stroke(self, PackedVector2Array([Vector2(-14.2, -58.5), Vector2(-17.4, -51.0), Vector2(-17.0, -45.0)]), Color(0, 0, 0, 0.3), 1.2)
+	Smooth.stroke(self, PackedVector2Array([Vector2(11.4, -58.5), Vector2(15.0, -51.0), Vector2(15.4, -45.0)]), Color(0, 0, 0, 0.3), 1.2)
+	_stitch(PackedVector2Array([Vector2(-13.0, -58.2), Vector2(10.4, -58.2)]), body.lightened(0.3), 0.6)
+	# A ribbed waistband, and creases.
+	_hem_band(torso, -41.0, body.darkened(0.1), true)
+	_fold(PackedVector2Array([Vector2(-21, -66), Vector2(-18, -62)]))
+	_fold(PackedVector2Array([Vector2(17.5, -66), Vector2(15, -62)]))
+
+
+func _zip_hoodie(body: Color, _torso: PackedVector2Array) -> void:
+	# A black zip hoodie: a ribbed waistband, a zip with a pull tab, drawstrings
+	# with metal tips, and a rounded front pocket.
+	var band := Geometry2D.intersect_polygons(
+		rounded(PackedVector2Array(TORSO_POINTS), 3),
+		PackedVector2Array([Vector2(-40, -42), Vector2(40, -42), Vector2(40, 0), Vector2(-40, 0)])
+	)
+	for piece in band:
+		Smooth.fill(self, piece, body.lightened(0.16))
+	Smooth.stroke(self, PackedVector2Array([Vector2(-22, -42), Vector2(20, -42)]), INK, 1.6)
+	for x in range(-16, 18, 5):
+		Smooth.stroke(self, PackedVector2Array([Vector2(x, -40), Vector2(x, -35)]), body.darkened(0.2), 1.0)
+	Smooth.stroke(self, PackedVector2Array([Vector2(-1, -86), Vector2(-1, -42)]), Color(0.72, 0.75, 0.82), 1.8)
+	var y := -84.0
+	while y < -43.0:
+		Smooth.stroke(self, PackedVector2Array([Vector2(-1.9, y), Vector2(-0.1, y)]), Color(0.45, 0.48, 0.55), 0.5)
+		y += 1.8
+	_patch([Vector2(-3.5, -78), Vector2(1.5, -78), Vector2(1, -70), Vector2(-3, -70)], Color(0.78, 0.8, 0.86), 1)
+	for string in [[-6.0, -84.0, -7.5, -64.0], [4.0, -84.0, 5.5, -66.0]]:
+		Smooth.stroke(self, PackedVector2Array([Vector2(string[0], string[1]), Vector2(string[2], string[3])]), CREAM, 1.8)
+		Smooth.circle(self, Vector2(string[2], string[3] + 1.5), 1.8, Color(0.78, 0.8, 0.86))
+	_panel([Vector2(-14, -60), Vector2(12, -60), Vector2(16, -45), Vector2(-17, -45)], body.lightened(0.1), 1, 1.3)
+	Smooth.stroke(self, PackedVector2Array([Vector2(-11, -59), Vector2(-16, -46)]), INK, 1.4)
+	Smooth.stroke(self, PackedVector2Array([Vector2(9, -59), Vector2(15, -46)]), INK, 1.4)
+	Smooth.stroke(self, PackedVector2Array([Vector2(-1, -60), Vector2(-1, -45)]), Color(0.72, 0.75, 0.82), 1.8)
+	_fold(PackedVector2Array([Vector2(-21, -66), Vector2(-18, -62)]), 0.3)
+	_fold(PackedVector2Array([Vector2(17.5, -66), Vector2(15, -62)]), 0.3)
+
+
+func _crew_sweatshirt(body: Color, trim: Color, torso: PackedVector2Array) -> void:
+	# A ribbed crew collar, showing at the sides of the head.
+	var collar := PackedVector2Array([Vector2(-17, -89), Vector2(-9, -82), Vector2(0, -80.5), Vector2(9, -82), Vector2(16, -89)])
+	Smooth.stroke(self, collar, INK, 4.6)
+	Smooth.stroke(self, collar, body.lightened(0.14), 2.8)
+	# Raglan seams from the collar down to the underarms.
+	Smooth.stroke(self, PackedVector2Array([Vector2(-14, -85), Vector2(-21.5, -66)]), Color(0, 0, 0, 0.3), 0.9)
+	Smooth.stroke(self, PackedVector2Array([Vector2(12, -85), Vector2(19, -68)]), Color(0, 0, 0, 0.3), 0.9)
+	# A small logo on the chest.
+	_panel([Vector2(-12.5, -72), Vector2(-3, -72), Vector2(-3, -65), Vector2(-12.5, -65)], trim, 2, 0.9)
+	for line: Array in [[-70.2, 7.0], [-67.0, 5.0]]:
+		Smooth.stroke(self, PackedVector2Array([Vector2(-11.2, line[0]), Vector2(-11.2 + float(line[1]), line[0])]), body, 1.2)
+	# A ribbed hem, and creases.
+	_hem_band(torso, -41.0, body.darkened(0.08), true)
+	_fold(PackedVector2Array([Vector2(-21, -52), Vector2(-17.5, -48.5)]))
+	_fold(PackedVector2Array([Vector2(17, -53), Vector2(14.5, -49)]))

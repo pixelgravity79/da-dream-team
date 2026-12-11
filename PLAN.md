@@ -796,3 +796,17 @@ The return now ends in a cartoon splat (`Fighter._play_return`, `splat_scale`, `
   - The versus backdrop (redrawn every frame for its speed lines) is one batched draw. The gradients use `Smooth.fill_colors`, the rings `Smooth.band` (a cheap triangle strip instead of wide stroked arcs), and the speed lines are flat quads.
   - Each fighter panel and its stage (rays, glow, pedestal) is batched, and the panel's speed stripes are clipped once per size instead of every frame.
   - The HEALTH / POWER / RANGE pips (15 per panel, each several shapes) and each card's stripes and glow are batched.
+
+## Reworked character models (clothing and shoes)
+- Same cartoon style and the same silhouettes (the hitboxes are unchanged), with clothes and shoes built like real ones (`FighterArt`):
+  - **Shoes** (`_sneaker`): a tongue in the throat, laces crossing between eyelets, a padded collar, a heel counter, a stitched toe box, and a midsole plus rubber outsole with tread as one boldly outlined sole.
+  - Beanie Master: polished lace-up boots with gold hooks, a buckled ankle strap, a cap-toe, a stitched welt and a stacked heel.
+  - Scientist: white leather sneakers with green stripes and a heel tab.
+  - Electric Master: mesh runners on a chunky glowing sole.
+  - Beanie Expert: suede skate shoes on a gum sole with a side stripe.
+  - Hat Expert: canvas high-tops with a rubber toe cap, a sole stripe and an ankle patch.
+  - **Trousers** (`_draw_legs`, `_draw_hems`): knee folds. Uniform trousers with a gold stripe tucked into the boots; pressed slacks with a crease; track pants with two stripes and ribbed ankles; chinos with a stitched seam; jeans with gold double stitching, a faded knee and rolled cuffs. Hems break over the shoes.
+  - **Outfits** (`_draw_costume_body`): a double-breasted captain's coat (lapels with a gold edge, two rows of brass buttons, an epaulette, long tails); a lab coat (notched lapels, shirt and tie, breast pocket with pens, lower pockets, long tails); a track jacket (stand collar, zip, piping, bolt badge, ribbed hem); a pullover hoodie (hood, drawstrings, kangaroo pocket, ribbed waistband); the zip hoodie; and a crew-neck sweatshirt with a chest logo for the Tech Visitor.
+  - **Sleeves** (`_draw_arm_shapes`): an elbow crease and shading, cuffs (gold rings and a shirt cuff, a turned-back lab-coat cuff, ribbed cuffs), and a thumb on the hand.
+  - Small sewn-on pieces use `_panel` (a thinner outline) so they don't drown in ink.
+- A fighter redraws only when something changes (landing, turning, a slope under its feet), so the extra detail (about 1 ms more per redraw) doesn't cost frame rate.
