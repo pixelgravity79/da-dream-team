@@ -810,3 +810,20 @@ The return now ends in a cartoon splat (`Fighter._play_return`, `splat_scale`, `
   - **Sleeves** (`_draw_arm_shapes`): an elbow crease and shading, cuffs (gold rings and a shirt cuff, a turned-back lab-coat cuff, ribbed cuffs), and a thumb on the hand.
   - Small sewn-on pieces use `_panel` (a thinner outline) so they don't drown in ink.
 - A fighter redraws only when something changes (landing, turning, a slope under its feet), so the extra detail (about 1 ms more per redraw) doesn't cost frame rate.
+
+## Smoother models, fixed shoes
+- **Shoes rebuilt** as rounder, chunkier cartoon sneakers (`_sneaker`):
+  - A soft padded tongue instead of a spike.
+  - Laces as short rounded bars inside the shoe's outline (they used to stick out).
+  - Toe caps and heel tabs as colour panels instead of seam lines; the toe seam had been drawn outside the shoe as a grey hook.
+  - A clean two-tone sole with no tick marks.
+  - The runner's stray pull loop is gone, and the boot is simplified.
+  - Stripes, bolts and swooshes are clipped to the shoe (`Geometry2D.intersect_polyline_with_polygon`).
+- **Trousers** flare a touch and tuck behind the shoe; only jeans cuffs and track-pant ribs sit over it.
+- **Smoother look**:
+  - `Smooth.begin(item, soft)`: see-through details on fighters (creases, shading, glows) get the smooth edge too.
+  - `_shade` lays soft gradients (`Smooth.fill_colors`, exact per vertex) instead of hard light and dark bands.
+  - Creases (`_fold`) and sleeve light and shadow (`_glint`) are tapered brush-like curves.
+  - Zip ticks and most stitch dashes became clean lines, and ribs are fainter.
+  - Long coats are one outline with their tails (`_with_coat_tails`), open at the front.
+- **Speed**: the body with its outfit, and the shoe, are worked out once per character and kept (`Smooth.take` / `Smooth.replay`, `_art_cache`). A redraw only rebuilds the legs: about 1.4 ms, as before the rework, with an identical picture.

@@ -22,8 +22,12 @@ const MIN_EDGE := 0.15
 static var _batches: Dictionary = {}
 
 
-static func begin(item: CanvasItem) -> void:
+## `soft`: see-through shapes get the smooth edge too (their fading strip lies outside the
+## shape, so it never darkens the shape itself). Off by default, for drawings where
+## see-through pieces meet edge to edge (a ring's two halves would show their seam).
+static func begin(item: CanvasItem, soft: bool = false) -> void:
 	_batches[item.get_instance_id()] = _Batch.new(edge_width(item))
+	_batches[item.get_instance_id()].soft = soft
 
 
 static func flush(item: CanvasItem) -> void:
@@ -35,6 +39,30 @@ static func flush(item: CanvasItem) -> void:
 static func end(item: CanvasItem) -> void:
 	flush(item)
 	_batches.erase(item.get_instance_id())
+
+
+## Takes the triangles collected on `item` since the last flush without drawing them, so
+## a drawing that never changes can be kept and drawn again with replay.
+static func take(item: CanvasItem) -> Array:
+	var batch := _batch_of(item)
+	if batch == null:
+		return []
+	var taken := [batch.points, batch.colors, batch.indices]
+	batch.points = PackedVector2Array()
+	batch.colors = PackedColorArray()
+	batch.indices = PackedInt32Array()
+	return taken
+
+
+## Draws triangles kept with take (into the batch if there is one).
+static func replay(item: CanvasItem, taken: Array) -> void:
+	if taken.size() < 3 or (taken[2] as PackedInt32Array).is_empty():
+		return
+	var batch := _batch_of(item)
+	if batch != null:
+		batch.add_triangles(taken[0], taken[1], taken[2])
+	else:
+		RenderingServer.canvas_item_add_triangle_array(item.get_canvas_item(), taken[2], taken[0], taken[1])
 
 
 static func _batch_of(item: CanvasItem) -> _Batch:
@@ -97,7 +125,7 @@ static func fill(item: CanvasItem, shape: Variant, color: Color) -> void:
 		return
 	var batch := _batch_of(item)
 	if batch != null:
-		if batch.add(points, color, color.a >= 0.99):
+		if batch.add(points, color, color.a >= 0.99 or batch.soft):
 			return
 		# A shape the batch cannot cut into triangles: drawn on its own, in order.
 		batch.send(item)
@@ -216,6 +244,7 @@ static func _has_hole(pieces: Array) -> bool:
 ## One item's collected triangles (see begin).
 class _Batch:
 	var edge := 1.0
+	var soft := false
 	var points := PackedVector2Array()
 	var colors := PackedColorArray()
 	var indices := PackedInt32Array()
