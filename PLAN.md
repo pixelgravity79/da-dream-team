@@ -827,3 +827,6 @@ The return now ends in a cartoon splat (`Fighter._play_return`, `splat_scale`, `
   - Zip ticks and most stitch dashes became clean lines, and ribs are fainter.
   - Long coats are one outline with their tails (`_with_coat_tails`), open at the front.
 - **Speed**: the body with its outfit, and the shoe, are worked out once per character and kept (`Smooth.take` / `Smooth.replay`, `_art_cache`). A redraw only rebuilds the legs: about 1.4 ms, as before the rework, with an identical picture.
+
+## No legs below picked cards
+- A roster card keeps MAX_LIFT of room above it and rises into that room when it is picked or hovered. The card clips to its whole control, room included, so the fighter's legs showed in a strip below the lifted card. The portrait sprite now uses a region that ends at the card's drawn bottom (`_card_rect().end.y`), in one-row cards and two-row tags alike.

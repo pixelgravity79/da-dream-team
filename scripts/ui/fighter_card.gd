@@ -179,6 +179,11 @@ func _layout_art() -> void:
 	_update_portrait(fit)
 	_portrait.position = origin
 	_portrait.scale = Vector2.ONE * fit * bounce / _render_scale
+	# Keep the picture inside the card as drawn: when the card lifts (picked or hovered),
+	# the fighter's legs must not show in the room it rose from.
+	var rows := (_card_rect().end.y - origin.y) / _portrait.scale.y - _portrait.offset.y
+	_portrait.region_enabled = true
+	_portrait.region_rect = Rect2(0, 0, _viewport.size.x, clampf(rows, 0.0, float(_viewport.size.y)))
 	_portrait.modulate = Color(1, 1, 1, 0.45) if _locked else Color.WHITE
 	if not unlocked:
 		_portrait.modulate = Color(0.05, 0.06, 0.1, 0.92)

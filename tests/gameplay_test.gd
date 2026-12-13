@@ -1337,6 +1337,16 @@ func _check_brain_freeze() -> void:
 	_check(GameSettings.show_fps() and select.find_child("FpsButton", true, false) != null, "the FPS button turns the counter on, and it is saved")
 	select.toggle_fps()
 	_check(not GameSettings.show_fps(), "and off again")
+	var lifted := select.find_children("*", "FighterCard", true, false)
+	if not lifted.is_empty():
+		var card := lifted[0] as FighterCard
+		card.set("_lift", FighterCard.MAX_LIFT)
+		card._layout_art()
+		var picture := card.get("_portrait") as Sprite2D
+		var picture_bottom := picture.position.y + (picture.offset.y + picture.region_rect.size.y) * picture.scale.y
+		_check(picture.region_enabled and picture_bottom <= card._card_rect().end.y + 0.5, "a lifted (picked or hovered) card's fighter stays inside it: no legs below the card (%.1f <= %.1f)" % [picture_bottom, card._card_rect().end.y])
+		card.set("_lift", 0.0)
+		card._layout_art()
 	var rate_button := select.find_child("Fps60Button", true, false) as Button
 	var rate_was := GameSettings.fps_target()
 	GameSettings.set_fps_target(30)
