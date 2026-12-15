@@ -39,6 +39,14 @@ var _tv_time: float = 0.0
 var _tv_hp: float = 0.0
 var _tv_turn: int = 0
 var _tv_saw_interlude: bool = false
+var _fs_arena: Node
+var _fs_slow: FinisherSlowMotion
+var _fs_faller: Fighter
+var _fs_falls: bool = false
+var _fs_frames: int = 0
+var _fs_slowest: Dictionary = {}
+var _fs_leaned: bool = false
+var _fs_landed_defeated: bool = false
 
 
 func _initialize() -> void:
@@ -87,6 +95,10 @@ func _process(delta: float) -> bool:
 				_phase = 21
 		21:
 			if _visitor_step(delta):
+				_start_fall_slowmo()
+				_phase = 22
+		22:
+			if _fall_slowmo_step():
 				_start_phone_layout()
 				_phase = 3
 		3:
@@ -1022,6 +1034,65 @@ func _check(condition: bool, label: String) -> void:
 
 func _check_near(actual: float, expected: float, label: String, tolerance: float = 0.001) -> void:
 	_check(absf(actual - expected) <= tolerance, "%s (got %.4f, want %.4f)" % [label, actual, expected])
+
+
+## A deadly fall: a fighter with no more health than the fall takes is knocked over a
+## cliff edge for real (Knockback.simulate); the game should slow as they go over (the
+## camera leaning in), slow again for the fatal landing, and then come back to speed.
+func _start_fall_slowmo() -> void:
+	MatchSetup.apply_on_start = false
+	_fs_arena = (load(MatchSetup.ARENA_SCENE) as PackedScene).instantiate()
+	_fs_arena.set("player_one_roster_index", 3)
+	_fs_arena.set("player_two_roster_index", 0)
+	_fs_arena.set("player_one_is_ai", false)
+	_fs_arena.set("player_two_is_ai", false)
+	_fs_arena.set("terrain_seed", 9)
+	_fs_arena.set("fair_first_turn", false)
+	root.add_child(_fs_arena)
+	_fs_slow = _fs_arena.get_node("FinisherSlowMotion") as FinisherSlowMotion
+	_fs_faller = _fs_arena.get("player_two") as Fighter
+	var surface: PackedVector2Array = _fs_arena.get("terrain_surface")
+	_fs_faller.current_hp = 12.0
+	var flight := Knockback.simulate(surface, _fs_faller.position, Vector2(-1400, -420), 0.0, -100000.0, 100000.0)
+	_fs_falls = flight["falls"]
+	_fs_faller.start_knockback(flight, 3.0, false, surface)
+	_fs_faller.returned.connect(func(_f: Fighter) -> void: _fs_landed_defeated = _fs_faller.is_defeated())
+	_fs_frames = 0
+	_fs_slowest.clear()
+	_fs_leaned = false
+	_fs_landed_defeated = false
+
+
+func _fall_slowmo_step() -> bool:
+	_fs_frames += 1
+	var why := _fs_slow.reason()
+	if why != FinisherSlowMotion.Reason.NONE:
+		_fs_slowest[why] = minf(float(_fs_slowest.get(why, 1.0)), Engine.time_scale)
+		var camera := _fs_arena.get_node("Camera2D") as FollowCamera
+		_fs_leaned = _fs_leaned or camera.lean_on == _fs_faller
+	var done := _fs_faller.is_settled() and _fs_faller.is_defeated() and not _fs_slow.is_active()
+	if not done and _fs_frames < 3000:
+		return false
+	_check(_fs_falls, "the test knock really carries the fighter over the edge")
+	_check(float(_fs_slowest.get(FinisherSlowMotion.Reason.FALL, 1.0)) <= FinisherSlowMotion.FALL_SCALE + 0.05 and _fs_leaned, "a deadly fall goes over the edge in slow motion, the camera leaning in (%.2f)" % float(_fs_slowest.get(FinisherSlowMotion.Reason.FALL, 1.0)))
+	_check(float(_fs_slowest.get(FinisherSlowMotion.Reason.LANDING, 1.0)) <= FinisherSlowMotion.LANDING_SCALE + 0.05, "and the fatal landing back on their spot is slow too (%.2f)" % float(_fs_slowest.get(FinisherSlowMotion.Reason.LANDING, 1.0)))
+	_check(_fs_landed_defeated, "the fall's damage knocks them out as they land")
+	_check(is_equal_approx(Engine.time_scale, 1.0) and (_fs_arena.get_node("Camera2D") as FollowCamera).lean_on == null, "then the game is back to full speed and the camera lets go")
+	# A fall someone survives stays at full speed.
+	var survivor := _fs_arena.get("player_one") as Fighter
+	survivor.current_hp = 100.0
+	var surface: PackedVector2Array = _fs_arena.get("terrain_surface")
+	var flight := Knockback.simulate(surface, survivor.position, Vector2(900, -300), 0.0, -100000.0, 100000.0)
+	survivor.start_knockback(flight, 3.0, false, surface)
+	var slowed := false
+	for i in 120:
+		survivor._process(1.0 / 60.0)
+		_fs_slow._process(1.0 / 60.0)
+		slowed = slowed or _fs_slow.reason() == FinisherSlowMotion.Reason.FALL
+	_check(flight["falls"] and not slowed, "a fall the fighter will survive is not slowed")
+	_fs_slow._stop()
+	_fs_arena.queue_free()
+	return true
 
 
 ## The Tech Visitor: who he aims at, how hard he hits, when he may come, and one visit.

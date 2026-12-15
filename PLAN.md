@@ -848,3 +848,9 @@ The return now ends in a cartoon splat (`Fighter._play_return`, `splat_scale`, `
   - A throw that covers two lessons (a first throw that hits, a hit that is a headshot) skips the second.
   - Field hints sit on their own layer over the card: a finger showing the drag, a bouncing arrow over the dummy, a ring round its head, TAP!/CLICK! by the weapon in the air, and a glow round the WIND box.
   - The card fades a little while the aiming dots pass behind it, and a lot while the shot does.
+
+## Slow motion for deadly falls
+- `FinisherSlowMotion` handles three moments now (`Reason`): the finishing blow (as before), a deadly fall, and the fatal landing.
+- **Deadly fall:** a fighter knocked towards a cliff edge who will not survive it (the hit already knocked them out, or their health is no more than `Knockback.FALL_DAMAGE`). The game slows to 0.3x from just before the edge (`FALL_LEAD` game seconds, via `Fighter.seconds_to_fall`) through the plunge. The camera leans in on them (`FollowCamera.lean_on`, `LEAN_ZOOM`), and it eases out once they drop out of sight.
+- **Fatal landing:** if they come back down for the landing that knocks them out, it slows to 0.25x just before touchdown (`Fighter.return_landing_in`), holds a moment, then eases out.
+- Falls someone survives, and minions, stay at full speed. Only the clock changes, so online play stays in sync.

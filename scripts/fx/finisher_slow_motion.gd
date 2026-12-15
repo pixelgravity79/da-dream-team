@@ -1,10 +1,15 @@
 class_name FinisherSlowMotion
 extends Node
-## Slow motion for the finishing blow. While a throw is in the air, its path is looked
-## ahead (LOOKAHEAD seconds, same ballistics as the flight, stopping at the ground); if it
-## is about to hit an opponent hard enough to knock them out, the whole game slows to
-## SLOW_SCALE, the camera leans in and the screen edges darken. After the hit it holds a
-## moment, then eases back to full speed.
+## Slow motion for the big moments:
+##   The finishing blow. While a throw is in the air, its path is looked ahead (LOOKAHEAD
+##   seconds, same ballistics as the flight, stopping at the ground); if it is about to
+##   hit an opponent hard enough to knock them out, the game slows to SLOW_SCALE. After
+##   the hit it holds a moment, then eases back to full speed.
+##   A deadly fall. A fighter knocked over a cliff edge who will not survive it (the hit
+##   already knocked them out, or the fall's Knockback.FALL_DAMAGE will) goes over in
+##   slow motion (FALL_SCALE), the camera leaning in on them as they drop out of sight;
+##   and if they come back down for the fatal landing, that slows too (LANDING_SCALE).
+## The screen edges darken and the camera leans in while it is slow.
 ##
 ## Only the clock changes: flights use exact ballistic formulas and knockback is
 ## precomputed, so where things land is the same at any speed (online stays in sync).
@@ -20,14 +25,34 @@ const EASE_IN := 0.12
 const HOLD_AFTER_HIT := 0.45
 const EASE_OUT := 0.4
 const MAX_SLOW := 2.6
+## A deadly fall: how slow, how many game seconds before the edge it starts, and the most
+## real seconds the plunge stays slow (it ends sooner once they are out of sight).
+const FALL_SCALE := 0.3
+const FALL_LEAD := 0.18
+const FALL_MAX := 2.4
+## The fatal landing after a fall: how slow, how many game seconds before touchdown it
+## starts, and how long (real seconds) it holds after.
+const LANDING_SCALE := 0.25
+const LANDING_LEAD := 0.22
+const LANDING_HOLD := 0.6
+
+## Why the game is slow right now.
+enum Reason { NONE, FINISHER, FALL, LANDING }
 
 @export var turn_manager: TurnManager
 @export var camera: FollowCamera
 
-var _active := false
+var _reason := Reason.NONE
+var _scale := SLOW_SCALE
+## The speed it eased in from (another slow moment can hand over without a jolt).
+var _from_scale := 1.0
 var _started_at := 0.0
-## Real time of the hit (-1 until it lands).
-var _hit_at := -1.0
+## Real time it starts easing back to full speed (-1 until decided).
+var _release_at := -1.0
+## The fighter whose deadly fall is slowed.
+var _faller: Fighter
+## A fighter who went over to their death and will come back down for the fatal landing.
+var _landing_watch: Fighter
 var _vignette: Control
 var _strength := 0.0
 
@@ -36,7 +61,9 @@ func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	if turn_manager != null:
 		turn_manager.fighter_hit.connect(_on_fighter_hit)
-		turn_manager.match_started.connect(func(_roster: Array) -> void: _stop())
+		turn_manager.match_started.connect(func(_roster: Array) -> void:
+			_landing_watch = null
+			_stop())
 	var layer := CanvasLayer.new()
 	layer.layer = 20
 	add_child(layer)
@@ -52,7 +79,12 @@ func _exit_tree() -> void:
 
 
 func is_active() -> bool:
-	return _active
+	return _reason != Reason.NONE
+
+
+## What the slow motion is for right now (Reason).
+func reason() -> Reason:
+	return _reason
 
 
 func _now() -> float:
@@ -62,47 +94,100 @@ func _now() -> float:
 func _process(_delta: float) -> void:
 	if turn_manager == null or get_tree().paused:
 		return
-	if not _active and turn_manager.state == TurnManager.State.IN_FLIGHT and finishing_blow_coming():
-		_active = true
-		_started_at = _now()
-		_hit_at = -1.0
-	if _active:
+	if _reason != Reason.FALL and _reason != Reason.LANDING:
+		var faller := deadly_faller()
+		if faller != null:
+			_begin(Reason.FALL, FALL_SCALE, faller)
+			# Still standing (the fall's damage is what will finish them): they come back
+			# down for the fatal landing.
+			_landing_watch = faller if not faller.is_defeated() else null
+	if _reason != Reason.LANDING and _landing_watch != null and is_instance_valid(_landing_watch):
+		var due := _landing_watch.return_landing_in()
+		if due >= 0.0 and due <= LANDING_LEAD:
+			_begin(Reason.LANDING, LANDING_SCALE, _landing_watch)
+			_landing_watch = null
+	if _reason == Reason.NONE and turn_manager.state == TurnManager.State.IN_FLIGHT and finishing_blow_coming():
+		_begin(Reason.FINISHER, SLOW_SCALE, null)
+	if _reason != Reason.NONE:
 		_update_slow()
 	_vignette.queue_redraw()
 
 
+func _begin(why: Reason, scale: float, fighter: Fighter) -> void:
+	_from_scale = Engine.time_scale
+	_reason = why
+	_scale = scale
+	_started_at = _now()
+	_release_at = -1.0
+	_faller = fighter
+	if camera != null:
+		camera.lean_on = fighter
+
+
 func _update_slow() -> void:
 	var now := _now()
-	var target := SLOW_SCALE
-	var since_start := now - _started_at
-	if _hit_at < 0.0 and (turn_manager.get_active_projectiles().is_empty() or since_start > MAX_SLOW):
-		# The throw ended without the knockout (or took too long): ease out from here.
-		_hit_at = now - HOLD_AFTER_HIT
-	if _hit_at >= 0.0:
-		var out := clampf((now - _hit_at - HOLD_AFTER_HIT) / EASE_OUT, 0.0, 1.0)
-		target = lerpf(SLOW_SCALE, 1.0, out * out)
+	var since := now - _started_at
+	if _release_at < 0.0:
+		match _reason:
+			Reason.FINISHER:
+				if turn_manager.get_active_projectiles().is_empty() or since > MAX_SLOW:
+					# The throw ended without the knockout (or took too long): ease out now.
+					_release_at = now
+			Reason.FALL:
+				# Out of sight in the chasm (or over the edge a good while): ease out.
+				var gone := not is_instance_valid(_faller) or _faller.visuals.modulate.a < 0.08
+				var over := is_instance_valid(_faller) and not _faller.is_falling_out() and _faller.seconds_to_fall() < 0.0
+				if gone or (over and since > 0.4) or since > FALL_MAX:
+					_release_at = now
+			Reason.LANDING:
+				if not is_instance_valid(_faller) or _faller.return_landing_in() < 0.0:
+					_release_at = now + LANDING_HOLD
+				elif since > MAX_SLOW:
+					_release_at = now
+	var target := _scale
+	if _release_at >= 0.0 and now >= _release_at:
+		var out := clampf((now - _release_at) / EASE_OUT, 0.0, 1.0)
+		target = lerpf(_scale, 1.0, out * out)
 		if out >= 1.0:
 			_stop()
 			return
-	var ease_in := clampf(since_start / EASE_IN, 0.0, 1.0)
-	Engine.time_scale = lerpf(1.0, target, ease_in)
+	var ease_in := clampf(since / EASE_IN, 0.0, 1.0)
+	Engine.time_scale = lerpf(_from_scale, target, ease_in)
 	_strength = clampf((1.0 - Engine.time_scale) / (1.0 - SLOW_SCALE), 0.0, 1.0)
 	if camera != null:
 		camera.zoom_boost = 0.22 * _strength
 
 
 func _stop() -> void:
-	_active = false
-	_hit_at = -1.0
+	_reason = Reason.NONE
+	_release_at = -1.0
 	_strength = 0.0
+	_faller = null
 	Engine.time_scale = 1.0
 	if camera != null:
 		camera.zoom_boost = 0.0
+		camera.lean_on = null
 
 
 func _on_fighter_hit(target: Fighter, _attacker: Fighter, _damage: float, _zone: String) -> void:
-	if _active and _hit_at < 0.0 and is_instance_valid(target) and target.is_defeated():
-		_hit_at = _now()
+	if _reason == Reason.FINISHER and _release_at < 0.0 and is_instance_valid(target) and target.is_defeated():
+		_release_at = _now() + HOLD_AFTER_HIT
+
+
+## A fighter about to go over a cliff edge (within FALL_LEAD game seconds) who will not
+## survive it: already knocked out, or with no more health than the fall will take.
+func deadly_faller() -> Fighter:
+	if turn_manager == null:
+		return null
+	for fighter: Fighter in turn_manager.fighters:
+		if not is_instance_valid(fighter) or fighter.is_minion:
+			continue
+		var due := fighter.seconds_to_fall()
+		if due < 0.0 or due > FALL_LEAD:
+			continue
+		if fighter.is_defeated() or fighter.current_hp <= Knockback.FALL_DAMAGE:
+			return fighter
+	return null
 
 
 ## True if a throw in the air will, within LOOKAHEAD seconds, hit an opponent for at

@@ -32,6 +32,13 @@ var _follow_shot: bool = false
 var zoom_boost: float = 0.0
 ## The winner, once the match is over: the camera closes in on them.
 var _spotlight: Fighter
+## A fighter to lean in on (FinisherSlowMotion sets it for a deadly fall): the camera
+## moves to them and zooms in by LEAN_ZOOM, unless a shot or the winner has its eye.
+var lean_on: Fighter
+const LEAN_ZOOM := 1.32
+## Where to look, from the fighter's spot: a little below it, so a plunge off the edge
+## stays in the picture.
+const LEAN_OFFSET := Vector2(0, 40)
 ## Zoom on the winner, relative to overview_zoom.
 @export var winner_zoom: float = 1.55
 
@@ -88,6 +95,10 @@ func _process(delta: float) -> void:
 		target = _spotlight.global_position + Vector2(0, -120)
 		smooth = 2.4
 		desired_zoom = overview_zoom * winner_zoom
+	elif lean_on != null and is_instance_valid(lean_on):
+		target = lean_on.global_position + LEAN_OFFSET
+		smooth = 3.6
+		desired_zoom = overview_fit_zoom() * LEAN_ZOOM
 	var weight := 1.0 - exp(-smooth * delta)
 	global_position = global_position.lerp(target, weight)
 	zoom = zoom.lerp(Vector2.ONE * desired_zoom * (1.0 + zoom_boost) * zoom_scale(), 1.0 - exp(-2.8 * delta))
