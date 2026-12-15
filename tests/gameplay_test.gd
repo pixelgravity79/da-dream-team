@@ -738,6 +738,14 @@ func _check_hud_and_aim() -> void:
 	_check(_arena.get_node("HUD/WindIndicator") is WindIndicator, "the wind HUD script is attached")
 	_check(_arena.get_node("HUD/BattleHud") is BattleHud, "the battle HUD script is attached")
 	_check(_pointer_ignored(_arena.get_node("HUD/AimHud")), "the aim HUD ignores the pointer")
+	var aim_hud := _arena.get_node("HUD/AimHud") as AimHud
+	var stand_in := _arena.get_node("PlayerTwo") as Fighter
+	var home_spot := stand_in.global_position
+	var under_panel := aim_hud.get_global_transform_with_canvas() * (aim_hud.size * 0.5) + Vector2(0, 60)
+	stand_in.global_position = _arena.get_viewport().get_canvas_transform().affine_inverse() * under_panel
+	var covered := aim_hud.is_covering_action()
+	stand_in.global_position = home_spot
+	_check(covered and not aim_hud.is_covering_action(), "the aim panel turns see-through while a fighter is behind it, and solid again after")
 	_check(_pointer_ignored(_arena.get_node("HUD/WindIndicator")), "the wind HUD ignores the pointer")
 	_check(_pointer_ignored(_arena.get_node("HUD/BattleHud")), "the battle HUD ignores the pointer")
 	var slow := _arena.get_node("FinisherSlowMotion") as FinisherSlowMotion
@@ -801,6 +809,11 @@ func _check_hud_and_aim() -> void:
 	_check(popups >= before_popups + 2, "a headshot spawns a damage number and a callout")
 	_check(_has_popup_text(_arena, "HEADSHOT!"), "the headshot callout reads HEADSHOT!")
 	_check(_has_popup_text(_arena, "-48"), "the damage popup shows the hit amount")
+	var callout := _find_popup(_arena, "HEADSHOT!")
+	var number := _find_popup(_arena, "-48")
+	_check(callout != null and number != null and number.global_position.x - callout.global_position.x >= HitFeedback.headshot_number_gap("-48") - 0.5 and is_equal_approx(number.rise, callout.rise), "the damage number rides beside HEADSHOT! at the same pace, so they never overlap")
+	var plate := (_arena.get_node("PlayerTwo/UI") as Control).get_global_rect()
+	_check(callout != null and callout.global_position.y <= plate.position.y - 20.0, "HEADSHOT! sits above the fighter's nameplate, not on it")
 	_check(_camera.trauma > 0.2, "a headshot shakes the camera")
 	var burst := feedback.spawn_impact(Vector2(640, 500), Vector2.UP, Color(1, 0.4, 0.2), 1.0)
 	_check(burst != null and is_instance_valid(burst), "impact particles spawn at the hit")
@@ -962,6 +975,16 @@ func _count_type(node: Node, type: Variant) -> int:
 	for child in node.get_children():
 		count += _count_type(child, type)
 	return count
+
+
+func _find_popup(node: Node, expected: String) -> DamagePopup:
+	if node is DamagePopup and (node as DamagePopup).text == expected:
+		return node as DamagePopup
+	for child in node.get_children():
+		var found := _find_popup(child, expected)
+		if found != null:
+			return found
+	return null
 
 
 func _has_popup_text(node: Node, expected: String) -> bool:

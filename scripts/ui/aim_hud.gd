@@ -35,8 +35,36 @@ func _ready() -> void:
 	_refresh()
 
 
-func _process(_delta: float) -> void:
+## See-through while a fighter or the shot is behind the panel, so it never hides the
+## action (a fighter standing low and central, a boss's player, a narrow screen).
+const COVERING_ALPHA := 0.32
+## A fighter's box in art space (feet at the origin), head to toe.
+const FIGHTER_BOX := Rect2(-30, -150, 60, 154)
+
+
+func _process(delta: float) -> void:
 	_refresh_hint()
+	var target := COVERING_ALPHA if visible and is_covering_action() else 1.0
+	modulate.a = move_toward(modulate.a, target, delta * 5.0)
+
+
+## True when a fighter, or the shot in the air, is behind the panel on screen.
+func is_covering_action() -> bool:
+	if turn_manager == null:
+		return false
+	var panel := get_global_transform_with_canvas() * Rect2(Vector2.ZERO, size)
+	for fighter: Fighter in turn_manager.fighters:
+		if not is_instance_valid(fighter) or not fighter.is_visible_in_tree():
+			continue
+		var on_screen := fighter.get_global_transform_with_canvas() * FIGHTER_BOX
+		if panel.intersects(on_screen.abs()):
+			return true
+	var shot := turn_manager.get_focus_projectile()
+	if shot != null and is_instance_valid(shot):
+		var at := shot.get_global_transform_with_canvas().origin
+		if panel.grow(12.0).has_point(at):
+			return true
+	return false
 
 
 func _build() -> void:

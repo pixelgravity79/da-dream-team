@@ -40,8 +40,12 @@ layout_mode = 0
 offset_right = 120.0
 offset_bottom = 22.0
 mouse_filter = 2
-theme_override_colors/font_outline_color = Color(0.13, 0.18, 0.25, 1)
-theme_override_constants/outline_size = 3
+theme_override_colors/font_outline_color = Color(0.08, 0.1, 0.16, 1)
+theme_override_colors/font_shadow_color = Color(0.03, 0.04, 0.08, 0.45)
+theme_override_constants/outline_size = 6
+theme_override_constants/shadow_offset_x = 0
+theme_override_constants/shadow_offset_y = 2
+theme_override_constants/shadow_outline_size = 6
 text = "Fighter"
 horizontal_alignment = 1
 [node name="HPBar" type="ProgressBar" parent="UI"]

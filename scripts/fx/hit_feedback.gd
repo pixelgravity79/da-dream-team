@@ -140,6 +140,17 @@ func _on_match_started(_roster: Array) -> void:
 	_last_impacts.clear()
 
 
+## How far right of the HEADSHOT! callout's middle its damage number `amount` sits, so
+## the two read as one line and stay apart even at the popups' biggest pop (x1.16).
+static func headshot_number_gap(amount: String) -> float:
+	var font := ThemeDB.fallback_font
+	if font == null:
+		return 150.0
+	var callout := font.get_string_size("HEADSHOT!", HORIZONTAL_ALIGNMENT_LEFT, -1, 36).x
+	var number := font.get_string_size(amount, HORIZONTAL_ALIGNMENT_LEFT, -1, 32).x
+	return (callout + number) * 0.5 * 1.18 + 16.0
+
+
 func _on_fighter_hit(target: Fighter, _attacker: Fighter, damage: float, zone: String) -> void:
 	if not is_instance_valid(target) or damage <= 0.0:
 		return
@@ -147,7 +158,17 @@ func _on_fighter_hit(target: Fighter, _attacker: Fighter, damage: float, zone: S
 	var origin := target.get_hit_zone_global_position(zone) + Vector2(randf_range(-10.0, 10.0), -20.0)
 	if zone == DamageCalculator.ZONE_HEAD:
 		origin += Vector2(0, -70)
-	spawn_popup(origin + Vector2(16, 28), "-%d" % int(round(damage)), _color_for_zone(zone), 32, 0.9, 64.0)
+	if zone == DamageCalculator.ZONE_HEAD:
+		# "HEADSHOT! -35" on one line, clear of the fighter's nameplate, rising together.
+		var plate := target.get_node_or_null("UI") as Control
+		if plate != null and plate.is_visible_in_tree():
+			origin.y = minf(origin.y, plate.get_global_rect().position.y - 26.0)
+		var amount := "-%d" % int(round(damage))
+		var gap := headshot_number_gap(amount)
+		origin.x -= gap * 0.5
+		spawn_popup(origin + Vector2(gap, 4), amount, _color_for_zone(zone), 32, 1.1, 36.0)
+	else:
+		spawn_popup(origin + Vector2(16, 28), "-%d" % int(round(damage)), _color_for_zone(zone), 32, 0.9, 64.0)
 	if zone == DamageCalculator.ZONE_HEAD:
 		spawn_popup(origin, "HEADSHOT!", Color(1.0, 0.88, 0.28), 36, 1.2, 36.0)
 		_punch(0.58)

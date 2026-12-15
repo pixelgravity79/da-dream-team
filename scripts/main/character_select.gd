@@ -566,7 +566,6 @@ func _build_settings_corner() -> void:
 	_lite_button.offset_bottom = 46.0
 	_lite_button.name = "Fps60Button"
 	_lite_button.text = "30"
-	_lite_button.tooltip_text = "60 FPS (for faster devices). Off: 30 FPS, steadier on slower devices."
 	_lite_button.pressed.connect(toggle_lite)
 	add_child(_lite_button)
 	_refresh_lite_button()

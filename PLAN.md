@@ -830,3 +830,11 @@ The return now ends in a cartoon splat (`Fighter._play_return`, `splat_scale`, `
 
 ## No legs below picked cards
 - A roster card keeps MAX_LIFT of room above it and rises into that room when it is picked or hovered. The card clips to its whole control, room included, so the fighter's legs showed in a strip below the lifted card. The portrait sprite now uses a region that ends at the card's drawn bottom (`_card_rect().end.y`), in one-row cards and two-row tags alike.
+
+## Polish sweep
+- **Branded loading screen.** The web page showed the stock grey engine logo while loading. It now shows `resources/ui/splash.png`: the versus backdrop, the title and the four starting fighters (the unlockables stay a surprise). It sits on a matching dark navy background (`application/boot_splash`), with a gold progress bar in the game's style (CSS in the export's head include).
+- **App icon.** A beanie icon (`resources/ui/icon.png`) for the browser tab and "Add to Home Screen" (`config/icon`, `html/export_icon`). Both images are baked from the game's own art by `tools/bake_brand_art.gd` (run it under a display, e.g. xvfb).
+- **Nameplates** over fighters have a bolder outline and a soft shadow, so they read on bright skies (desert, snow, peaks).
+- **The aim panel turns see-through** (`AimHud.is_covering_action`) while a fighter or the shot is behind it: a player standing low in the middle, a boss's player, narrow screens.
+- **Headshot popups** read as one line, "HEADSHOT!  -42", lifted above the fighter's nameplate and rising together (`HitFeedback.headshot_number_gap`). The damage number used to climb into the callout.
+- A stale "30 / 60" tooltip on the frame-rate button is gone.

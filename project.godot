@@ -6,6 +6,11 @@ config/name="Beanie Masters"
 config/description="Turn-based 2D physics projectile duel built in Godot 4."
 run/main_scene="res://scenes/main/character_select.tscn"
 config/features=PackedStringArray("4.3", "GL Compatibility")
+config/icon="res://resources/ui/icon.png"
+boot_splash/bg_color=Color(0.07, 0.09, 0.15, 1)
+boot_splash/image="res://resources/ui/splash.png"
+boot_splash/fullsize=true
+boot_splash/use_filter=true
 
 [autoload]
 
