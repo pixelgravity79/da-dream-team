@@ -873,7 +873,21 @@ func _check_select_screen() -> void:
 	GameSettings.set_map_choice(saved_map)
 	GameSettings.set_ai_difficulty(saved_bots)
 	MatchSetup.apply_on_start = false
+	# A brand-new player's first FIGHT! offers the tutorial; JUST FIGHT goes on to the duel.
+	var seen_was := GameSettings.tutorial_seen()
+	var matches_was := PlayerStats.value("matches")
+	GameSettings.set_tutorial_seen(false)
+	PlayerStats.set_value("matches", 0.0)
+	var how_to := select.find_child("TutorialButton", true, false) as Button
+	_check(how_to != null and how_to.visible and how_to.text == "HOW TO PLAY", "the select screen has a HOW TO PLAY button (the tutorial)")
 	select.call("_on_fight_pressed")
+	var offer := select.find_child("TutorialOffer", true, false)
+	_check(offer != null and _count_type(select, SelectSplash) == 0, "a new player's first FIGHT! offers the tutorial first")
+	if offer != null:
+		(offer.find_child("JustFightButton", true, false) as Button).pressed.emit()
+	_check(GameSettings.tutorial_seen() and not select.call("should_offer_tutorial"), "JUST FIGHT turns the offer down for good")
+	PlayerStats.set_value("matches", matches_was)
+	GameSettings.set_tutorial_seen(seen_was)
 	_check(_count_type(select, SelectSplash) == 1, "FIGHT! plays the face-off splash before the duel")
 	select.call("_on_fight_pressed")
 	_check(_count_type(select, SelectSplash) == 1, "pressing FIGHT! again during the splash does nothing")
@@ -895,6 +909,7 @@ func _check_select_screen() -> void:
 	_check_finisher_prediction()
 	_check_profiles()
 	_check_pause_menu()
+	_check_tutorial()
 	_check_sound_switch()
 	var bar := HealthBar.new()
 	root.add_child(bar)
@@ -1492,6 +1507,78 @@ func _check_profiles() -> void:
 	Achievements.reread()
 	PlayerStats.path = saved_paths[1]
 	PlayerStats.reread()
+
+
+## The tutorial: the player against a training dummy, and the coach's steps.
+func _check_tutorial() -> void:
+	var stats_throws := PlayerStats.value("throws")
+	MatchSetup.player_one_index = 3
+	MatchSetup.player_two_index = 1
+	MatchSetup.player_one_is_ai = false
+	MatchSetup.tutorial = true
+	MatchSetup.apply_on_start = true
+	var arena := (load(MatchSetup.ARENA_SCENE) as PackedScene).instantiate()
+	root.add_child(arena)
+	var turns := arena.get_node("TurnManager") as TurnManager
+	var player := arena.get("player_one") as Fighter
+	var dummy := arena.get("player_two") as Fighter
+	var coach := arena.get("tutorial_coach") as TutorialCoach
+	_check(arena.get("tutorial_mode") == true and not MatchSetup.tutorial, "the tutorial starts from MatchSetup.tutorial (and clears it)")
+	_check(TrainingDummy.is_dummy(dummy) and is_equal_approx(dummy.current_hp, TrainingDummy.HP) and not player.is_ai_controlled, "the player faces a training dummy with plenty of health")
+	_check(arena.get("map_theme") == MapTheme.Id.PEAKS and turns.turn_picker.is_valid() and turns.turn_picker.call(1) == 0, "on Sunny Peaks, and every turn is the player's (the dummy never throws back)")
+	_check(arena.find_child("AchievementTracker", true, false) == null and not arena.call("tech_visitor_allowed"), "nothing counts towards stats or trophies, and no surprise visitors")
+	_check(coach != null and coach.step == 0 and coach.goal() == TutorialCoach.Goal.DRAG and turns.wind_system.level == 0, "the coach starts at step 1 (Aim), in calm air")
+	var drag := arena.get_node("DragAim") as DragAimController
+	drag.drag_active = true
+	drag.drag_screen = Vector2(120, -120)
+	coach._process(0.016)
+	drag.drag_active = false
+	_check(coach.goal() == TutorialCoach.Goal.THROW, "dragging moves on to Throw!")
+	coach._on_shot_fired(player, null)
+	coach._on_fighter_hit(dummy, player, 24.0, DamageCalculator.ZONE_TORSO)
+	_check(coach.get("_goal_met"), "throwing finishes Throw!")
+	coach._on_turn_started(player, 2)
+	_check(coach.goal() == TutorialCoach.Goal.HEADSHOT, "a first throw that already hit skips Hit the dummy")
+	coach._on_shot_fired(player, null)
+	coach._on_turn_ended(player)
+	var skip := coach.find_child("SkipButton", true, false) as Button
+	_check(not coach.get("_goal_met") and skip != null and skip.visible, "a miss keeps the step (with a tip) and it can be skipped")
+	coach._on_shot_fired(player, null)
+	coach._on_fighter_hit(dummy, player, 40.0, DamageCalculator.ZONE_HEAD)
+	coach._on_turn_started(player, 3)
+	_check(coach.goal() == TutorialCoach.Goal.SPECIAL, "a headshot finishes Go for the head")
+	coach._on_shot_fired(player, null)
+	coach._on_special_activated(player, null, player.get_weapon().special_type)
+	coach._on_turn_started(player, 4)
+	_check(coach.goal() == TutorialCoach.Goal.WIND_HIT and turns.wind_system.level == TutorialCoach.WIND_STEP_LEVEL, "using the special finishes it; then the wind blows for Mind the wind")
+	dummy.current_hp = 100.0
+	coach.skip_step()
+	coach._on_turn_started(player, 5)
+	_check(coach.goal() == TutorialCoach.Goal.NEXT and is_equal_approx(dummy.current_hp, TrainingDummy.HP) and turns.wind_system.level == 0, "SKIP moves on, the dummy is topped back up, and the air is calm again")
+	(coach.find_child("NextButton", true, false) as Button).pressed.emit()
+	var play := coach.find_child("PlayButton", true, false) as Button
+	var practise := coach.find_child("PractiseButton", true, false) as Button
+	_check(coach.goal() == TutorialCoach.Goal.FINISH and play.visible and practise.visible, "NEXT reaches You're ready!, with PLAY A MATCH and KEEP PRACTISING")
+	var seen_was := GameSettings.tutorial_seen()
+	GameSettings.set_tutorial_seen(false)
+	practise.pressed.emit()
+	_check(coach.is_practising() and not (coach.find_child("Card", true, false) as Control).visible and GameSettings.tutorial_seen(), "KEEP PRACTISING hides the coach (the tutorial counts as seen)")
+	GameSettings.set_tutorial_seen(seen_was)
+	_check(is_equal_approx(PlayerStats.value("throws"), stats_throws), "the tutorial's throws are not counted in the stats")
+	var menu := arena.find_child("PauseMenu", true, false) as PauseMenu
+	menu.open()
+	_check(_has_button_text(menu, "LEAVE TUTORIAL") and _has_button_text(menu, "START OVER"), "the tutorial's pause menu offers START OVER and LEAVE TUTORIAL")
+	menu.close()
+	arena.queue_free()
+
+
+func _has_button_text(node: Node, text: String) -> bool:
+	if node is Button and (node as Button).text == text:
+		return true
+	for child in node.get_children():
+		if _has_button_text(child, text):
+			return true
+	return false
 
 
 func _check_pause_menu() -> void:

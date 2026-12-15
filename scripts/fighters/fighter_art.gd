@@ -398,6 +398,7 @@ static func _trouser_color(id: String, body: Color) -> Color:
 		"rico_skater": return Color(0.68, 0.57, 0.4)
 		"hat_expert": return Color(0.25, 0.37, 0.58)
 		"top_dog": return body.lightened(0.05)
+		TrainingDummy.ID: return body.darkened(0.1)
 	return Color(0.2, 0.24, 0.34)
 
 
@@ -432,6 +433,8 @@ func _draw_legs(id: String, pants: Color, trim: Color) -> void:
 					Smooth.stroke(self, PackedVector2Array([Vector2(mid + dx, -34), Vector2(mid + dx + 0.3, -16 + drop)]), trim, 1.1)
 			"captain_barnaby":
 				Smooth.stroke(self, PackedVector2Array([Vector2(mid + 0.5, -34), Vector2(mid + 0.8, -18 + drop)]), trim, 1.6)
+			TrainingDummy.ID:
+				_stitch(PackedVector2Array([Vector2(mid, -33), Vector2(mid, -12 + drop)]), Color(0.4, 0.28, 0.16, 0.8), 0.8, 1.6, 1.4)
 			"rico_skater":
 				# Chinos: a soft side seam.
 				_soft_line(PackedVector2Array([Vector2(mid - 0.6, -33), Vector2(mid - 0.3, -24), Vector2(mid, -13 + drop)]), Color(0, 0, 0, 0.22), 0.9)
@@ -522,6 +525,15 @@ func _draw_arm_shapes(on: CanvasItem) -> void:
 			_cuff_band(on, 15.5, 19.6, body.lightened(0.22), true)
 		_:
 			_cuff_band(on, 15.5, 19.6, sleeve.darkened(0.15), true)
+	if id == TrainingDummy.ID:
+		# Straw poking out of the sleeve instead of a hand.
+		for k in 5:
+			var tip := Vector2(19, 2) + Vector2.from_angle(-0.7 + k * 0.35) * 8.5
+			Smooth.stroke(on, PackedVector2Array([Vector2(18, 2), tip]), INK, 2.6)
+		for k in 5:
+			var tip := Vector2(19, 2) + Vector2.from_angle(-0.7 + k * 0.35) * 7.8
+			Smooth.stroke(on, PackedVector2Array([Vector2(18, 2), tip]), Color(0.96, 0.82, 0.4), 1.2)
+		return
 	# The hand, with its thumb up over the weapon.
 	Smooth.circle(on, Vector2(23, 2), 6.8, INK)
 	if id != "top_dog":
@@ -618,6 +630,7 @@ func _draw_shoes(id: String, body: Color, trim: Color) -> void:
 			"rico_skater": _skate_shoe(trim)
 			"hat_expert": _high_top(trim)
 			"top_dog": _paw(body)
+			TrainingDummy.ID: _dummy_foot()
 			_: _sneaker(Color(0.17, 0.21, 0.36), WHITE_SOLE, Color(0.58, 0.6, 0.66), -12.5, WHITE_SOLE, -4.2, Color(0.13, 0.16, 0.28))
 		_keep(key, Smooth.take(self))
 	for foot in [[-13.0, foot_drop.x], [11.0, foot_drop.y]]:
@@ -803,6 +816,9 @@ func _draw_photo_head(face: Texture2D) -> void:
 
 ## Vector head, eye, and everything worn on the head (hats, visor, beard).
 func _draw_vector_head(id: String, skin: Color, body: Color, trim: Color) -> void:
+	if id == TrainingDummy.ID:
+		_dummy_head(skin)
+		return
 	_patch(
 		[
 			Vector2(-15, -124),
@@ -933,6 +949,8 @@ func _draw_costume_body(id: String, body: Color, trim: Color, torso: PackedVecto
 			Smooth.circle(self, Vector2(2, -80), 3.6, INK)
 			Smooth.circle(self, Vector2(2, -80), 2.6, Color(0.82, 0.85, 0.9))
 			Smooth.circle(self, Vector2(1.2, -80.8), 0.8, Color.WHITE)
+		TrainingDummy.ID:
+			_dummy_body(body, trim, torso)
 		"captain_barnaby":
 			_captain_coat(body, trim, torso)
 		"chef_bruno":
@@ -1091,3 +1109,78 @@ func _crew_sweatshirt(body: Color, trim: Color, torso: PackedVector2Array) -> vo
 	_hem_band(torso, -41.0, body.darkened(0.08), true)
 	_fold(PackedVector2Array([Vector2(-21, -52), Vector2(-17.5, -48.5)]))
 	_fold(PackedVector2Array([Vector2(17, -53), Vector2(14.5, -49)]))
+
+
+# --- The tutorial's training dummy ---------------------------------------------------
+
+## A burlap sack head tied at the neck, a tuft of straw on top, stitched X eyes and a
+## stitched smile.
+func _dummy_head(burlap: Color) -> void:
+	for k in 6:
+		var a := -PI * 0.5 + (float(k) - 2.5) * 0.22
+		var root := PHOTO_HEAD_CENTER + Vector2(0, -24)
+		var tip := root + Vector2.from_angle(a) * 12.0
+		Smooth.stroke(self, PackedVector2Array([root, tip]), INK, 3.0)
+		Smooth.stroke(self, PackedVector2Array([root, tip]), Color(0.96, 0.82, 0.4), 1.5)
+	var sack := PackedVector2Array()
+	for k in 40:
+		var t := TAU * k / 40.0
+		var lump := 1.0 + 0.03 * sin(t * 5.0 + 0.7)
+		sack.append(PHOTO_HEAD_CENTER + Vector2(cos(t) * 24.0, sin(t) * 27.0) * lump + Vector2(0, 2))
+	var head := _patch(sack, burlap, 0)
+	_shade(head, -12.0, 12.0, burlap.lightened(0.12), burlap.darkened(0.16))
+	# A faint weave.
+	for k in 4:
+		var y := PHOTO_HEAD_CENTER.y - 14.0 + k * 9.0
+		_soft_line(PackedVector2Array([Vector2(-18, y), Vector2(0, y + 1.0), Vector2(18, y)]), Color(0.45, 0.32, 0.18, 0.16), 0.8)
+	# Stitched X eyes and a smile.
+	for eye: Vector2 in [Vector2(-8, -116), Vector2(8, -116)]:
+		Smooth.stroke(self, PackedVector2Array([eye + Vector2(-3, -3), eye + Vector2(3, 3)]), INK, 2.0)
+		Smooth.stroke(self, PackedVector2Array([eye + Vector2(3, -3), eye + Vector2(-3, 3)]), INK, 2.0)
+	var smile := _curve_through(PackedVector2Array([Vector2(-9, -102), Vector2(0, -98), Vector2(9, -102)]), 6)
+	Smooth.stroke(self, smile, INK, 1.6)
+	for k in 5:
+		var at := _point_along(smile, (float(k) + 0.5) / 5.0)
+		Smooth.stroke(self, PackedVector2Array([at + Vector2(0, -2), at + Vector2(0, 2)]), INK, 1.1)
+	# The rope tie under the chin.
+	Smooth.stroke(self, PackedVector2Array([Vector2(-12, -86), Vector2(0, -84.5), Vector2(12, -86)]), INK, 4.4)
+	Smooth.stroke(self, PackedVector2Array([Vector2(-11, -86), Vector2(0, -84.5), Vector2(11, -86)]), Color(0.66, 0.5, 0.3), 2.4)
+
+
+## Burlap with a red-and-white target on the chest, a stitched patch and a rope belt.
+func _dummy_body(burlap: Color, red: Color, torso: PackedVector2Array) -> void:
+	var center := Vector2(-1, -63)
+	Smooth.circle(self, center, 12.2, INK)
+	for ring: Array in [[11.0, red], [8.0, Color(0.98, 0.96, 0.92)], [5.0, red], [2.2, Color(0.98, 0.96, 0.92)]]:
+		Smooth.circle(self, center, ring[0], ring[1])
+	# A patch sewn on with cross stitches.
+	_panel(TechPhone.rounded_rect(Rect2(-19, -54, 8, 7), 1.2), burlap.darkened(0.08), 0, 0.9)
+	for k in 3:
+		var at := Vector2(-17.6 + k * 2.6, -54.6)
+		Smooth.stroke(self, PackedVector2Array([at + Vector2(-0.8, -0.8), at + Vector2(0.8, 0.8)]), INK, 0.8)
+	# A stitched seam down the side.
+	_stitch(PackedVector2Array([Vector2(13, -80), Vector2(15, -60), Vector2(14, -44)]), Color(0.4, 0.28, 0.16, 0.8), 0.8, 1.6, 1.4)
+	# The rope belt with its knot.
+	var span := _span_at(torso, -42.0)
+	Smooth.stroke(self, PackedVector2Array([Vector2(span.x, -42), Vector2(span.y, -42)]), INK, 4.6)
+	Smooth.stroke(self, PackedVector2Array([Vector2(span.x + 0.6, -42), Vector2(span.y - 0.6, -42)]), Color(0.66, 0.5, 0.3), 2.6)
+	var x := span.x + 2.0
+	while x < span.y - 1.5:
+		Smooth.stroke(self, PackedVector2Array([Vector2(x, -43.2), Vector2(x + 1.2, -40.8)]), Color(0.45, 0.32, 0.18, 0.6), 0.7)
+		x += 2.4
+	for tail: Array in [[Vector2(6, -42), Vector2(4, -34)], [Vector2(7, -42), Vector2(10, -35)]]:
+		Smooth.stroke(self, PackedVector2Array([tail[0], tail[1]]), INK, 3.2)
+		Smooth.stroke(self, PackedVector2Array([tail[0], tail[1]]), Color(0.66, 0.5, 0.3), 1.6)
+	Smooth.circle(self, Vector2(6.5, -42), 2.4, INK)
+	Smooth.circle(self, Vector2(6.5, -42), 1.6, Color(0.66, 0.5, 0.3))
+
+
+## A wooden block foot with grain lines.
+func _dummy_foot() -> void:
+	var wood := Color(0.56, 0.37, 0.21)
+	var block := _patch([Vector2(-9.5, -10), Vector2(13.5, -10), Vector2(14.5, 1.6), Vector2(-10.5, 1.6)], wood, 2)
+	_shade(block, -5.0, 9.0, wood.lightened(0.14), wood.darkened(0.18))
+	for y in [-6.5, -2.5]:
+		_soft_line(PackedVector2Array([Vector2(-7, y), Vector2(2, y + 0.6), Vector2(11, y - 0.3)]), Color(0.3, 0.18, 0.08, 0.4), 0.8)
+	for nail: Vector2 in [Vector2(-6.5, -7.6), Vector2(10.5, -7.6)]:
+		Smooth.circle(self, nail, 0.9, Color(0.75, 0.76, 0.8))

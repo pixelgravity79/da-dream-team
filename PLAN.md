@@ -838,3 +838,13 @@ The return now ends in a cartoon splat (`Fighter._play_return`, `splat_scale`, `
 - **The aim panel turns see-through** (`AimHud.is_covering_action`) while a fighter or the shot is behind it: a player standing low in the middle, a boss's player, narrow screens.
 - **Headshot popups** read as one line, "HEADSHOT!  -42", lifted above the fighter's nameplate and rising together (`HitFeedback.headshot_number_gap`). The damage number used to climb into the callout.
 - A stale "30 / 60" tooltip on the frame-rate button is gone.
+
+## Tutorial (HOW TO PLAY)
+- **Ways in:** a green HOW TO PLAY button starts the bottom row of the select screen (hidden while playing on two devices). A brand-new player's first FIGHT! (no matches played, tutorial never seen) offers it once: PLAY TUTORIAL or JUST FIGHT (`CharacterSelect.should_offer_tutorial`, `GameSettings.tutorial_seen`).
+- **The match** (`MatchSetup.tutorial` → `Arena.tutorial_mode`): Player One's pick against a `TrainingDummy` on Sunny Peaks (a fixed layout). The dummy is a burlap sack with a target on its chest, straw hands and wooden feet, drawn by FighterArt, with 999 HP that the coach tops back up. The player keeps every turn (`turn_picker`). Nothing counts towards stats or trophies (no AchievementTracker), there is no Tech Visitor and no Expert mini boss, and the turn banner makes way for the coach. The pause menu offers START OVER and LEAVE TUTORIAL.
+- **The coach** (`TutorialCoach`): a card between the health panels that waits for the player to really do each of 8 steps: Aim (drag), Throw!, Hit the dummy, Go for the head, Use your special, Mind the wind (a fixed headwind), Big hits (NEXT), You're ready! (PLAY A MATCH / KEEP PRACTISING).
+  - A finished step chimes (`UiSfx.Cue.STEP`) and turns the card green; the next step starts on the player's next turn.
+  - A miss shows a tip, and every action step has SKIP.
+  - A throw that covers two lessons (a first throw that hits, a hit that is a headshot) skips the second.
+  - Field hints sit on their own layer over the card: a finger showing the drag, a bouncing arrow over the dummy, a ring round its head, TAP!/CLICK! by the weapon in the air, and a glow round the WIND box.
+  - The card fades a little while the aiming dots pass behind it, and a lot while the shot does.

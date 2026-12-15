@@ -41,6 +41,8 @@ static var map_theme: int = 0
 static var ai_difficulty: AIProfile.Difficulty = AIProfile.Difficulty.NORMAL
 ## Secret boss fight: Player One (their own pick) against Top Dog on the volcano.
 static var boss_mode: bool = false
+## The tutorial: Player One's pick against a training dummy (see Arena.tutorial_mode).
+static var tutorial: bool = false
 
 
 ## Goes to another screen with a soft fade (SceneFader), or straight there if it is not

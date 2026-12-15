@@ -21,6 +21,8 @@ static var _fps_target := 30
 static var _visitor_vs_cpu := false
 ## Potato Mode: lighter graphics for lower-powered devices (see PotatoMode).
 static var _potato := false
+## The tutorial has been played or turned down (it is offered once, on the first FIGHT!).
+static var _tutorial_seen := false
 static var _loaded := false
 
 
@@ -133,6 +135,17 @@ static func set_potato(on: bool) -> void:
 	save()
 
 
+static func tutorial_seen() -> bool:
+	_ensure_loaded()
+	return _tutorial_seen
+
+
+static func set_tutorial_seen(seen: bool) -> void:
+	_ensure_loaded()
+	_tutorial_seen = seen
+	save()
+
+
 ## Re-reads the file (tests use this to check what was saved).
 static func reread() -> void:
 	_loaded = false
@@ -150,6 +163,7 @@ static func save() -> void:
 	config.set_value("ui", "fps_target", _fps_target)
 	config.set_value("match", "visitor_vs_cpu", _visitor_vs_cpu)
 	config.set_value("ui", "potato", _potato)
+	config.set_value("ui", "tutorial_seen", _tutorial_seen)
 	WebStorage.save_config(config, PATH)
 
 
@@ -170,3 +184,4 @@ static func _ensure_loaded() -> void:
 		_fps_target = FrameRate.closest_mode(int(config.get_value("ui", "fps_target", 60 if old_60 else 30)))
 		_visitor_vs_cpu = bool(config.get_value("match", "visitor_vs_cpu", false))
 		_potato = bool(config.get_value("ui", "potato", false))
+		_tutorial_seen = bool(config.get_value("ui", "tutorial_seen", false))
