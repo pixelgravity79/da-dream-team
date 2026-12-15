@@ -33,6 +33,8 @@ jobs:
           mkdir -p build/web
           godot --headless --import || true
           godot --headless --export-release "Web" build/web/index.html
+          # The sharp loading pictures (landscape and upright) the page picks between.
+          cp web/loading_landscape.jpg web/loading_portrait.jpg build/web/
       - uses: actions/upload-pages-artifact@v3
         with:
           path: build/web
