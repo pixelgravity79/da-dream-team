@@ -58,6 +58,10 @@ var _bots_button: Button
 ## Secret: shown once every achievement is earned (offline only). Player One takes on
 ## the boss, Top Dog, with the fighter they picked.
 var _boss_button: Button
+## HOW TO PLAY: the tutorial (offline only).
+var _tutorial_button: Button
+## The first-FIGHT! offer of the tutorial, while it is open.
+var _tutorial_offer: Control
 ## The roster's rows (see _layout_roster) and the one-row / two-row toggle.
 var _roster_box: VBoxContainer
 var _rows_button: Button
@@ -489,6 +493,17 @@ func _build() -> void:
 	var bottom := HBoxContainer.new()
 	bottom.add_theme_constant_override("separation", 10)
 	bottom.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_tutorial_button = Button.new()
+	_tutorial_button.name = "TutorialButton"
+	_tutorial_button.text = "HOW TO PLAY"
+	_tutorial_button.tooltip_text = "A quick tutorial against a training dummy"
+	_tutorial_button.custom_minimum_size = Vector2(130 if _compact else 170, 0)
+	CartoonStyle.style_button(_tutorial_button, Color(0.18, 0.7, 0.48), INK, Color.WHITE, 15 if _compact else 17, 18)
+	_tutorial_button.add_theme_color_override("font_outline_color", INK)
+	_tutorial_button.add_theme_constant_override("outline_size", 5)
+	_tutorial_button.pressed.connect(start_tutorial)
+	_tutorial_button.visible = not _online
+	bottom.add_child(_tutorial_button)
 	_map_button = Button.new()
 	_map_button.custom_minimum_size = Vector2(210 if _compact else 260, 0)
 	_map_button.pressed.connect(cycle_map)
@@ -765,6 +780,8 @@ func thaw() -> void:
 		_cards[index].set_unlocked(MatchSetup.is_unlocked(index))
 	if _boss_button != null:
 		_boss_button.visible = MatchSetup.boss_mode_open() and not _online
+	if _tutorial_button != null:
+		_tutorial_button.visible = not _online
 	if _trophy_button != null:
 		_trophy_button.queue_redraw()
 	_refresh()
@@ -1030,6 +1047,80 @@ func start_boss_fight() -> void:
 	_start_splash(_go_to_arena)
 
 
+## HOW TO PLAY: the tutorial, Player One's pick against a training dummy on Sunny Peaks.
+func start_tutorial() -> void:
+	if _online or _starting:
+		return
+	_close_tutorial_offer()
+	GameSettings.set_tutorial_seen(true)
+	commit_selection()
+	MatchSetup.player_one_is_ai = false
+	MatchSetup.map_theme = MapTheme.Id.PEAKS
+	MatchSetup.tutorial = true
+	_starting = true
+	_play(UiSfx.Cue.PICK)
+	MatchSetup.go_to(MatchSetup.ARENA_SCENE)
+
+
+## A new player's first FIGHT! (never played a match, never seen the tutorial) offers the
+## tutorial first, once.
+func should_offer_tutorial() -> bool:
+	return not _online and not GameSettings.tutorial_seen() and PlayerStats.value("matches") <= 0.0
+
+
+func _offer_tutorial() -> void:
+	if _tutorial_offer != null:
+		return
+	_tutorial_offer = Control.new()
+	_tutorial_offer.name = "TutorialOffer"
+	_tutorial_offer.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_tutorial_offer.mouse_filter = Control.MOUSE_FILTER_STOP
+	add_child(_tutorial_offer)
+	var dim := ColorRect.new()
+	dim.color = Color(0.03, 0.05, 0.1, 0.7)
+	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_tutorial_offer.add_child(dim)
+	var center := CenterContainer.new()
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_tutorial_offer.add_child(center)
+	var card := GameUI.card(500.0 if _compact else 560.0)
+	center.add_child(card)
+	var column := VBoxContainer.new()
+	column.add_theme_constant_override("separation", 14)
+	card.add_child(column)
+	column.add_child(GameUI.ribbon("NEW TO BEANIE MASTERS?", 24 if _compact else 28)[0])
+	var text := Label.new()
+	text.text = "Learn to aim, throw and use your special move in a quick tutorial against a training dummy."
+	text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	CartoonStyle.style_label(text, 16 if _compact else 18, Color.WHITE, 4)
+	column.add_child(text)
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 12)
+	column.add_child(row)
+	var skip := GameUI.chunky_button("JUST FIGHT", Color(0.22, 0.25, 0.36), GameUI.SOFT, 16, Vector2(170, 54))
+	skip.name = "JustFightButton"
+	skip.pressed.connect(func() -> void:
+		GameSettings.set_tutorial_seen(true)
+		_close_tutorial_offer()
+		_on_fight_pressed())
+	row.add_child(skip)
+	var play := GameUI.chunky_button("PLAY TUTORIAL", GameUI.GOLD, INK, 18, Vector2(200, 54))
+	play.name = "PlayTutorialButton"
+	play.pressed.connect(start_tutorial)
+	row.add_child(play)
+	GameUI.pop_in(_tutorial_offer, card)
+	_play(UiSfx.Cue.SWITCH)
+
+
+func _close_tutorial_offer() -> void:
+	if _tutorial_offer != null:
+		_tutorial_offer.queue_free()
+		_tutorial_offer = null
+
+
 func _on_fight_pressed() -> void:
 	if _online:
 		# The host starts the duel for both devices, with the shared seeds.
@@ -1040,6 +1131,9 @@ func _on_fight_pressed() -> void:
 		_begin_online_match(msg)
 		return
 	if _starting:
+		return
+	if should_offer_tutorial():
+		_offer_tutorial()
 		return
 	commit_selection()
 	_start_splash(_go_to_arena)

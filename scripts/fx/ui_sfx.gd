@@ -6,11 +6,11 @@ extends Node
 ## whoosh-and-boom for FIGHT!, and a crashed game's stuck-audio stutter for the Brain
 ## Freeze (clicking the title five times).
 
-enum Cue { HOVER, PICK, SWITCH, FIGHT, FREEZE }
+enum Cue { HOVER, PICK, SWITCH, FIGHT, FREEZE, STEP }
 
 const RATE := 22050
-const DURATIONS := [0.05, 0.2, 0.14, 1.1, 0.75]
-const VOLUMES := [-22.0, -7.0, -12.0, -3.0, -10.0]
+const DURATIONS := [0.05, 0.2, 0.14, 1.1, 0.75, 0.6]
+const VOLUMES := [-22.0, -7.0, -12.0, -3.0, -10.0, -9.0]
 
 var voices: Array[AudioStreamPlayer] = []
 
@@ -69,6 +69,16 @@ static func synthesize(cue: Cue) -> AudioStreamWAV:
 				var since := local if local < 0.06 else local - 0.06
 				low_phase += TAU * 110.0 / RATE
 				sample_value = 0.45 * (sin(phase) + 0.25 * sin(phase * 3.0)) * exp(-since * 38.0) * minf(1.0, since * 400.0) + 0.3 * sin(low_phase) * exp(-local * 40.0)
+			Cue.STEP:
+				# A tutorial step done: a bright rising arpeggio (C, E, G, high C) with a
+				# little bell shimmer on each note.
+				var notes := [523.25, 659.25, 783.99, 1046.5]
+				var slot := mini(int(local / 0.09), notes.size() - 1)
+				var since := local - slot * 0.09
+				var note: float = notes[slot]
+				var bell := sin(TAU * note * since) + 0.35 * sin(TAU * note * 2.0 * since) + 0.15 * sin(TAU * note * 3.01 * since)
+				var hold := 5.0 if slot == notes.size() - 1 else 14.0
+				sample_value = 0.42 * bell * exp(-since * hold) * minf(1.0, since * 300.0)
 			Cue.FREEZE:
 				# A crashed game's stuck audio: the same 60 ms scrap of buzz repeating,
 				# fading, then cut dead.

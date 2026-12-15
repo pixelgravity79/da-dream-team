@@ -154,6 +154,14 @@ func _unhandled_input(event: InputEvent) -> void:
 func _show_offline() -> void:
 	_title.text = "PAUSED"
 	_say("")
+	if arena != null and arena.get("tutorial_mode") == true:
+		# The tutorial: start it over, or leave for the select screen.
+		_set_buttons([
+			["RESUME", GOLD, INK, close],
+			["START OVER", Color(0.24, 0.55, 1.0), Color.WHITE, restart],
+			["LEAVE TUTORIAL", Color(0.93, 0.3, 0.26), Color.WHITE, change_fighters],
+		])
+		return
 	_set_buttons([
 		["RESUME", GOLD, INK, close],
 		["RESTART", Color(0.24, 0.55, 1.0), Color.WHITE, restart],

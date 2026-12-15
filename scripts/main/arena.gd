@@ -84,6 +84,13 @@ var pause_menu: PauseMenu
 ## The Tech Visitor (two-player matches only): floats down now and then and throws his
 ## phone at whoever has the most health.
 var tech_visitor: TechVisitor
+## The tutorial (MatchSetup.tutorial): Player One's pick against a TrainingDummy that
+## never throws back, on Sunny Peaks, while a TutorialCoach teaches the controls. The
+## player keeps every turn, nothing counts towards stats or trophies, and no surprise
+## visitors drop in.
+@export var tutorial_mode: bool = false
+const TUTORIAL_TERRAIN_SEED := 9
+var tutorial_coach: TutorialCoach
 var _last_winner_slot: int = -1
 
 var _player_one_facing: bool = true
@@ -109,6 +116,8 @@ func _ready() -> void:
 		ai_difficulty = MatchSetup.ai_difficulty
 		boss_mode = MatchSetup.boss_mode and not MatchSetup.online
 		MatchSetup.boss_mode = false
+		tutorial_mode = MatchSetup.tutorial and not MatchSetup.online
+		MatchSetup.tutorial = false
 		if MatchSetup.online and Net.session().is_connected_to_peer():
 			net_link = Net.session()
 			net_local_slot = Net.session().local_slot()
@@ -119,6 +128,8 @@ func _ready() -> void:
 		_setup_online()
 	if boss_mode:
 		_setup_boss_mode()
+	if tutorial_mode:
+		_setup_tutorial()
 	apply_map_theme(map_theme)
 	turn_manager.set_ai_difficulty(ai_difficulty)
 	var slow_motion := FinisherSlowMotion.new()
@@ -132,14 +143,17 @@ func _ready() -> void:
 	pause_menu.compact = DeviceProfile.compact_ui()
 	var hud := get_node_or_null("HUD")
 	(hud if hud != null else self).add_child(pause_menu)
-	var tracker := AchievementTracker.new()
-	tracker.name = "AchievementTracker"
-	tracker.turn_manager = turn_manager
-	tracker.map_theme = map_theme
-	tracker.ai_difficulty = ai_difficulty
-	tracker.online = is_online()
-	tracker.boss_mode = boss_mode
-	add_child(tracker)
+	if not tutorial_mode:
+		var tracker := AchievementTracker.new()
+		tracker.name = "AchievementTracker"
+		tracker.turn_manager = turn_manager
+		tracker.map_theme = map_theme
+		tracker.ai_difficulty = ai_difficulty
+		tracker.online = is_online()
+		tracker.boss_mode = boss_mode
+		add_child(tracker)
+	else:
+		_add_tutorial_coach(hud if hud != null else self)
 	tech_visitor = TechVisitor.new()
 	tech_visitor.name = "TechVisitor"
 	tech_visitor.turn_manager = turn_manager
@@ -219,6 +233,9 @@ func _start_duel() -> void:
 		_reset_minions()
 	if not boss_mode and second_turn_head_start > 0.0 and duel[1 - first_slot].scale.x <= 1.0:
 		duel[1 - first_slot].grant_head_start(second_turn_head_start)
+	if tutorial_mode:
+		# The dummy never throws back: every turn is the player's.
+		turn_manager.turn_picker = func(_just_threw: int) -> int: return 0
 	turn_manager.start_match(duel, first_slot)
 
 
@@ -226,6 +243,8 @@ func _start_duel() -> void:
 
 ## Expert is on and one side is a human (CPU vs CPU stays an ordinary match).
 func _expert_against_human() -> bool:
+	if tutorial_mode:
+		return false
 	return ai_difficulty == AIProfile.Difficulty.EXPERT and net_link == null and (player_one.is_ai_controlled != player_two.is_ai_controlled)
 
 
@@ -380,7 +399,7 @@ func _on_match_over(winner: Fighter) -> void:
 ## against the CPU when the pause menu's "?" switch is on. Never in boss mode or against
 ## Expert's mini boss.
 func tech_visitor_allowed() -> bool:
-	if boss_mode:
+	if boss_mode or tutorial_mode:
 		return false
 	if not player_one.is_ai_controlled and not player_two.is_ai_controlled:
 		return true
@@ -390,7 +409,7 @@ func tech_visitor_allowed() -> bool:
 ## The pause menu offers the "?" switch: a match against the CPU (offline), not boss
 ## mode, not Expert's mini boss.
 func visitor_switch_shown() -> bool:
-	return not boss_mode and not is_online() and (player_one.is_ai_controlled or player_two.is_ai_controlled) and not _expert_against_human()
+	return not boss_mode and not tutorial_mode and not is_online() and (player_one.is_ai_controlled or player_two.is_ai_controlled) and not _expert_against_human()
 
 
 func is_online() -> bool:
@@ -518,6 +537,8 @@ func _go_to_select() -> void:
 
 func _prepare_fighter(fighter: Fighter, index: int, facing: bool, ai: bool) -> void:
 	var data := MatchSetup.match_character(index, online_rules or net_link != null)
+	if tutorial_mode and fighter == player_two:
+		data = TrainingDummy.character()
 	fighter.apply_character_data(data)
 	fighter.set_facing(facing)
 	fighter.is_ai_controlled = ai
@@ -539,6 +560,34 @@ func _prepare_fighter(fighter: Fighter, index: int, facing: bool, ai: bool) -> v
 			var aura := BossAura.new()
 			aura.name = "BossAura"
 			fighter.add_child(aura)
+
+
+## The tutorial: the player (Player One) against the training dummy on Sunny Peaks, on a
+## known layout, with the first turn and no head start. Set up before the fighters are
+## prepared.
+func _setup_tutorial() -> void:
+	boss_mode = false
+	player_one_is_ai = false
+	player_two_is_ai = true
+	map_theme = MapTheme.Id.PEAKS
+	terrain_seed = TUTORIAL_TERRAIN_SEED
+	fair_first_turn = false
+	second_turn_head_start = 0.0
+
+
+## The coach goes under the pause menu, so pausing still covers everything.
+func _add_tutorial_coach(parent: Node) -> void:
+	tutorial_coach = TutorialCoach.new()
+	tutorial_coach.name = "TutorialCoach"
+	tutorial_coach.arena = self
+	tutorial_coach.turn_manager = turn_manager
+	tutorial_coach.drag_aim = get_node_or_null("DragAim") as DragAimController
+	parent.add_child(tutorial_coach)
+	if pause_menu != null and pause_menu.get_parent() == parent:
+		parent.move_child(tutorial_coach, pause_menu.get_index())
+	var hud := get_node_or_null("HUD/BattleHud")
+	if hud != null:
+		hud.set("show_turn_banner", false)
 
 
 ## Boss mode: the challenger (Player One, a human) against Top Dog in the middle of the

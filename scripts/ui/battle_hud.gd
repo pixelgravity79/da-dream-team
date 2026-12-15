@@ -18,6 +18,8 @@ class Plate extends RefCounted:
 var _plates: Array[Plate] = []
 var _fighters: Array[Fighter] = []
 var _banner: Label
+## The "Turn 3 | ..." banner (the tutorial's coach takes that spot).
+var show_turn_banner := true
 var _banner_age: float = 10.0
 var _result_layer: VictoryOverlay
 ## Phone layout (DeviceProfile.compact_ui): narrower plates that fit beside the wind pill.
@@ -161,12 +163,16 @@ func _on_turn_started(fighter: Fighter, turn_number: int) -> void:
 	if turn_number == 1:
 		_banner.text = "%s%s goes first!" % [who, _who_suffix(fighter, " (%s)")]
 	_banner_age = 0.0
-	_banner.visible = true
+	_banner.visible = show_turn_banner
+	if not show_turn_banner:
+		_banner_age = 99.0
 	_refresh_plates()
 
 
 ## "CPU" for the computer; in a two-device match, "YOU" marks this device's fighter.
 func _who_suffix(fighter: Fighter, pattern: String) -> String:
+	if TrainingDummy.is_dummy(fighter):
+		return ""
 	if fighter.is_ai_controlled:
 		return pattern % "CPU"
 	var online := _fighters.any(func(f: Fighter) -> bool: return is_instance_valid(f) and f.is_network_controlled)
