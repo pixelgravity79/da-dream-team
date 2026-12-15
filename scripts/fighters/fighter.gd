@@ -309,6 +309,31 @@ func start_knockback(flight: Dictionary, spin: float, knockout: bool, surface: P
 	_motion_time = 0.0
 
 
+## Game seconds until this knockback carries them over a cliff edge (0 at the edge), or
+## -1 if it does not, or they are already over.
+func seconds_to_fall() -> float:
+	if _motion != Motion.KNOCKBACK or _flight.is_empty() or not _flight.get("falls", false):
+		return -1.0
+	var fall_step: int = _flight.get("fall_index", -1)
+	if fall_step < 0 or _last_step >= fall_step:
+		return -1.0
+	return maxf(0.0, fall_step * Knockback.DT - _motion_time)
+
+
+## Game seconds until they land back on their spot after a fall (the landing that costs
+## Knockback.FALL_DAMAGE), or -1 if they are not on their way back down.
+func return_landing_in() -> float:
+	if _motion != Motion.RETURN or _return_landed:
+		return -1.0
+	return maxf(0.0, RETURN_DELAY + RETURN_TIME - _motion_time)
+
+
+## True while the knockback that carries them into the chasm is playing (they are going
+## over, or dropping out of sight).
+func is_falling_out() -> bool:
+	return _motion == Motion.KNOCKBACK and _flight.get("falls", false) and seconds_to_fall() < 0.0
+
+
 ## False while being thrown about, getting up, falling or coming back (TurnManager
 ## waits for this).
 func is_settled() -> bool:
