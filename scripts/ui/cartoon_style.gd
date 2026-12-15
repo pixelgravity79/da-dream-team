@@ -83,12 +83,13 @@ static func _backdrop_cloud(item: CanvasItem, at: Vector2, scale: float) -> void
 
 
 ## Player 1's orange half and Player 2's blue half split by a white slash, with speed
-## lines rushing toward the middle.
-static func draw_versus_backdrop(item: CanvasItem, view: Vector2, time: float) -> void:
+## lines rushing toward the middle. The slash leans by `lean_share` of the height and
+## starts `slash_top` of the way down (under the title); an upright picture leans it less.
+static func draw_versus_backdrop(item: CanvasItem, view: Vector2, time: float, lean_share: float = 0.12, slash_top: float = 0.14) -> void:
 	if view.x < 2.0 or view.y < 2.0:
 		return
 	var mid := view.x * 0.5
-	var lean := view.y * 0.12
+	var lean := view.y * lean_share
 	var p1_top := VERSUS_P1.lightened(0.18)
 	var p1_bottom := VERSUS_P1.darkened(0.35)
 	var p2_top := VERSUS_P2.lightened(0.18)
@@ -118,7 +119,7 @@ static func draw_versus_backdrop(item: CanvasItem, view: Vector2, time: float) -
 		var x2 := view.x - run
 		Smooth.fill_flat(item, PackedVector2Array([Vector2(x2, y + 12.5), Vector2(x2 + length, y + 12.5), Vector2(x2 + length, y + 15.5), Vector2(x2, y + 15.5)]), color)
 	# The slash down the middle, starting under the title.
-	var top := view.y * 0.14
+	var top := view.y * slash_top
 	var at_top := lerpf(mid + lean, mid - lean, top / view.y)
 	Smooth.fill(item, PackedVector2Array([
 		Vector2(at_top - 9, top), Vector2(at_top + 9, top), Vector2(mid - lean + 9, view.y), Vector2(mid - lean - 9, view.y),
